@@ -8,6 +8,7 @@ from app.models.audit_event import AuditEvent
 from app.models.candidate import Candidate
 from app.models.consent_record import ConsentRecord
 from app.models.cv_document import CvDocument
+from app.models.decision_event import DecisionEvent
 from app.models.job import Job
 from app.models.organization import Organization
 from app.models.pipeline_stage import PipelineStage
@@ -26,6 +27,7 @@ __all__ = [
     "Application",
     "ApplicationScore",
     "ApplicationStageHistory",
+    "DecisionEvent",
     "Score",
     "AuditEvent",
     "ConsentRecord",

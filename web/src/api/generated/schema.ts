@@ -608,6 +608,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/applications/rejection-reasons": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Rejection Reasons */
+    get: operations["listRejectionReasons"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/applications/{id}/stage": {
     parameters: {
       query?: never;
@@ -617,18 +634,24 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    post?: never;
+    /**
+     * Move Pipeline Stage
+     * @description Move an active application within its job's pipeline (admin or recruiter).
+     *     Rejected requires a code from the rejection reasons catalog. Notes are optional.
+     *     Each move writes stage history, an audit event and an L-20 decision event.
+     *     Moving to the current stage returns the application without writing any records.
+     *     Hired, Rejected and withdrawn applications cannot change stages.
+     */
+    post: operations["updateApplicationStage"];
     delete?: never;
     options?: never;
     head?: never;
     /**
-     * Move Pipeline Stage (Drag-and-Drop)
-     * @description Move an application to another stage of its job's pipeline, with an optional reason.
-     *     Each move is added to the stage history and recorded as an audit event.
-     *     Moving to the current stage changes nothing. A stage outside the job's
-     *     pipeline returns 404. Requires the `admin` or `recruiter` role.
+     * Move Pipeline Stage (Deprecated)
+     * @deprecated
+     * @description Compatibility alias for POST with the same validation and side effects.
      */
-    patch: operations["updateApplicationStage"];
+    patch: operations["patchApplicationStage"];
     trace?: never;
   };
   "/applications/{id}/score": {
@@ -647,6 +670,26 @@ export interface paths {
      *     Viewers can read results for applications in the screening, interview, offer or hired stage.
      */
     get: operations["getApplicationScore"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/analytics/decision-events": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Export Decision Events
+     * @description Paginated, newest-first export for admins in the current organization.
+     */
+    get: operations["exportDecisionEvents"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1310,8 +1353,14 @@ export interface components {
     UpdateStageRequest: {
       /** Format: uuid */
       stage_id: string;
-      /** @description Optional reason for the move, stored in the stage history. */
+      /** @description Catalog code required for Rejected. Other moves accept legacy reason text. */
       reason?: string | null;
+      /** @description Optional free-text note stored in stage history. */
+      note?: string | null;
+    };
+    RejectionReason: {
+      code: string;
+      label: string;
     };
     StageHistoryResponse: {
       /** Format: uuid */
@@ -1326,6 +1375,7 @@ export interface components {
       /** Format: uuid */
       to_stage_id: string;
       reason: string | null;
+      note: string | null;
       /** @description The application's latest score when the move was made; null if it had none. */
       overall_score: number | null;
       /** @description Model that produced `overall_score`. */
@@ -1340,6 +1390,29 @@ export interface components {
        * @example 2026-10-01T09:17:21Z
        */
       moved_at: string;
+    };
+    DecisionEventExport: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      application_id: string;
+      /** Format: uuid */
+      job_id: string;
+      /** Format: uuid */
+      from_stage_id: string;
+      /** Format: uuid */
+      to_stage_id: string;
+      reason_code: string | null;
+      score: number | null;
+      /** @description Position in the default unfiltered job ranking at decision time. */
+      rank: number | null;
+      model_version: string | null;
+      /** Format: date-time */
+      occurred_at: string;
+    };
+    PaginatedDecisionEvents: {
+      items: components["schemas"]["DecisionEventExport"][];
+      pagination: components["schemas"]["PaginationMeta"];
     };
     ScoreSummary: {
       /** @enum {string} */
@@ -2776,6 +2849,27 @@ export interface operations {
       404: components["responses"]["404NotFound"];
     };
   };
+  listRejectionReasons: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Supported reason codes and display labels */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionReason"][];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+    };
+  };
   updateApplicationStage: {
     parameters: {
       query?: never;
@@ -2803,6 +2897,67 @@ export interface operations {
       401: components["responses"]["401Unauthorized"];
       403: components["responses"]["403Forbidden"];
       404: components["responses"]["404NotFound"];
+      /** @description The current application stage or status does not permit this move. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      /** @description Invalid request or missing or unknown rejection reason code. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+    };
+  };
+  patchApplicationStage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["UUIDPathParam"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateStageRequest"];
+      };
+    };
+    responses: {
+      /** @description Application in its new stage */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApplicationResponse"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      404: components["responses"]["404NotFound"];
+      /** @description The current application stage or status does not permit this move. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invalid request or missing or unknown rejection reason code. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
     };
   };
   getApplicationScore: {
@@ -2836,6 +2991,31 @@ export interface operations {
           "application/json": components["schemas"]["DetailError"];
         };
       };
+    };
+  };
+  exportDecisionEvents: {
+    parameters: {
+      query?: {
+        page?: number;
+        per_page?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Structured decision events with pagination */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PaginatedDecisionEvents"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
     };
   };
 }

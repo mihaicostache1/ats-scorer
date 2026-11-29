@@ -576,18 +576,28 @@ Lists applications, newest first, in the standard pagination envelope. Any role 
 #### `GET /api/v1/applications/{id}`
 Returns one application. Any role can read.
 
-#### `PATCH /api/v1/applications/{id}/stage`
-Moves an application to another stage of its job's pipeline. Requires the `admin` or `recruiter` role. `reason` is optional and is stored with the move. `status` follows the type of the new stage: `hired`, `rejected` (the reason is also copied to `rejection_reason`), otherwise `active`. Moving to the stage the application is already in changes nothing. A stage that does not belong to the job's pipeline returns `404`.
+#### `GET /api/v1/applications/rejection-reasons`
+
+Returns the fixed catalog of rejection reasons as an array of objects with `code` and `label`. Any authenticated user can read the catalog.
+
+#### `POST /api/v1/applications/{id}/stage`
+
+Admins and recruiters can move an active application to any stage in its job's pipeline. Viewers receive `403`. An application or stage outside the caller's scope returns `404`. Hired, Rejected, and withdrawn applications cannot change stages and return `409` for moves. A request for the current stage returns the application without recording a move.
+
+Moving to Rejected requires a catalog code in `reason`. Missing or unknown codes return `422`. The code is saved as the application's `rejection_reason`. An optional `note` is saved in stage history. For other moves, clients may still send legacy free text in `reason`. Application status follows the destination stage and becomes `hired`, `rejected`, or `active`.
 
 **Request Body**:
 ```json
 {
   "stage_id": "e3f4a5b6-c7d8-4e9f-8a1b-3c4d5e6f7a8b",
-  "reason": "Strong take-home exercise"
+  "reason": "assessment",
+  "note": "The assessment did not meet the rubric for this role."
 }
 ```
 
 **Response (`200 OK`)**: the full application, as above, with the new `stage_id`.
+
+`PATCH /api/v1/applications/{id}/stage` remains available as a deprecated alias with the same rules.
 
 #### `GET /api/v1/applications/{id}/history`
 Returns every stage the application entered, oldest first. Any role can read. The first entry is the initial placement and has `from_stage_id: null`.
@@ -601,6 +611,7 @@ Returns every stage the application entered, oldest first. Any role can read. Th
     "from_stage_id": null,
     "to_stage_id": "c1d2e3f4-a5b6-4c8d-9e0f-1a2b3c4d5e6f",
     "reason": null,
+    "note": null,
     "overall_score": null,
     "model_version": null,
     "moved_by": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
@@ -611,7 +622,8 @@ Returns every stage the application entered, oldest first. Any role can read. Th
     "application_id": "b892a1c3-4d5e-6f7a-8b9c-0d1e2f3a4b5c",
     "from_stage_id": "c1d2e3f4-a5b6-4c8d-9e0f-1a2b3c4d5e6f",
     "to_stage_id": "e3f4a5b6-c7d8-4e9f-8a1b-3c4d5e6f7a8b",
-    "reason": "Strong take-home exercise",
+    "reason": null,
+    "note": "Strong take-home exercise",
     "overall_score": 88.5,
     "model_version": "tfidf-skills-0.1.0",
     "moved_by": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
@@ -620,9 +632,13 @@ Returns every stage the application entered, oldest first. Any role can read. Th
 ]
 ```
 
-Each entry keeps the application's latest `overall_score` and `model_version` at the time of the move (both `null` if it had no score), so a later re-score does not change what a decision was based on.
+Each move keeps the score and model version captured at decision time. Both fields are `null` when no score is available. Legacy score snapshots remain available for applications without a B-18 outcome.
 
-Creating an application and every stage move are recorded as audit events (`create_application`, `move_application_stage`). The move event carries the job and the from/to stage IDs and names; the free-text reason is kept only in the stage history.
+Creating an application records a `create_application` audit event. A stage move writes history, a `move_application_stage` audit event and an L-20 decision event in one transaction. The decision event records the structured reason code and the score, model version and position in the default unfiltered job ranking at that moment. Rank is `null` for applications outside the ranked group. Free text stays in stage history.
+
+#### `GET /api/v1/analytics/decision-events`
+
+Admins can export their organization's decision events as paginated JSON. Results are newest first and accept `page` and `per_page` (default 100, maximum 100). The export includes event, job, application and stage IDs, the timestamp, the reason code, and the score snapshot. Free-text notes and legacy reasons are excluded.
 
 #### `GET /api/v1/applications/{id}/score`
 

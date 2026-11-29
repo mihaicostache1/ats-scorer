@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
+    analytics,
     applications,
     audit,
     auth,
@@ -23,3 +24,4 @@ api_router.include_router(jobs.router)
 api_router.include_router(candidates.router)
 api_router.include_router(cv_documents.router)
 api_router.include_router(applications.router)
+api_router.include_router(analytics.router)
