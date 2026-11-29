@@ -1,6 +1,6 @@
 # Privacy and ethics checklist
 
-**Engineering guidance, not legal advice.** Owner: ML/DevOps lead · Last reviewed: 2026-11-10 · Review at every sprint review and before any real-data use.
+**Engineering guidance, not legal advice.** Owner: ML/DevOps lead · Last reviewed: 2026-11-29 · Review at every sprint review and before any real-data use.
 Drafted with AI assistance from public sources and not independently verified. Check each rule against the official text. See [scope](scope.md) for the stories referenced below (US-xx).
 
 > **Core principle: the system ranks and explains. People decide.** No score ever rejects, hides or contacts a candidate by itself.
@@ -11,7 +11,7 @@ Drafted with AI assistance from public sources and not independently verified. C
 
 ### 1. Consent and lawful basis
 - [ ] Each candidate record stores how the data was obtained, on what basis, when, and which notice version the candidate saw (US-02)
-- [ ] A template candidate notice exists in `/docs`: an automated tool helps rank applications, what it looks at, how to ask for human-only review, who to contact
+- [x] A template candidate notice exists in `/docs`: an automated tool helps rank applications, what it looks at, how to ask for human-only review, who to contact. Done in L-22: [candidate-notice-template.md](candidate-notice-template.md), version `1.0`, the value to store in `notice_version`. It has placeholders and must be filled in and checked before real use
 - [ ] Only data needed to assess fit for the role is stored. No social media scraping or enrichment
 - [ ] Keeping candidates in a talent pool beyond the process needs separate consent that can be withdrawn
 
@@ -35,6 +35,7 @@ Drafted with AI assistance from public sources and not independently verified. C
 - [ ] Deletion removes the candidate row, CV files, parsed data, embeddings, scores and cached copies. Audit events keep only an ID (US-17)
 - [ ] Backup and log expiry is documented, and logs never contain CV text
 - [ ] Deletion is tested end to end, including the vector column and file storage
+  - Every place candidate data can live, and the test for each: [candidate-deletion-test-plan.md](candidate-deletion-test-plan.md) (L-22, implemented in B-21)
 
 ### 5. Candidate rights
 - [ ] Access and export (US-18), correction (US-05) and erasure (US-17) are possible
@@ -42,14 +43,14 @@ Drafted with AI assistance from public sources and not independently verified. C
 - [ ] A named person answers requests within the legal deadline (one month under GDPR)
 
 ### 6. Fairness and accountability
-- [ ] Every score stores the model version and component breakdown
+- [x] Every score stores the model version and component breakdown. `application_scores.model_version` is required, and a database check makes every scored row carry its explanation, with each component's contribution (B-18, [score-explanation.md](ml/score-explanation.md))
 - [ ] Selection-rate ratios by group are checked on synthetic or consented test data before each scorer release (weeks 7-8)
 - [ ] The learned ranker ships only if it beats the baseline and passes the same checks. Recruiter decisions can contain human bias, so they are not ground truth
 - [x] Known limits are written in `/docs/ml` (small synthetic data, proxies such as university or hobbies): [hybrid-scorer.md#limits](ml/hybrid-scorer.md#limits), [redaction.md#limits](ml/redaction.md#limits), [evaluation.md](ml/evaluation.md)
 - [ ] A short risk assessment (DPIA-style) is written before real-data use
 
 ### 7. Security
-- [ ] CV files are private, permission-checked and never served from a public path. Organization isolation is tested
+- [x] CV files are private, permission-checked and never served from a public path. Organization isolation is tested. Files are read only through the org-checked download endpoint, and `test_multitenancy.py` covers jobs, candidates, applications and CV documents
 - [ ] TLS on staging and production, secrets outside the repo, encryption at rest on database and file storage
 - [ ] Only synthetic or consented data in the repo, CI and screenshots. No real CVs sent to third-party services
 - [ ] Dependency alerts are enabled
