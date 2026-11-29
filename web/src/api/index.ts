@@ -121,6 +121,10 @@ export function hardDeleteCandidate(id: string) {
   return apiClient.DELETE("/candidates/{id}", { params: { path: { id } } });
 }
 
+export function getCandidateDeletionStatus(id: string) {
+  return apiClient.GET("/candidates/{id}/deletion", { params: { path: { id } } });
+}
+
 export function listCandidateCvDocuments(id: string) {
   return apiClient.GET("/candidates/{id}/cv", { params: { path: { id } } });
 }

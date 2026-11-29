@@ -9,6 +9,7 @@ from arq import cron, func
 
 from app.core.config import settings
 from app.core.logging import logger
+from app.services.candidate_deletion import purge_candidate_files
 from app.services.cv_extraction import extract_cv_text
 from app.services.embedding_pipeline import embed_pending
 from app.services.job_queue import EXTRACT_CV_TEXT_JOB, SCORE_JOB, redis_settings
@@ -45,12 +46,19 @@ class WorkerSettings:
     ]
     cron_jobs = [
         cron(
+            purge_candidate_files,
+            second={10, 30, 50},
+            run_at_startup=True,
+            job_id="purge_candidate_files",
+            keep_result=0,
+        ),
+        cron(
             embed_pending,
             second={0, 20, 40},
             run_at_startup=True,
             job_id="embed_pending",
             keep_result=0,
-        )
+        ),
     ]
     redis_settings = redis_settings()
     max_jobs = 4

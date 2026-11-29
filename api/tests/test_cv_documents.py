@@ -3,20 +3,25 @@
 import hashlib
 import uuid
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 from httpx import AsyncClient, Response
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 from starlette.routing import Mount
 
 from app.core.config import settings
 from app.main import app
 from app.models.audit_event import AuditEvent
+from app.models.candidate import Candidate
+from app.models.candidate_deletion import CandidateDeletion
 from app.models.cv_document import CvDocument
 from app.models.user import User
+from app.services.candidate_deletion import MAX_FILE_DELETE_ATTEMPTS, purge_candidate_files
 from app.services.storage import LocalDiskStorage, StorageError, new_cv_storage_key
+from app.worker import WorkerSettings
 
 CANDIDATES_URL = "/api/v1/candidates"
 
@@ -396,31 +401,91 @@ async def test_files_are_not_served_from_a_public_path(
 
 
 @pytest.mark.asyncio
-async def test_deleting_a_candidate_removes_their_cv_files(
+async def test_candidate_file_cleanup_retries_only_remaining_files(
     async_client: AsyncClient,
     committed_db: Session,
+    cv_storage: LocalDiskStorage,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
     tmp_path: Path,
     create_user: Callable[..., User],
     login_as: Callable[[User], None],
 ) -> None:
-    """A hard delete leaves no CV record or file behind, and keeps other candidates' files."""
+    """A partial storage failure is observable and can be resumed after automatic retries."""
     login_as(create_user("admin"))
     candidate = await _create_candidate(async_client)
     kept = await _create_candidate(async_client)
     for path in L5_PDFS[:2]:
         assert (await _upload(async_client, candidate["id"], path.read_bytes())).status_code == 201
     kept_document = (await _upload(async_client, kept["id"], L5_PDFS[2].read_bytes())).json()
-    assert len(_stored_files(tmp_path / "storage")) == 3
+    old_key = "legacy/private-cv.pdf"
+    candidate_row = committed_db.get(Candidate, uuid.UUID(candidate["id"]))
+    assert candidate_row is not None
+    candidate_row.cv_file_path = old_key
+    committed_db.commit()
+    cv_storage.save(old_key, PDF_BYTES)
+    assert len(_stored_files(tmp_path / "storage")) == 4
 
-    assert (await async_client.delete(f"{CANDIDATES_URL}/{candidate['id']}")).status_code == 204
+    delete_file = cv_storage.delete
+    attempted = []
+    storage_down = True
 
+    def fail_legacy_file(key: str) -> None:
+        attempted.append(key)
+        if storage_down and key == old_key:
+            raise OSError(f"Could not delete {key}")
+        delete_file(key)
+
+    monkeypatch.setattr(cv_storage, "delete", fail_legacy_file)
+    candidate_url = f"{CANDIDATES_URL}/{candidate['id']}"
+    response = await async_client.delete(candidate_url)
+    assert response.status_code == 202
+    status_url = response.headers["Location"]
+    receipt_id = uuid.UUID(response.json()["id"])
     (row,) = committed_db.query(CvDocument).all()
     assert str(row.id) == kept_document["id"]
+
+    ctx = {"sessions": sessionmaker(bind=committed_db.get_bind()), "storage": cv_storage}
+    job = next(job for job in WorkerSettings.cron_jobs if job.job_id == "purge_candidate_files")
+    assert job.coroutine is purge_candidate_files
+    assert await job.coroutine(ctx) == 1
+    assert cv_storage.exists(old_key)
+    assert len(_stored_files(tmp_path / "storage")) == 2
+    assert len(attempted) == 3 and attempted[-1] == old_key
+    status = (await async_client.get(status_url)).json()
+    assert status["status"] == "retrying" and status["attempts"] == 1
+    assert status["next_attempt_at"] is not None
+    assert await purge_candidate_files(ctx) == 0
+
+    for attempts in range(2, MAX_FILE_DELETE_ATTEMPTS + 1):
+        committed_db.expire_all()
+        receipt = committed_db.get(CandidateDeletion, receipt_id)
+        assert receipt is not None and receipt.storage_keys == [old_key]
+        receipt.next_attempt_at = datetime.now(UTC) - timedelta(seconds=1)
+        committed_db.commit()
+        assert await purge_candidate_files(ctx) == 1
+        status = (await async_client.get(status_url)).json()
+        assert status["attempts"] == attempts
+    assert status["status"] == "failed" and status["next_attempt_at"] is None
+    assert attempted[2:] == [old_key] * MAX_FILE_DELETE_ATTEMPTS
+    assert await purge_candidate_files(ctx) == 0
+    assert f"deletion={receipt_id}" in caplog.text and old_key not in caplog.text
+
+    storage_down = False
+    retry = await async_client.delete(candidate_url)
+    assert retry.status_code == 202
+    assert retry.json()["id"] == str(receipt_id)
+    assert retry.json()["status"] == "pending" and retry.json()["attempts"] == 0
+    assert await purge_candidate_files(ctx) == 1
+    assert (await async_client.get(status_url)).json()["status"] == "completed"
+    assert all(old_key not in message.text for message in (response, retry))
+    assert (await async_client.delete(candidate_url)).status_code == 404
     (stored,) = _stored_files(tmp_path / "storage")
     assert stored.read_bytes() == L5_PDFS[2].read_bytes()
 
     event = committed_db.query(AuditEvent).filter(AuditEvent.action == "delete_candidate").one()
-    assert event.details == {"applications_deleted": 0, "cv_files_deleted": 2}
+    assert str(event.target_id) == candidate["id"]
+    assert event.details == {"applications_deleted": 0, "cv_files_scheduled": 3}
 
 
 def test_local_disk_storage(tmp_path: Path) -> None:

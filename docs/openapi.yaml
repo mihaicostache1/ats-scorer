@@ -907,17 +907,50 @@ paths:
     delete:
       summary: GDPR Hard Delete Candidate
       description: |
-        Permanently delete a candidate with their applications, stage history, scores
-        and stored CV files.
-        Requires the `admin` role.
+        Admins can erase candidate records and schedule any remaining CV file cleanup.
+        Repeat the request after a failed cleanup to retry the remaining files.
       operationId: hardDeleteCandidate
       security:
         - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UUIDPathParam'
       responses:
+        '202':
+          description: Candidate records removed and file cleanup pending
+          headers:
+            Location:
+              description: Relative URL of the deletion status endpoint.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateDeletionResponse'
         '204':
-          description: Candidate permanently deleted
+          description: Candidate data and files permanently deleted
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+  /candidates/{id}/deletion:
+    get:
+      summary: Get Candidate Deletion Status
+      description: Admin-only status for CV file cleanup following database erasure.
+      operationId: getCandidateDeletionStatus
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UUIDPathParam'
+      responses:
+        '200':
+          description: Candidate deletion receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateDeletionResponse'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
@@ -2353,6 +2386,24 @@ components:
           minimum: 0
           maximum: 100
           description: RapidFuzz name similarity (85 or above), or null without a name match.
+
+    CandidateDeletionResponse:
+      type: object
+      required: [id, status, attempts, next_attempt_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Identifier of the file cleanup receipt.
+        status:
+          type: string
+          enum: [pending, retrying, failed, completed]
+        attempts:
+          type: integer
+          minimum: 0
+        next_attempt_at:
+          type: [string, 'null']
+          format: date-time
 
     CandidateResponse:
       type: object

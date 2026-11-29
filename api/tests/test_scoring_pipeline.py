@@ -25,6 +25,7 @@ from app.models.job import Job
 from app.models.pipeline_stage import PipelineStage
 from app.models.user import User
 from app.services import scoring_pipeline as pipeline
+from app.services.candidate_deletion import request_candidate_deletion
 from app.services.job_queue import SCORE_JOB
 from app.worker import WorkerSettings
 
@@ -257,6 +258,31 @@ def test_inference_cannot_publish_over_a_new_parse(
     assert _history(committed_db, steady)[0].status == "scored"
     assert pipeline.score_job_applications(sessions, org, job.id) == 1
     assert _history(committed_db, changed)[0].status == "needs_review"
+
+
+def test_deletion_during_scoring_does_not_publish_erased_application_scores(
+    db_engine: Engine,
+    committed_db: Session,
+    create_user: Callable[..., User],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    admin = create_user()
+    job = _job(committed_db, admin.org_id)
+    erased = _application(committed_db, job)
+    kept = _application(committed_db, job)
+    sessions = sessionmaker(bind=db_engine)
+    actual = pipeline.score_batch
+
+    def delete_during_inference(*args: Any, **kwargs: Any) -> list[ScoreResult | None]:
+        results = actual(*args, **kwargs)
+        with sessions.begin() as db:
+            assert request_candidate_deletion(db, admin, erased.candidate_id) is not None
+        return results
+
+    monkeypatch.setattr(pipeline, "score_batch", delete_during_inference)
+    assert pipeline.score_job_applications(sessions, admin.org_id, job.id) == 1
+    assert committed_db.scalars(select(ApplicationScore.application_id)).all() == [kept.id]
+    assert _history(committed_db, kept)[0].status == "scored"
 
 
 def test_invalid_explanation_cannot_replace_current_score(

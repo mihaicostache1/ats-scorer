@@ -534,11 +534,19 @@ Invalid fields return 422 in FastAPI's field-error shape, for example:
 Run migration `007_parsed_profile_review` before using this endpoint.
 
 #### `DELETE /api/v1/candidates/{id}`
-Permanently deletes the candidate together with their applications, stage history, scores and stored CV files. Requires the `admin` role.
+Admins can permanently remove a candidate and their applications, stage history, parsed data, embeddings, scores, decision events, and CV records. The database deletion and any pending file cleanup are committed together. The worker deletes the CV files from shared storage.
 
-**Response (`204 No Content`)**
+- `202 Accepted` returns the cleanup status and a `Location` header for the status endpoint.
+- `204 No Content` means the database and file deletion are complete.
+- `404 Not Found` means the candidate has already been fully deleted or is outside the caller's organization.
 
-Candidate writes are recorded as audit events (`create_candidate`, `update_candidate`, `delete_candidate`). Their details never contain personal data, because the audit log outlives a deleted candidate.
+Candidate-related audit events use the candidate UUID as a pseudonym. Related application and CV target IDs, event details, and request metadata are cleared. The deletion entry records the admin and counts of deleted applications and files scheduled for cleanup. Consent history is detached from the candidate with its existing email hash retained and its notes, IP address and user agent cleared.
+
+#### `GET /api/v1/candidates/{id}/deletion`
+
+Admins can retrieve their organization's deletion receipt. It contains `id`, `status`, `attempts` and `next_attempt_at`. Status is `pending` before the worker runs, `retrying` while file cleanup is scheduled to retry, `failed` after three unsuccessful attempts, or `completed` when cleanup is done. Only remaining files are retried. Repeating `DELETE` after a failure schedules another round of file cleanup with the same receipt.
+
+Candidate and application responses send `Cache-Control: no-store`. API access logs omit query strings from these routes. OCR sends page images to Tesseract through pipes, so OCR creates no temporary CV image or text files.
 
 ---
 
