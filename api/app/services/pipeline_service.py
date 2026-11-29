@@ -7,6 +7,15 @@ from sqlalchemy.orm import Session
 from app.models.job import Job
 from app.models.pipeline_stage import PipelineStage
 
+# Stable codes stored with the decision; labels are displayed by the client.
+REJECTION_REASONS = {
+    "required_qualifications": "Required qualifications not met",
+    "relevant_experience": "Insufficient relevant experience",
+    "assessment": "Interview or assessment criteria not met",
+    "position_closed": "Position closed",
+    "other": "Other",
+}
+
 # (name, stage_type) in pipeline order. Migration 002 backfills the same list.
 DEFAULT_STAGES: tuple[tuple[str, str], ...] = (
     ("Applied", "applied"),

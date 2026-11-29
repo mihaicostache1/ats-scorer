@@ -1,6 +1,7 @@
 """Read B-18 outcomes without running the scorer."""
 
 import uuid
+from datetime import datetime
 from operator import itemgetter
 from typing import Any
 
@@ -16,6 +17,7 @@ from app.models.candidate import Candidate
 from app.models.cv_document import CvDocument
 from app.models.job import Job
 from app.models.pipeline_stage import PipelineStage
+from app.models.score import Score
 from app.schemas.cv_document import CvStatus
 from app.schemas.job import SortOrder
 from app.schemas.pagination import PaginationMeta
@@ -154,6 +156,56 @@ def get_score_detail(
     )
 
 
+def _score_order(
+    score: float,
+    applied_at: datetime,
+    application_id: uuid.UUID,
+    sort_order: SortOrder = SortOrder.DESC,
+) -> tuple[float, datetime, int]:
+    # Higher scores and newer applications come first; ties use ascending UUID.
+    return (score if sort_order == SortOrder.DESC else -score, applied_at, -application_id.int)
+
+
+def get_decision_snapshot(
+    db: Session, application: Application
+) -> tuple[float | None, int | None, str | None]:
+    """Read the score and unfiltered job rank together before moving the application."""
+    outcomes = db.execute(
+        _outcomes(application.org_id, Application.applied_at).where(
+            Application.job_id == application.job_id,
+            or_(Application.id == application.id, ApplicationScore.score.is_not(None)),
+        )
+    ).all()
+    row = next((row for row in outcomes if row.application_id == application.id), None)
+    if row is None:
+        return None, None, None
+    if row.stored_status is None:
+        # Keep the B-10 score snapshot for legacy applications, which B-19 does not rank.
+        legacy = db.scalars(
+            select(Score)
+            .where(Score.org_id == application.org_id, Score.application_id == application.id)
+            .order_by(Score.calculated_at.desc(), Score.id)
+            .limit(1)
+        ).first()
+        return (legacy.overall_score, None, legacy.model_version) if legacy else (None, None, None)
+
+    job_hash = scoring_digest(*job_inputs(row.Job))
+    score_status = _score_status(row, job_hash)
+    if score_status == ScoreStatus.RESCORING:
+        return row.score, None, row.model_version
+    if score_status != ScoreStatus.SCORED:
+        return None, None, None
+
+    order = _score_order(row.score, row.applied_at, row.application_id)
+    rank = 1 + sum(
+        other.score is not None
+        and _score_order(other.score, other.applied_at, other.application_id) > order
+        and _score_status(other, job_hash) == ScoreStatus.SCORED
+        for other in outcomes
+    )
+    return row.score, rank, row.model_version
+
+
 def list_ranked_candidates(
     db: Session,
     job: Job,
@@ -233,11 +285,15 @@ def list_ranked_candidates(
     for name, rows in groups.items():
         page = group_pages[name]
         start = (page - 1) * per_page
-        rows.sort(key=itemgetter("application_id"))
         if name == "ranked" and sort_by == RankingSort.SCORE:
-            rows.sort(key=itemgetter("applied_at"), reverse=True)
-            rows.sort(key=itemgetter("score"), reverse=sort_order == SortOrder.DESC)
+            rows.sort(
+                key=lambda row: _score_order(
+                    row["score"], row["applied_at"], row["application_id"], sort_order
+                ),
+                reverse=True,
+            )
         else:
+            rows.sort(key=itemgetter("application_id"))
             rows.sort(
                 key=itemgetter("applied_at"),
                 reverse=sort_by == RankingSort.SCORE or sort_order == SortOrder.DESC,

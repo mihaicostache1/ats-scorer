@@ -46,6 +46,7 @@ class ApplicationStageHistory(Base):
         nullable=False,
     )
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
     # The application's latest score when the move was made; NULL if it had none.
     overall_score: Mapped[float | None] = mapped_column(Numeric(5, 2), nullable=True)
     model_version: Mapped[str | None] = mapped_column(String(50), nullable=True)

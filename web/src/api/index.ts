@@ -182,11 +182,15 @@ export function getApplicationHistory(id: string) {
   return apiClient.GET("/applications/{id}/history", { params: { path: { id } } });
 }
 
+export function listRejectionReasons() {
+  return apiClient.GET("/applications/rejection-reasons");
+}
+
 export function updateApplicationStage(
   id: string,
   body: components["schemas"]["UpdateStageRequest"]
 ) {
-  return apiClient.PATCH("/applications/{id}/stage", { params: { path: { id } }, body });
+  return apiClient.POST("/applications/{id}/stage", { params: { path: { id } }, body });
 }
 
 export function getApplicationScore(id: string) {
