@@ -6,10 +6,11 @@ one test, which runs real Tesseract when it is installed.
 
 import os
 import shutil
+import subprocess
 from pathlib import Path
+from unittest.mock import Mock
 
 import pymupdf
-import pytesseract
 import pytest
 
 from app.core.config import settings
@@ -287,13 +288,28 @@ def test_text_is_cleaned_for_storage() -> None:
 
 def test_tesseract_missing_is_reported_as_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
     """Without the Tesseract binary, OCR raises the error the extractor knows how to handle."""
-    monkeypatch.setattr(settings, "TESSERACT_CMD", "")
-    monkeypatch.setattr(pytesseract.pytesseract, "tesseract_cmd", "no-such-tesseract-binary")
+    monkeypatch.setattr(settings, "TESSERACT_CMD", "no-such-tesseract-binary")
     with pymupdf.open(stream=_fixture(CLASSIC), filetype="pdf") as document:
         png = document[0].get_pixmap(dpi=72).tobytes("png")
 
     with pytest.raises(OcrUnavailableError):
         tesseract_ocr(png)
+
+
+def test_ocr_sends_cv_image_through_pipes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "TESSERACT_CMD", "/usr/bin/tesseract")
+    monkeypatch.setattr(settings, "OCR_LANGUAGE", "eng+ron")
+    monkeypatch.setattr(settings, "OCR_PAGE_TIMEOUT_SECONDS", 12)
+    run = Mock(return_value=subprocess.CompletedProcess([], 0, stdout=b"CV text"))
+    monkeypatch.setattr(pdf_text.subprocess, "run", run)
+    assert tesseract_ocr(b"CV image") == "CV text"
+    run.assert_called_once_with(
+        ["/usr/bin/tesseract", "stdin", "stdout", "-l", "eng+ron"],
+        input=b"CV image",
+        capture_output=True,
+        check=True,
+        timeout=12,
+    )
 
 
 @pytest.mark.skipif(not TESSERACT_INSTALLED, reason="Tesseract is not installed")

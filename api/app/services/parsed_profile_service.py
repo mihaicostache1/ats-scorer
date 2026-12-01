@@ -90,8 +90,17 @@ def correct_parsed_profile(
     reviewer: User,
     request: Request,
 ) -> ParsedProfileResponse:
-    # Match the worker's document-then-candidate lock order, so a correction cannot
-    # race a parser write or deadlock while updating document status.
+    # Lock the candidate before the document, as the parser and hard deletion do.
+    locked = (
+        db.query(Candidate)
+        .filter(Candidate.id == candidate.id, Candidate.org_id == reviewer.org_id)
+        .populate_existing()
+        .with_for_update()
+        .first()
+    )
+    if locked is None:
+        raise HTTPException(404, "The candidate was not found.")
+    candidate = locked
     document = (
         db.query(CvDocument)
         .filter(CvDocument.candidate_id == candidate.id, CvDocument.org_id == candidate.org_id)
@@ -106,16 +115,6 @@ def correct_parsed_profile(
         raise HTTPException(
             409, "The latest CV must finish parsing before its profile can be reviewed."
         )
-    locked = (
-        db.query(Candidate)
-        .filter(Candidate.id == candidate.id, Candidate.org_id == reviewer.org_id)
-        .populate_existing()
-        .with_for_update()
-        .first()
-    )
-    if locked is None:
-        raise HTTPException(404, "The candidate was not found.")
-    candidate = locked
     try:
         original = ParsedCV.model_validate(candidate.parsed_data).model_dump(mode="json")
     except ValidationError as exc:
