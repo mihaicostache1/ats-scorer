@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { mockCandidates, mockCvDocuments } from "@/mocks/fixtures/candidates";
 import { mockApplications } from "@/mocks/fixtures/applications";
 import { mockJobs, mockPipelineStages } from "@/mocks/fixtures/jobs";
+import { EXAMPLE_SCORE } from "@/components/scoring/score-fixture.test-utils";
 
 const {
   getCandidate,
@@ -12,9 +13,11 @@ const {
   getJobStages,
   listCandidateCvDocuments,
   getCandidateCvDocument,
+  getApplicationScore,
   download,
   toast,
 } = vi.hoisted(() => ({
+  getApplicationScore: vi.fn(),
   getCandidate: vi.fn(),
   listApplications: vi.fn(),
   getJob: vi.fn(),
@@ -34,10 +37,7 @@ vi.mock("@/api", () => ({
   downloadCandidateCV: download,
   getCandidateCvDocument,
   retryCandidateCvExtraction: vi.fn(),
-  getApplicationScore: vi.fn(async () => ({
-    error: { detail: "Not found" },
-    response: { status: 404 },
-  })),
+  getApplicationScore,
 }));
 vi.mock("@/components/ui/toast", () => ({ toast }));
 vi.mock("@/providers/session-provider", () => ({ useSession: () => ({ can: () => true }) }));
@@ -57,6 +57,10 @@ beforeEach(() => {
   getJob.mockImplementation(async (id: string) => ok(mockJobs.find((j) => j.id === id)));
   getJobStages.mockResolvedValue(ok(mockPipelineStages));
   listCandidateCvDocuments.mockResolvedValue(ok(alexCvs));
+  getApplicationScore.mockResolvedValue({
+    error: { detail: "Not found" },
+    response: { status: 404 },
+  });
 });
 
 describe("CandidateProfile", () => {
@@ -124,6 +128,38 @@ describe("CandidateProfile", () => {
     expect(parsed.getAllByText("Backend Software Engineer").length).toBeGreaterThan(0);
     expect(parsed.getByText("FastAPI")).toBeInTheDocument();
     expect(parsed.getByText(/read-only/i)).toBeInTheDocument();
+  });
+
+  it("opens the score explanation for an application, using the score it already loaded", async () => {
+    const app = alexApps[0];
+    getApplicationScore.mockImplementation(async (id: string) =>
+      id === app.id
+        ? ok({ ...EXAMPLE_SCORE, application_id: app.id })
+        : { error: { detail: "Not found" }, response: { status: 404 } }
+    );
+    const user = userEvent.setup();
+    render(<CandidateProfile id={alex.id} />);
+
+    const applications = within(await screen.findByRole("region", { name: "Applications" }));
+    const trigger = await applications.findByRole("button", {
+      name: `Why this score: ${mockJobs[0].title}`,
+    });
+    const calls = getApplicationScore.mock.calls.length;
+    await user.click(trigger);
+
+    const dialog = await screen.findByRole("dialog", { name: "Score explanation" });
+    expect(dialog).toHaveAccessibleDescription(new RegExp(`Alex Mercer · ${mockJobs[0].title}`));
+    expect(await within(dialog).findByRole("meter", { name: "Skills" })).toBeInTheDocument();
+    expect(within(dialog).getByText("k8s")).toBeInTheDocument();
+    expect(getApplicationScore.mock.calls.length).toBe(calls);
+    expect(within(dialog).getByRole("link", { name: "Open ranked list" })).toHaveAttribute(
+      "href",
+      `/jobs/${app.job_id}/candidates`
+    );
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(trigger).toHaveFocus());
   });
 
   it("shows a loading state first", () => {

@@ -168,7 +168,7 @@ export function CandidateProfile({ id }: { id: string }) {
       />
       <div className="grid gap-8 lg:grid-cols-12">
         <div className="min-w-0 space-y-8 lg:col-span-8">
-          <CandidateApplications candidateId={candidate.id} />
+          <CandidateApplications candidateId={candidate.id} candidateName={candidate.full_name} />
           <ParsedSummary data={candidate.parsed_data} />
         </div>
         <div className="min-w-0 space-y-8 lg:col-span-4">
