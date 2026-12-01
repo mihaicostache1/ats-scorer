@@ -23,12 +23,14 @@ from app.schemas.candidate import (
     DeletionStatus,
     PaginatedCandidatesResponse,
     ParsedProfileResponse,
+    SimilarCandidate,
     UpdateCandidateRequest,
 )
 from app.schemas.job import SortOrder
 from app.schemas.pagination import PaginationMeta
 from app.services.audit_service import log_audit_event
 from app.services.candidate_deletion import get_candidate_deletion, request_candidate_deletion
+from app.services.candidate_similarity import find_similar_candidates
 from app.services.duplicate_detection import DuplicateDetector
 from app.services.embedding_inputs import (
     invalidate_embedding,
@@ -155,6 +157,20 @@ def get_candidate(
     """Return a single candidate from the current organization."""
     candidate = _get_candidate_or_404(db, id)
     return _candidate_response(candidate, DuplicateDetector(db, candidate.org_id))
+
+
+@router.get(
+    "/{id}/similar",
+    summary="Find similar candidates in this organization",
+    operation_id="listSimilarCandidates",
+)
+def list_similar_candidates(
+    id: uuid.UUID,
+    limit: int = Query(10, ge=1, le=50),
+    db: Session = Depends(get_tenant_db),
+    _current_user: User = Depends(get_current_recruiter_or_admin),
+) -> list[SimilarCandidate]:
+    return find_similar_candidates(db, _get_candidate_or_404(db, id), limit)
 
 
 @router.patch(

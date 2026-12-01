@@ -370,6 +370,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/jobs/{id}/shortlist": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List a job's shortlisted candidates
+     * @description Returns the ranked, review and unranked groups for screening, interview, offer and hired applications.
+     */
+    get: operations["getJobShortlist"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/jobs/{id}/compare": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Compare two or three applications for a job
+     * @description Returns redacted qualifications and numeric score components in request order. Viewers can compare shortlisted applications.
+     */
+    get: operations["compareJobApplications"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/candidates": {
     parameters: {
       query?: never;
@@ -406,7 +446,7 @@ export interface paths {
     };
     /**
      * Get Candidate Details
-     * @description Retrieve a candidate profile.
+     * @description Retrieve a candidate profile. Viewers can read candidates with a shortlisted application in their organization.
      */
     get: operations["getCandidate"];
     put?: never;
@@ -425,6 +465,26 @@ export interface paths {
      *     Requires the `admin` or `recruiter` role.
      */
     patch: operations["updateCandidate"];
+    trace?: never;
+  };
+  "/candidates/{id}/similar": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Find similar candidates in the organization
+     * @description Admin or recruiter only. Returns nearest candidates with current embeddings, or an empty list when the source has no current usable embedding.
+     */
+    get: operations["listSimilarCandidates"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/candidates/{id}/deletion": {
@@ -1482,6 +1542,44 @@ export interface components {
       unranked: components["schemas"]["RankedCandidatesPage"];
       advisory_note: string;
     };
+    SimilarCandidate: {
+      /** Format: uuid */
+      candidate_id: string;
+      full_name: string;
+      similarity: number;
+      shared_skills: string[];
+    };
+    CompareScoreComponent: {
+      /** @enum {string} */
+      name:
+        | "skill_overlap"
+        | "embedding_similarity"
+        | "experience_fit"
+        | "title_similarity"
+        | "text_similarity";
+      score: number | null;
+      weight: number;
+      contribution: number;
+    };
+    ComparedApplication: {
+      /** Format: uuid */
+      application_id: string;
+      skills: string[];
+      experience_years: number | null;
+      /** @enum {string} */
+      status: "scored" | "needs_manual_review" | "pending" | "rescoring";
+      score: number | null;
+      /** @enum {string|null} */
+      band: "strong" | "moderate" | "weak" | null;
+      model_version: string | null;
+      /** Format: date-time */
+      computed_at: string | null;
+      components: components["schemas"]["CompareScoreComponent"][];
+    };
+    ApplicationComparison: {
+      items: components["schemas"]["ComparedApplication"][];
+      advisory_note: string;
+    };
     ScoreResponse: components["schemas"]["ScoreSummary"] & {
       /** Format: uuid */
       id: string | null;
@@ -2432,6 +2530,66 @@ export interface operations {
       };
     };
   };
+  getJobShortlist: {
+    parameters: {
+      query?: {
+        page?: number;
+        per_page?: number;
+      };
+      header?: never;
+      path: {
+        id: components["parameters"]["UUIDPathParam"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The job shortlist, grouped by scoring status */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RankedCandidatesResponse"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      404: components["responses"]["404NotFound"];
+    };
+  };
+  compareJobApplications: {
+    parameters: {
+      query: {
+        application_ids: string[];
+      };
+      header?: never;
+      path: {
+        id: components["parameters"]["UUIDPathParam"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redacted qualifications and score breakdowns */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApplicationComparison"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      404: components["responses"]["404NotFound"];
+      /** @description Supply two or three distinct application UUIDs */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   listCandidates: {
     parameters: {
       query?: {
@@ -2566,6 +2724,33 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CandidateResponse"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      404: components["responses"]["404NotFound"];
+    };
+  };
+  listSimilarCandidates: {
+    parameters: {
+      query?: {
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        id: components["parameters"]["UUIDPathParam"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Nearest candidates in descending cosine similarity */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SimilarCandidate"][];
         };
       };
       401: components["responses"]["401Unauthorized"];

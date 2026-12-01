@@ -1,7 +1,8 @@
 import { http, HttpResponse } from "msw";
+import { applicationsStore, isShortlisted, isShortlistedCandidate } from "../application-store";
 import { mockAccounts, mockOrg, type MockAccount } from "../fixtures/auth";
 import type { components } from "@/api/generated/schema";
-import { BASE } from "./utils";
+import { BASE, notFound } from "./utils";
 
 /**
  * Mirrors the real auth API (B-5): tokens only ever travel as cookies, never in a body or in
@@ -162,11 +163,8 @@ export const authHandlers = [
 
 /**
  * Registered first, ahead of every data handler. Answers 401 without a session and 403 when a
- * viewer attempts a write or lists candidates, then returns nothing so the request falls through to
- * the real handler. `/auth/*` is exempt (those handlers decide for themselves).
- *
- * Viewers may still read one candidate, its CVs and the PDF, as the real API allows: the read-only
- * CV review screen (F-11) needs them. The candidate pages themselves stay closed to viewers in the UI.
+ * viewer attempts a write, and hides out-of-scope candidates and applications by ID.
+ * Collection handlers filter their own results. `/auth/*` handlers validate their own sessions.
  */
 export const sessionGuard = http.all(`${BASE}/*`, ({ request, cookies }) => {
   if (new URL(request.url).pathname.startsWith(new URL(`${BASE}/auth/`, "http://x").pathname)) {
@@ -176,10 +174,15 @@ export const sessionGuard = http.all(`${BASE}/*`, ({ request, cookies }) => {
   if (!account) return detail(401, "Not authenticated");
   if (account.user.role === "viewer") {
     if (request.method !== "GET") return detail(403, "Not enough privileges");
-    // Viewers only see shortlisted candidates (docs/scope.md §4), never the full list.
-    // The real API does not enforce this yet; the mock follows the intended policy.
-    const list = new URL(`${BASE}/candidates`, "http://x").pathname;
-    const path = new URL(request.url).pathname.replace(/\/$/, "");
-    if (path === list) return detail(403, "Not enough privileges");
+    const root = new URL(`${BASE}/`, "http://x").pathname;
+    const [resource, id, section] = new URL(request.url).pathname.slice(root.length).split("/");
+    if (resource === "candidates" && id && (!section || section === "cv")) {
+      if (!isShortlistedCandidate(id)) return notFound("Candidate", id);
+    }
+    if (resource === "applications" && id && id !== "rejection-reasons") {
+      if (!applicationsStore.some((item) => item.id === id && isShortlisted(item))) {
+        return notFound("Application", id);
+      }
+    }
   }
 });
