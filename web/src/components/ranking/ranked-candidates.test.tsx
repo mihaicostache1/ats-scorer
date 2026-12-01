@@ -445,6 +445,8 @@ describe("RankedCandidates (F-14)", () => {
         review_page: 2,
         unranked_page: 1,
         per_page: 20,
+        sort_by: "score",
+        sort_order: "desc",
       })
     );
     const ranked = await screen.findByRole("region", { name: /^Ranked$/ });
@@ -520,5 +522,232 @@ describe("RankedCandidates (F-14)", () => {
       expect(text).not.toContain(word);
     }
     expect(text).not.toMatch(/\bfail\b/);
+  });
+});
+
+describe("Filters and sorting on the ranked list (F-17)", () => {
+  const withSkills = () =>
+    getJob.mockResolvedValue({
+      data: {
+        id: "job-1",
+        title: "Senior Backend Engineer",
+        required_skills: ["Python", "PostgreSQL"],
+      },
+      response: { status: 200 },
+    });
+  const panel = () => screen.getByRole("search", { name: "Filter and sort candidates" });
+  /** The score cell's text for a candidate, e.g. "69·Moderate match". */
+  const scoreOf = (name: string) => {
+    const row = screen.getByText(name).closest("tr")!;
+    return within(row)
+      .getByText(/match$/)
+      .closest("span[title]")!.textContent;
+  };
+
+  it("sends every filter and the sort from the URL to the API", async () => {
+    withSkills();
+    url.search = "stage=stage-1&min_score=60&skill=postgresql&min_years=2.5&sort=oldest";
+    getRankedCandidates.mockResolvedValue(response());
+    render(<RankedCandidates jobId="job-1" />);
+
+    await waitFor(() =>
+      expect(getRankedCandidates).toHaveBeenLastCalledWith("job-1", {
+        ranked_page: 1,
+        review_page: 1,
+        unranked_page: 1,
+        per_page: 20,
+        stage_id: "stage-1",
+        min_score: 60,
+        required_skill: "PostgreSQL",
+        min_experience_years: 2.5,
+        sort_by: "applied_at",
+        sort_order: "asc",
+      })
+    );
+    const filters = within(await screen.findByRole("search"));
+    expect(filters.getByLabelText("Minimum score")).toHaveValue(60);
+    expect(filters.getByLabelText("Required skill")).toHaveValue("PostgreSQL");
+    expect(filters.getByLabelText("Minimum years of experience")).toHaveValue(2.5);
+    expect(filters.getByLabelText("Sort by")).toHaveValue("oldest");
+  });
+
+  it("applies a typed minimum score after a pause, keeping the sort and resetting the pages", async () => {
+    url.search = "sort=newest&ranked_page=2";
+    const base = response();
+    getRankedCandidates.mockResolvedValue({
+      ...base,
+      data: {
+        ...base.data,
+        ranked: group(base.data.ranked.items, { page: 2, total_items: 45, total_pages: 3 }),
+      },
+    });
+    const user = userEvent.setup();
+    render(<RankedCandidates jobId="job-1" />);
+
+    await user.type(await screen.findByLabelText("Minimum score"), "65");
+    expect(replace).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledWith("/jobs/job-1/candidates?min_score=65&sort=newest", {
+        scroll: false,
+      })
+    );
+  });
+
+  it("never applies a score outside 0 to 100, and says why", async () => {
+    getRankedCandidates.mockResolvedValue(response());
+    const user = userEvent.setup();
+    render(<RankedCandidates jobId="job-1" />);
+    const input = await screen.findByLabelText("Minimum score");
+    await user.type(input, "150");
+    expect(input).toHaveAccessibleDescription("Enter a number from 0 to 100.");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("pushes a chosen skill and sort to the URL", async () => {
+    withSkills();
+    getRankedCandidates.mockResolvedValue(response());
+    const user = userEvent.setup();
+    render(<RankedCandidates jobId="job-1" />);
+
+    await user.selectOptions(await screen.findByLabelText("Required skill"), "Python");
+    expect(push).toHaveBeenLastCalledWith("/jobs/job-1/candidates?skill=Python", {
+      scroll: false,
+    });
+    await user.selectOptions(screen.getByLabelText("Sort by"), "score_asc");
+    expect(push).toHaveBeenLastCalledWith("/jobs/job-1/candidates?sort=score_asc", {
+      scroll: false,
+    });
+  });
+
+  it("offers no skill filter when the job lists no required skills", async () => {
+    getRankedCandidates.mockResolvedValue(response());
+    render(<RankedCandidates jobId="job-1" />);
+    expect(await screen.findByLabelText("Required skill")).toBeDisabled();
+    expect(screen.getByText("This job lists no required skills.")).toBeInTheDocument();
+  });
+
+  it("shows how many of the job's candidates match", async () => {
+    url.search = "min_score=80";
+    const base = response();
+    getRankedCandidates.mockResolvedValue({
+      ...base,
+      data: {
+        ...base.data,
+        ranked: group(base.data.ranked.items.slice(0, 1)),
+        needs_manual_review: group([]),
+        unranked: group([]),
+      },
+    });
+    render(<RankedCandidates jobId="job-1" />);
+    await waitFor(() =>
+      expect(within(panel()).getByText("Showing 1 of 6 candidates")).toBeInTheDocument()
+    );
+  });
+
+  it("explains that a fit filter hides unscored candidates, and can clear just those", async () => {
+    url.search = "stage=stage-1&min_years=3";
+    getRankedCandidates.mockResolvedValue(response());
+    const user = userEvent.setup();
+    render(<RankedCandidates jobId="job-1" />);
+
+    expect(
+      await within(await screen.findByRole("search")).findByText(/Candidates without a score/)
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear these filters" }));
+    expect(push).toHaveBeenLastCalledWith("/jobs/job-1/candidates?stage=stage-1", {
+      scroll: false,
+    });
+  });
+
+  it("clears everything, then puts focus back on the first filter", async () => {
+    url.search = "stage=stage-1&min_score=50&sort=newest";
+    getRankedCandidates.mockResolvedValue(response());
+    const user = userEvent.setup();
+    render(<RankedCandidates jobId="job-1" />);
+
+    const clear = await within(await screen.findByRole("search")).findByRole("button", {
+      name: "Clear all filters",
+    });
+    await user.click(clear);
+    expect(push).toHaveBeenLastCalledWith("/jobs/job-1/candidates", { scroll: false });
+    expect(screen.getByLabelText("Minimum score")).toHaveFocus();
+  });
+
+  it("has nothing to clear without filters", async () => {
+    getRankedCandidates.mockResolvedValue(response());
+    render(<RankedCandidates jobId="job-1" />);
+    expect(
+      await within(await screen.findByRole("search")).findByRole("button", {
+        name: "Clear all filters",
+      })
+    ).toBeDisabled();
+  });
+
+  it("shows rank numbers only when sorted by score from the top", async () => {
+    url.search = "sort=newest";
+    getRankedCandidates.mockResolvedValue(response());
+    render(<RankedCandidates jobId="job-1" />);
+    const ranked = await screen.findByRole("region", { name: /^Ranked$/ });
+    expect(within(ranked).queryByRole("columnheader", { name: "#" })).not.toBeInTheDocument();
+    expect(ranked).not.toHaveTextContent("#1");
+    expect(ranked).toHaveTextContent("Sorted by application date, newest first.");
+  });
+
+  it("never changes a candidate's score when filtering or sorting", async () => {
+    const alex = candidate({ full_name: "Alex Mercer", score: 69.99, band: "moderate" });
+    const jordan = candidate({ full_name: "Jordan Lee", score: 88, band: "strong" });
+    const page = (items: unknown[]) => ({
+      data: {
+        ranked: group(items),
+        needs_manual_review: group([]),
+        unranked: group([]),
+        advisory_note: ADVISORY,
+      },
+      response: { status: 200 },
+    });
+
+    const scores: (string | null)[] = [];
+    const cases: [string, unknown[]][] = [
+      ["", [jordan, alex]],
+      ["min_score=50", [jordan, alex]],
+      ["sort=score_asc", [alex, jordan]],
+      ["sort=newest&min_years=1", [alex]],
+    ];
+    for (const [search, items] of cases) {
+      url.search = search;
+      getRankedCandidates.mockResolvedValue(page(items));
+      const { unmount } = render(<RankedCandidates jobId="job-1" />);
+      await screen.findByText("Alex Mercer");
+      scores.push(scoreOf("Alex Mercer"));
+      unmount();
+    }
+    expect(scores).toEqual(Array(cases.length).fill("69·Moderate match"));
+  });
+
+  it("can be used from the keyboard alone, in reading order", async () => {
+    withSkills();
+    url.search = "min_score=10";
+    getRankedCandidates.mockResolvedValue(response());
+    const user = userEvent.setup();
+    render(<RankedCandidates jobId="job-1" />);
+
+    const score = await screen.findByLabelText("Minimum score");
+    await waitFor(() => expect(screen.getByLabelText("Required skill")).toBeEnabled());
+    score.focus();
+    const expected = [
+      screen.getByLabelText("Required skill"),
+      screen.getByLabelText("Minimum years of experience"),
+      screen.getByLabelText("Sort by"),
+      screen.getByRole("button", { name: "Clear these filters" }),
+      screen.getByRole("button", { name: "Clear all filters" }),
+    ];
+    for (const element of expected) {
+      await user.tab();
+      expect(element).toHaveFocus();
+    }
+    await user.keyboard("{Enter}");
+    expect(push).toHaveBeenLastCalledWith("/jobs/job-1/candidates", { scroll: false });
   });
 });
