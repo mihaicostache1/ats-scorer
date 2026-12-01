@@ -49,7 +49,8 @@ paths:
       summary: User Login
       description: |
         Authenticate user credentials. The access and refresh tokens are set as httpOnly
-        cookies and are never returned in the body. Rate limited per IP.
+        cookies and are never returned in the body. Login has per-IP and per-account budgets
+        and a cooldown for repeated failed attempts.
       operationId: login
       requestBody:
         required: true
@@ -77,11 +78,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/DetailError'
         '429':
-          description: Too many login attempts
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DetailError'
+          $ref: '#/components/responses/429RateLimited'
+        '503':
+          $ref: '#/components/responses/503RateLimitUnavailable'
 
   /auth/refresh:
     post:
@@ -967,6 +966,10 @@ paths:
           $ref: '#/components/responses/404NotFound'
         '409':
           description: A candidate is outside the retention review window
+        '429':
+          $ref: '#/components/responses/429RateLimited'
+        '503':
+          $ref: '#/components/responses/503RateLimitUnavailable'
 
   /candidates/retention/extend:
     post:
@@ -1078,6 +1081,10 @@ paths:
           $ref: '#/components/responses/403Forbidden'
         '404':
           $ref: '#/components/responses/404NotFound'
+        '429':
+          $ref: '#/components/responses/429RateLimited'
+        '503':
+          $ref: '#/components/responses/503RateLimitUnavailable'
 
   /candidates/{id}/export:
     get:
@@ -1109,6 +1116,10 @@ paths:
           $ref: '#/components/responses/403Forbidden'
         '404':
           $ref: '#/components/responses/404NotFound'
+        '429':
+          $ref: '#/components/responses/429RateLimited'
+        '503':
+          $ref: '#/components/responses/503RateLimitUnavailable'
 
   /candidates/{id}/deletion:
     get:
@@ -1248,17 +1259,21 @@ paths:
         '404':
           $ref: '#/components/responses/404NotFound'
         '413':
-          description: The file is larger than 10 MB
+          description: The file exceeds the per-file size limit or the organization's remaining CV storage quota.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+                $ref: '#/components/schemas/DetailError'
         '415':
           description: The file content is not a PDF
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          $ref: '#/components/responses/429RateLimited'
+        '503':
+          $ref: '#/components/responses/503RateLimitUnavailable'
 
   /candidates/{id}/cv/{cv_id}:
     get:
@@ -1635,6 +1650,10 @@ paths:
           $ref: '#/components/responses/401Unauthorized'
         '403':
           $ref: '#/components/responses/403Forbidden'
+        '429':
+          $ref: '#/components/responses/429RateLimited'
+        '503':
+          $ref: '#/components/responses/503RateLimitUnavailable'
 
   /fairness-reports:
     get:
@@ -1753,6 +1772,10 @@ paths:
           $ref: '#/components/responses/403Forbidden'
         '422':
           description: Invalid filter or date range.
+        '429':
+          $ref: '#/components/responses/429RateLimited'
+        '503':
+          $ref: '#/components/responses/503RateLimitUnavailable'
 
 components:
   securitySchemes:
@@ -3673,6 +3696,24 @@ components:
           example: false
 
   responses:
+    429RateLimited:
+      description: An IP or account budget is exhausted, or the login account is in cooldown.
+      headers:
+        Retry-After:
+          description: Whole seconds until this request can be retried.
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DetailError'
+
+    503RateLimitUnavailable:
+      description: The rate-limit store is temporarily unavailable.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DetailError'
+
     401Unauthorized:
       description: Authentication credentials missing or invalid
       content:

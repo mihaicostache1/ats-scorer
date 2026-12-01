@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, DateTime, Integer, String, func
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, Integer, String, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -28,6 +28,7 @@ class Organization(Base):
             f"retention_months BETWEEN 0 AND {MAX_RETENTION_MONTHS}",
             name="ck_organizations_retention_months",
         ),
+        CheckConstraint("cv_storage_quota_bytes >= 0", name="cv_storage_quota_nonnegative"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -36,6 +37,7 @@ class Organization(Base):
     retention_months: Mapped[int] = mapped_column(
         Integer, server_default=str(DEFAULT_RETENTION_MONTHS)
     )
+    cv_storage_quota_bytes: Mapped[int | None] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

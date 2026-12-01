@@ -37,7 +37,8 @@ export interface paths {
     /**
      * User Login
      * @description Authenticate user credentials. The access and refresh tokens are set as httpOnly
-     *     cookies and are never returned in the body. Rate limited per IP.
+     *     cookies and are never returned in the body. Login has per-IP and per-account budgets
+     *     and a cooldown for repeated failed attempts.
      */
     post: operations["login"];
     delete?: never;
@@ -1973,6 +1974,26 @@ export interface components {
     };
   };
   responses: {
+    /** @description An IP or account budget is exhausted, or the login account is in cooldown. */
+    "429RateLimited": {
+      headers: {
+        /** @description Whole seconds until this request can be retried. */
+        "Retry-After"?: number;
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["DetailError"];
+      };
+    };
+    /** @description The rate-limit store is temporarily unavailable. */
+    "503RateLimitUnavailable": {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["DetailError"];
+      };
+    };
     /** @description Authentication credentials missing or invalid */
     "401Unauthorized": {
       headers: {
@@ -2155,15 +2176,8 @@ export interface operations {
           "application/json": components["schemas"]["DetailError"];
         };
       };
-      /** @description Too many login attempts */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DetailError"];
-        };
-      };
+      429: components["responses"]["429RateLimited"];
+      503: components["responses"]["503RateLimitUnavailable"];
     };
   };
   refreshSession: {
@@ -2995,6 +3009,8 @@ export interface operations {
         };
         content?: never;
       };
+      429: components["responses"]["429RateLimited"];
+      503: components["responses"]["503RateLimitUnavailable"];
     };
   };
   bulkExtendCandidateRetention: {
@@ -3087,6 +3103,8 @@ export interface operations {
       401: components["responses"]["401Unauthorized"];
       403: components["responses"]["403Forbidden"];
       404: components["responses"]["404NotFound"];
+      429: components["responses"]["429RateLimited"];
+      503: components["responses"]["503RateLimitUnavailable"];
     };
   };
   updateCandidate: {
@@ -3143,6 +3161,8 @@ export interface operations {
       401: components["responses"]["401Unauthorized"];
       403: components["responses"]["403Forbidden"];
       404: components["responses"]["404NotFound"];
+      429: components["responses"]["429RateLimited"];
+      503: components["responses"]["503RateLimitUnavailable"];
     };
   };
   getCandidateDeletionStatus: {
@@ -3287,13 +3307,13 @@ export interface operations {
       401: components["responses"]["401Unauthorized"];
       403: components["responses"]["403Forbidden"];
       404: components["responses"]["404NotFound"];
-      /** @description The file is larger than 10 MB */
+      /** @description The file exceeds the per-file size limit or the organization's remaining CV storage quota. */
       413: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ErrorEnvelope"];
+          "application/json": components["schemas"]["DetailError"];
         };
       };
       /** @description The file content is not a PDF */
@@ -3305,6 +3325,8 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      429: components["responses"]["429RateLimited"];
+      503: components["responses"]["503RateLimitUnavailable"];
     };
   };
   getCandidateCvDocument: {
@@ -3656,6 +3678,8 @@ export interface operations {
       };
       401: components["responses"]["401Unauthorized"];
       403: components["responses"]["403Forbidden"];
+      429: components["responses"]["429RateLimited"];
+      503: components["responses"]["503RateLimitUnavailable"];
     };
   };
   listFairnessReports: {
@@ -3786,6 +3810,8 @@ export interface operations {
         };
         content?: never;
       };
+      429: components["responses"]["429RateLimited"];
+      503: components["responses"]["503RateLimitUnavailable"];
     };
   };
 }
