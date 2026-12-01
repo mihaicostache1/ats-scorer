@@ -475,7 +475,7 @@ paths:
   /orgs/current/retention:
     get:
       summary: Get the organization candidate retention policy
-      description: Admin only. New organizations default to six calendar months.
+      description: Admin only. Organizations default to six calendar months and scheduled dry runs.
       operationId: getOrganizationRetention
       security:
         - CookieAuth: []
@@ -492,7 +492,7 @@ paths:
           $ref: '#/components/responses/403Forbidden'
     patch:
       summary: Update the organization candidate retention policy
-      description: Admin only. Updates the deadlines shown in retention review.
+      description: Admin only. Update the retention period, scheduled deletion opt-in, or both.
       operationId: updateOrganizationRetention
       security:
         - CookieAuth: []
@@ -501,7 +501,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/OrganizationRetention'
+              $ref: '#/components/schemas/UpdateOrganizationRetention'
       responses:
         '200':
           description: The updated retention policy
@@ -513,6 +513,36 @@ paths:
           $ref: '#/components/responses/401Unauthorized'
         '403':
           $ref: '#/components/responses/403Forbidden'
+        '422':
+          description: The request must contain at least one valid retention setting.
+
+  /orgs/current/retention/purge-reports/latest:
+    get:
+      summary: Get the latest scheduled retention report
+      description: Admin only. Lists candidate identifiers, deadlines, and the result of the run.
+      operationId: getLatestRetentionPurgeReport
+      security:
+        - CookieAuth: []
+      responses:
+        '200':
+          description: The newest completed retention report for the current organization.
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetentionPurgeReportResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          description: No scheduled report has been generated for the current organization.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
 
   /jobs:
     get:
@@ -2566,11 +2596,52 @@ components:
       type: object
       required:
         - retention_months
+        - auto_purge_enabled
       properties:
         retention_months:
           type: integer
           maximum: 1200
           minimum: 0
+        auto_purge_enabled:
+          type: boolean
+          description: Whether scheduled retention runs may delete records for the organization.
+
+    UpdateOrganizationRetention:
+      type: object
+      description: Provide at least one non-null setting. Enable scheduled deletion with a JSON boolean.
+      properties:
+        retention_months:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 1200
+        auto_purge_enabled:
+          type: [boolean, 'null']
+
+    RetentionPurgeReportResponse:
+      type: object
+      required: [id, run_date, cutoff_at, dry_run, items, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        run_date: { type: string, format: date }
+        cutoff_at: { type: string, format: date-time }
+        dry_run: { type: boolean }
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RetentionPurgeItem'
+        created_at: { type: string, format: date-time }
+
+    RetentionPurgeItem:
+      type: object
+      required: [candidate_id, deletion_due_at, outcome, deletion_receipt_id]
+      properties:
+        candidate_id: { type: string, format: uuid }
+        deletion_due_at: { type: string, format: date-time }
+        outcome:
+          type: string
+          enum: [due, deleted, skipped]
+          description: Dry-run match, database erasure via B-21, or a candidate no longer eligible on recheck.
+        deletion_receipt_id: { type: [string, 'null'], format: uuid }
 
     RetentionReview:
       type: object

@@ -155,6 +155,7 @@ def test_alembic_migration_lifecycle() -> None:
         ).one()
         assert receipt == ("retrying", ["legacy/cv.pdf"], 3, True)
         assert conn.scalar(text("SELECT retention_months FROM organizations")) == 6
+        assert conn.scalar(text("SELECT auto_purge_enabled FROM organizations")) is False
         assert conn.execute(
             text("""
                 SELECT status, (closed_at AT TIME ZONE 'UTC')::date::text

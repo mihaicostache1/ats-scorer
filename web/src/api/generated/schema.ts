@@ -235,7 +235,7 @@ export interface paths {
     };
     /**
      * Get the organization candidate retention policy
-     * @description Admin only. New organizations default to six calendar months.
+     * @description Admin only. Organizations default to six calendar months and scheduled dry runs.
      */
     get: operations["getOrganizationRetention"];
     put?: never;
@@ -245,9 +245,29 @@ export interface paths {
     head?: never;
     /**
      * Update the organization candidate retention policy
-     * @description Admin only. Updates the deadlines shown in retention review.
+     * @description Admin only. Update the retention period, scheduled deletion opt-in, or both.
      */
     patch: operations["updateOrganizationRetention"];
+    trace?: never;
+  };
+  "/orgs/current/retention/purge-reports/latest": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get the latest scheduled retention report
+     * @description Admin only. Lists candidate identifiers, deadlines, and the result of the run.
+     */
+    get: operations["getLatestRetentionPurgeReport"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/jobs": {
@@ -1341,6 +1361,38 @@ export interface components {
     };
     OrganizationRetention: {
       retention_months: number;
+      /** @description Whether scheduled retention runs may delete records for the organization. */
+      auto_purge_enabled: boolean;
+    };
+    /** @description Provide at least one non-null setting. Enable scheduled deletion with a JSON boolean. */
+    UpdateOrganizationRetention: {
+      retention_months?: number | null;
+      auto_purge_enabled?: boolean | null;
+    };
+    RetentionPurgeReportResponse: {
+      /** Format: uuid */
+      id: string;
+      /** Format: date */
+      run_date: string;
+      /** Format: date-time */
+      cutoff_at: string;
+      dry_run: boolean;
+      items: components["schemas"]["RetentionPurgeItem"][];
+      /** Format: date-time */
+      created_at: string;
+    };
+    RetentionPurgeItem: {
+      /** Format: uuid */
+      candidate_id: string;
+      /** Format: date-time */
+      deletion_due_at: string;
+      /**
+       * @description Dry-run match, database erasure via B-21, or a candidate no longer eligible on recheck.
+       * @enum {string}
+       */
+      outcome: "due" | "deleted" | "skipped";
+      /** Format: uuid */
+      deletion_receipt_id: string | null;
     };
     RetentionReview: {
       items: components["schemas"]["RetentionCandidate"][];
@@ -2482,7 +2534,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["OrganizationRetention"];
+        "application/json": components["schemas"]["UpdateOrganizationRetention"];
       };
     };
     responses: {
@@ -2497,6 +2549,45 @@ export interface operations {
       };
       401: components["responses"]["401Unauthorized"];
       403: components["responses"]["403Forbidden"];
+      /** @description The request must contain at least one valid retention setting. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  getLatestRetentionPurgeReport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The newest completed retention report for the current organization. */
+      200: {
+        headers: {
+          "Cache-Control"?: "no-store";
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RetentionPurgeReportResponse"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      /** @description No scheduled report has been generated for the current organization. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
     };
   };
   listJobs: {

@@ -11,7 +11,11 @@ from app.core.config import settings
 def is_candidate_data_path(path: str) -> bool:
     if any(
         path == prefix or path.startswith(f"{prefix}/")
-        for prefix in ("/api/v1/candidates", "/api/v1/applications")
+        for prefix in (
+            "/api/v1/candidates",
+            "/api/v1/applications",
+            "/api/v1/orgs/current/retention/purge-reports",
+        )
     ):
         return True
     prefix, _, route = path.rstrip("/").rpartition("/")

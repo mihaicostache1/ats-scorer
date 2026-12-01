@@ -276,7 +276,10 @@ def test_deletion_during_scoring_does_not_publish_erased_application_scores(
     def delete_during_inference(*args: Any, **kwargs: Any) -> list[ScoreResult | None]:
         results = actual(*args, **kwargs)
         with sessions.begin() as db:
-            assert request_candidate_deletion(db, admin, erased.candidate_id) is not None
+            assert (
+                request_candidate_deletion(db, admin.org_id, erased.candidate_id, actor_id=admin.id)
+                is not None
+            )
         return results
 
     monkeypatch.setattr(pipeline, "score_batch", delete_during_inference)

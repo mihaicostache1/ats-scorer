@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.dependencies import get_current_admin, get_tenant_db
 from app.models.candidate_deletion import CandidateDeletion
 from app.models.candidate_retention_extension import CandidateRetentionExtension
+from app.models.retention_purge_report import RetentionPurgeReport
 from app.models.user import User
 from app.schemas.candidate import CandidateDeletionResponse
 from app.schemas.retention import (
@@ -21,7 +22,9 @@ from app.schemas.retention import (
     OrganizationRetention,
     RetentionDeletion,
     RetentionExtension,
+    RetentionPurgeReportResponse,
     RetentionReview,
+    UpdateOrganizationRetention,
 )
 from app.services.audit_service import log_audit_event
 from app.services.candidate_deletion import request_candidate_deletion
@@ -41,7 +44,7 @@ def get_organization_retention(
     request: Request, db: TenantSession, admin: Admin
 ) -> OrganizationRetention:
     org = get_retention_org(db, admin.org_id)
-    policy = OrganizationRetention(retention_months=org.retention_months)
+    policy = OrganizationRetention.model_validate(org)
     log_audit_event(
         db, org.id, "read_retention_policy", "organization", org.id, admin.id, request=request
     )
@@ -51,23 +54,57 @@ def get_organization_retention(
 
 @router.patch("/orgs/current/retention", operation_id="updateOrganizationRetention")
 def update_organization_retention(
-    policy: OrganizationRetention, request: Request, db: TenantSession, admin: Admin
+    policy: UpdateOrganizationRetention, request: Request, db: TenantSession, admin: Admin
 ) -> OrganizationRetention:
     org = get_retention_org(db, admin.org_id, lock="update")
-    previous = org.retention_months
-    org.retention_months = policy.retention_months
-    log_audit_event(
-        db,
-        org.id,
-        "update_retention_policy",
-        "organization",
-        org.id,
-        admin.id,
-        details={"previous_months": previous, "retention_months": org.retention_months},
-        request=request,
-    )
+    if policy.retention_months is not None:
+        previous = org.retention_months
+        org.retention_months = policy.retention_months
+        log_audit_event(
+            db,
+            org.id,
+            "update_retention_policy",
+            "organization",
+            org.id,
+            admin.id,
+            details={"previous_months": previous, "retention_months": org.retention_months},
+            request=request,
+        )
+    if (
+        policy.auto_purge_enabled is not None
+        and policy.auto_purge_enabled != org.auto_purge_enabled
+    ):
+        org.auto_purge_enabled = policy.auto_purge_enabled
+        log_audit_event(
+            db,
+            org.id,
+            "change_retention_auto_purge",
+            "organization",
+            org.id,
+            admin.id,
+            details={"enabled": org.auto_purge_enabled},
+            request=request,
+        )
+    result = OrganizationRetention.model_validate(org)
     db.commit()
-    return policy
+    return result
+
+
+@router.get(
+    "/orgs/current/retention/purge-reports/latest", operation_id="getLatestRetentionPurgeReport"
+)
+def get_latest_retention_purge_report(
+    db: TenantSession, admin: Admin
+) -> RetentionPurgeReportResponse:
+    report = db.scalar(
+        select(RetentionPurgeReport)
+        .where(RetentionPurgeReport.org_id == admin.org_id)
+        .order_by(RetentionPurgeReport.run_date.desc())
+        .limit(1)
+    )
+    if report is None:
+        raise HTTPException(404, "No retention purge report has been generated.")
+    return RetentionPurgeReportResponse.model_validate(report)
 
 
 @router.get("/candidates/retention/due", operation_id="listCandidatesDueForDeletion")
@@ -119,7 +156,9 @@ def bulk_delete_retention_candidates(
         if missing != receipts.keys():
             raise HTTPException(404, "A candidate was not found.")
     for candidate_id in sorted(due):
-        receipt = request_candidate_deletion(db, admin, candidate_id, request=request)
+        receipt = request_candidate_deletion(
+            db, org.id, candidate_id, actor_id=admin.id, request=request
+        )
         assert receipt is not None  # The candidate is locked by this transaction.
         receipts[candidate_id] = receipt
     log_audit_event(
