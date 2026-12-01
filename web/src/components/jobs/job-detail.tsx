@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Briefcase, Info, Pencil } from "lucide-react";
+import { Briefcase, Info, ListOrdered, Pencil } from "lucide-react";
 
 import { Can } from "@/components/auth/can";
 import { EmptyState } from "@/components/common/empty-state";
@@ -107,18 +107,26 @@ function JobDetailView({
           </>
         }
         actions={
-          <Can action="job:write">
-            {job.status !== "archived" && (
-              <Link
-                href={`/jobs/${job.id}/edit`}
-                className={buttonVariants({ variant: "outline" })}
-              >
-                <Pencil aria-hidden="true" />
-                Edit
+          <>
+            <Can action="candidate:read">
+              <Link href={`/jobs/${job.id}/candidates`} className={buttonVariants()}>
+                <ListOrdered aria-hidden="true" />
+                Ranked candidates
               </Link>
-            )}
-            <JobStatusActions job={job} onChanged={onChanged} />
-          </Can>
+            </Can>
+            <Can action="job:write">
+              {job.status !== "archived" && (
+                <Link
+                  href={`/jobs/${job.id}/edit`}
+                  className={buttonVariants({ variant: "outline" })}
+                >
+                  <Pencil aria-hidden="true" />
+                  Edit
+                </Link>
+              )}
+              <JobStatusActions job={job} onChanged={onChanged} />
+            </Can>
+          </>
         }
       />
 
