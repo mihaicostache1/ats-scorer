@@ -690,6 +690,91 @@ paths:
         '404':
           $ref: '#/components/responses/404NotFound'
 
+  /jobs/{id}/ranked-candidates:
+    get:
+      summary: List Ranked Candidates for a Job
+      description: |
+        Admin and recruiter only. Reads stored application scores. The ranked group contains
+        scores from the current model and the current scoring inputs. Candidates requiring
+        review have their own group. Pending and rescoring applications appear in the unranked
+        group. A replacement CV being processed, changed scoring inputs, or an older model
+        makes an existing numeric score a rescoring result. Legacy-only scores are pending here
+        until the scoring worker publishes a new outcome.
+        Each group has its own page and item count. The group-specific page overrides `page`,
+        with `per_page` setting the size of every group.
+        The stage filter applies to every group. Score, skill, and experience filters require
+        a score from the current model.
+      operationId: getRankedCandidates
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UUIDPathParam'
+        - name: stage_id
+          in: query
+          description: Application stage ID.
+          schema: { type: string, format: uuid }
+        - name: min_score
+          in: query
+          description: Inclusive score threshold.
+          schema: { type: number, minimum: 0, maximum: 100 }
+        - name: required_skill
+          in: query
+          description: A required job skill matched in the score explanation. Accepts case and common scorer aliases.
+          schema: { type: string, minLength: 1, maxLength: 255 }
+        - name: min_experience_years
+          in: query
+          description: Inclusive minimum years of experience from the score explanation. Unknown values are excluded.
+          schema: { type: number, minimum: 0 }
+        - name: sort_by
+          in: query
+          schema: { type: string, enum: [score, applied_at], default: score }
+        - name: sort_order
+          in: query
+          description: Sort direction. Under score sorting, the review and unranked groups use newest applications first.
+          schema: { type: string, enum: [asc, desc], default: desc }
+        - name: page
+          in: query
+          description: Fallback page for groups without a group-specific page.
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: ranked_page
+          in: query
+          description: Page for the ranked group.
+          schema: { type: integer, minimum: 1 }
+        - name: review_page
+          in: query
+          description: Page for the needs_manual_review group.
+          schema: { type: integer, minimum: 1 }
+        - name: unranked_page
+          in: query
+          description: Page for the unranked group.
+          schema: { type: integer, minimum: 1 }
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Ranked candidates, candidates for manual review, and unranked candidates.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RankedCandidatesResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          description: The job was not found in the current organization.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+        '422':
+          description: Invalid path or query parameter.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+
   /candidates:
     get:
       summary: List Candidates
@@ -822,17 +907,50 @@ paths:
     delete:
       summary: GDPR Hard Delete Candidate
       description: |
-        Permanently delete a candidate with their applications, stage history, scores
-        and stored CV files.
-        Requires the `admin` role.
+        Admins can erase candidate records and schedule any remaining CV file cleanup.
+        The worker automatically retries remaining files with backoff capped at one hour.
       operationId: hardDeleteCandidate
       security:
         - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UUIDPathParam'
       responses:
+        '202':
+          description: Candidate records removed and file cleanup pending
+          headers:
+            Location:
+              description: Relative URL of the deletion status endpoint.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateDeletionResponse'
         '204':
-          description: Candidate permanently deleted
+          description: Candidate data and files permanently deleted
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+  /candidates/{id}/deletion:
+    get:
+      summary: Get Candidate Deletion Status
+      description: Admin-only status for CV file cleanup following database erasure.
+      operationId: getCandidateDeletionStatus
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UUIDPathParam'
+      responses:
+        '200':
+          description: Candidate deletion receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateDeletionResponse'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
@@ -1174,15 +1292,75 @@ paths:
         '404':
           $ref: '#/components/responses/404NotFound'
 
+  /applications/rejection-reasons:
+    get:
+      summary: List Rejection Reasons
+      operationId: listRejectionReasons
+      security:
+        - CookieAuth: []
+      responses:
+        '200':
+          description: Supported reason codes and display labels
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RejectionReason'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+
   /applications/{id}/stage:
-    patch:
-      summary: Move Pipeline Stage (Drag-and-Drop)
+    post:
+      summary: Move Pipeline Stage
       description: |
-        Move an application to another stage of its job's pipeline, with an optional reason.
-        Each move is added to the stage history and recorded as an audit event.
-        Moving to the current stage changes nothing. A stage outside the job's
-        pipeline returns 404. Requires the `admin` or `recruiter` role.
+        Move an active application within its job's pipeline (admin or recruiter).
+        Rejected requires a code from the rejection reasons catalog. Notes are optional.
+        Each move writes stage history, an audit event and an L-20 decision event.
+        Moving to the current stage returns the application without writing any records.
+        Hired, Rejected and withdrawn applications cannot change stages.
       operationId: updateApplicationStage
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UUIDPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateStageRequest'
+      responses:
+        '409':
+          description: The current application stage or status does not permit this move.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+        '422':
+          description: Invalid request or missing or unknown rejection reason code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+        '200':
+          description: Application in its new stage
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+    patch:
+      summary: Move Pipeline Stage (Deprecated)
+      description: Compatibility alias for POST with the same validation and side effects.
+      deprecated: true
+      operationId: patchApplicationStage
       security:
         - CookieAuth: []
       parameters:
@@ -1206,11 +1384,20 @@ paths:
           $ref: '#/components/responses/403Forbidden'
         '404':
           $ref: '#/components/responses/404NotFound'
+        '409':
+          description: The current application stage or status does not permit this move.
+        '422':
+          description: Invalid request or missing or unknown rejection reason code.
 
   /applications/{id}/score:
     get:
       summary: Get Score & Explanation Breakdown
-      description: Retrieve AI hybrid fit score, component scores, model version, and matched/missing skills.
+      description: |
+        Retrieve the application's current score outcome and L-17 explanation. A pending or
+        manual-review application has no numeric score. An existing numeric result computed with
+        superseded inputs or an older model is labelled rescoring. Legacy-only scores are pending
+        until the scoring worker publishes a new outcome.
+        Viewers can read results for applications in the screening, interview, offer or hired stage.
       operationId: getApplicationScore
       security:
         - CookieAuth: []
@@ -1218,10 +1405,54 @@ paths:
         - $ref: '#/components/parameters/UUIDPathParam'
       responses:
         '200':
+          description: Current score outcome or pending status.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ScoreResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '422':
+          description: Invalid application ID.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+
+  /analytics/decision-events:
+    get:
+      summary: Export Decision Events
+      description: Paginated, newest-first export for admins in the current organization.
+      operationId: exportDecisionEvents
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 100
+      responses:
+        '200':
+          description: Structured decision events with pagination
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDecisionEvents'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
 
 components:
   securitySchemes:
@@ -2156,6 +2387,24 @@ components:
           maximum: 100
           description: RapidFuzz name similarity (85 or above), or null without a name match.
 
+    CandidateDeletionResponse:
+      type: object
+      required: [id, status, attempts, next_attempt_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Identifier of the file cleanup receipt.
+        status:
+          type: string
+          enum: [pending, retrying, failed, completed]
+        attempts:
+          type: integer
+          minimum: 0
+        next_attempt_at:
+          type: [string, 'null']
+          format: date-time
+
     CandidateResponse:
       type: object
       required:
@@ -2342,7 +2591,20 @@ components:
         reason:
           type: [string, 'null']
           maxLength: 2000
-          description: Optional reason for the move, stored in the stage history.
+          description: Catalog code required for Rejected. Other moves accept legacy reason text.
+        note:
+          type: [string, 'null']
+          maxLength: 2000
+          description: Optional free-text note stored in stage history.
+
+    RejectionReason:
+      type: object
+      required: [code, label]
+      properties:
+        code:
+          type: string
+        label:
+          type: string
 
     StageHistoryResponse:
       type: object
@@ -2352,6 +2614,7 @@ components:
         - from_stage_id
         - to_stage_id
         - reason
+        - note
         - overall_score
         - model_version
         - moved_by
@@ -2372,6 +2635,8 @@ components:
           format: uuid
         reason:
           type: [string, 'null']
+        note:
+          type: [string, 'null']
         overall_score:
           type: [number, 'null']
           description: The application's latest score when the move was made; null if it had none.
@@ -2387,74 +2652,151 @@ components:
           format: date-time
           example: '2026-10-01T09:17:21Z'
 
-    ScoreResponse:
+    DecisionEventExport:
       type: object
       required:
-        - id
-        - application_id
-        - overall_score
-        - skill_overlap_score
-        - semantic_score
-        - experience_score
-        - title_fit_score
-        - model_version
-        - component_breakdown
+        [id, application_id, job_id, from_stage_id, to_stage_id, reason_code, score, rank, model_version, occurred_at]
       properties:
         id:
           type: string
           format: uuid
-          example: d90123e4-f5a6-7b8c-9d0e-1f2a3b4c5d6e
         application_id:
           type: string
           format: uuid
-          example: b892a1c3-4d5e-6f7a-8b9c-0d1e2f3a4b5c
-        overall_score:
-          type: number
-          example: 87.5
-        skill_overlap_score:
-          type: [number, 'null']
-          description: Null when the scoring model does not compute this component.
-          example: 90.0
-        semantic_score:
-          type: number
-          example: 85.0
-        experience_score:
-          type: [number, 'null']
-          description: Null when the scoring model does not compute this component.
-          example: 92.0
-        title_fit_score:
-          type: [number, 'null']
-          description: Null when the scoring model does not compute this component.
-          example: 80.0
-        model_version:
+        job_id:
           type: string
-          example: v1.0.0-baseline-cpu
-        component_breakdown:
-          type: object
+          format: uuid
+        from_stage_id:
+          type: string
+          format: uuid
+        to_stage_id:
+          type: string
+          format: uuid
+        reason_code:
+          type: [string, 'null']
+        score:
+          type: [number, 'null']
+        rank:
+          type: [integer, 'null']
+          minimum: 1
+          description: Position in the default unfiltered job ranking at decision time.
+        model_version:
+          type: [string, 'null']
+        occurred_at:
+          type: string
+          format: date-time
+
+    PaginatedDecisionEvents:
+      type: object
+      required: [items, pagination]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DecisionEventExport'
+        pagination:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    ScoreSummary:
+      type: object
+      required: [status, score, band, model_version, computed_at]
+      properties:
+        status:
+          type: string
+          enum: [scored, needs_manual_review, pending, rescoring]
+        score:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 100
+          description: The stored total for a scored or rescoring application.
+        band:
+          type: [string, 'null']
+          enum: [strong, moderate, weak, null]
+        model_version:
+          type: [string, 'null']
+        computed_at:
+          type: [string, 'null']
+          format: date-time
+
+    RankedCandidate:
+      allOf:
+        - $ref: '#/components/schemas/ScoreSummary'
+        - type: object
+          required: [application_id, candidate_id, full_name, stage_id, stage_name, cv_status, applied_at, experience_years]
           properties:
-            matched_skills:
-              type: array
-              items:
-                type: string
-              example: ["Python", "FastAPI", "PostgreSQL"]
-            missing_skills:
-              type: array
-              items:
-                type: string
-              example: ["Docker"]
-            weights:
-              type: object
-              additionalProperties:
-                type: number
-              example: {"skill_overlap": 0.4, "semantic": 0.3, "experience": 0.2, "title_fit": 0.1}
-            explanations:
-              type: array
-              items:
-                type: string
-              example:
-                - "Candidate matched 3 of 4 required skills."
-                - "Vector semantic similarity cosine distance is 0.85."
-                - "Candidate has 5.5 years experience (exceeds requirement of 4 years)."
+            application_id: { type: string, format: uuid }
+            candidate_id: { type: string, format: uuid }
+            full_name: { type: string }
+            stage_id: { type: string, format: uuid }
+            stage_name: { type: string }
+            cv_status:
+              type: [string, 'null']
+              enum: [queued, extracting, extracted, parsed, needs_review, failed, null]
+            applied_at: { type: string, format: date-time }
+            experience_years: { type: [number, 'null'], minimum: 0 }
+
+    RankedCandidatesPage:
+      type: object
+      required: [items, pagination]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RankedCandidate'
+        pagination:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    RankedCandidatesResponse:
+      type: object
+      required: [ranked, needs_manual_review, unranked, advisory_note]
+      properties:
+        ranked:
+          $ref: '#/components/schemas/RankedCandidatesPage'
+        needs_manual_review:
+          $ref: '#/components/schemas/RankedCandidatesPage'
+        unranked:
+          $ref: '#/components/schemas/RankedCandidatesPage'
+        advisory_note:
+          type: string
+
+    ScoreResponse:
+      allOf:
+        - $ref: '#/components/schemas/ScoreSummary'
+        - type: object
+          required: [id, application_id, explanation]
+          properties:
+            id: { type: [string, 'null'], format: uuid }
+            application_id: { type: string, format: uuid }
+            explanation:
+              anyOf:
+                - $ref: '#/components/schemas/ScoreExplanation'
+                - type: 'null'
+
+    ScoreExplanation:
+      type: object
+      additionalProperties: false
+      required: [explanation_version, model_version, total, band, summary, components, matched_skills, missing_skills, experience, advisory_note]
+      properties:
+        explanation_version: { type: string, const: '1.0' }
+        model_version: { type: string, minLength: 1 }
+        total: { type: number, minimum: 0, maximum: 100 }
+        band: { type: string, enum: [strong, moderate, weak] }
+        summary: { type: string, minLength: 1 }
+        components:
+          type: array
+          minItems: 5
+          maxItems: 5
+          items:
+            $ref: '../ml/ats_scoring/schemas/score_explanation.schema.json#/$defs/component'
+        matched_skills:
+          type: array
+          items:
+            $ref: '../ml/ats_scoring/schemas/score_explanation.schema.json#/$defs/matched_skill'
+        missing_skills:
+          $ref: '../ml/ats_scoring/schemas/score_explanation.schema.json#/properties/missing_skills'
+        experience:
+          $ref: '../ml/ats_scoring/schemas/score_explanation.schema.json#/$defs/experience'
+        advisory_note: { type: string, minLength: 1 }
 
     PaginatedJobsResponse:
       type: object

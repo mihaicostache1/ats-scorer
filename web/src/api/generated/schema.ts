@@ -341,6 +341,35 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/jobs/{id}/ranked-candidates": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Ranked Candidates for a Job
+     * @description Admin and recruiter only. Reads stored application scores. The ranked group contains
+     *     scores from the current model and the current scoring inputs. Candidates requiring
+     *     review have their own group. Pending and rescoring applications appear in the unranked
+     *     group. A replacement CV being processed, changed scoring inputs, or an older model
+     *     makes an existing numeric score a rescoring result. Legacy-only scores are pending here
+     *     until the scoring worker publishes a new outcome.
+     *     Each group has its own page and item count. The group-specific page overrides `page`,
+     *     with `per_page` setting the size of every group.
+     *     The stage filter applies to every group. Score, skill, and experience filters require
+     *     a score from the current model.
+     */
+    get: operations["getRankedCandidates"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/candidates": {
     parameters: {
       query?: never;
@@ -384,9 +413,8 @@ export interface paths {
     post?: never;
     /**
      * GDPR Hard Delete Candidate
-     * @description Permanently delete a candidate with their applications, stage history, scores
-     *     and stored CV files.
-     *     Requires the `admin` role.
+     * @description Admins can erase candidate records and schedule any remaining CV file cleanup.
+     *     The worker automatically retries remaining files with backoff capped at one hour.
      */
     delete: operations["hardDeleteCandidate"];
     options?: never;
@@ -397,6 +425,26 @@ export interface paths {
      *     Requires the `admin` or `recruiter` role.
      */
     patch: operations["updateCandidate"];
+    trace?: never;
+  };
+  "/candidates/{id}/deletion": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Candidate Deletion Status
+     * @description Admin-only status for CV file cleanup following database erasure.
+     */
+    get: operations["getCandidateDeletionStatus"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/candidates/{id}/parsed-profile": {
@@ -579,6 +627,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/applications/rejection-reasons": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Rejection Reasons */
+    get: operations["listRejectionReasons"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/applications/{id}/stage": {
     parameters: {
       query?: never;
@@ -588,18 +653,24 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    post?: never;
+    /**
+     * Move Pipeline Stage
+     * @description Move an active application within its job's pipeline (admin or recruiter).
+     *     Rejected requires a code from the rejection reasons catalog. Notes are optional.
+     *     Each move writes stage history, an audit event and an L-20 decision event.
+     *     Moving to the current stage returns the application without writing any records.
+     *     Hired, Rejected and withdrawn applications cannot change stages.
+     */
+    post: operations["updateApplicationStage"];
     delete?: never;
     options?: never;
     head?: never;
     /**
-     * Move Pipeline Stage (Drag-and-Drop)
-     * @description Move an application to another stage of its job's pipeline, with an optional reason.
-     *     Each move is added to the stage history and recorded as an audit event.
-     *     Moving to the current stage changes nothing. A stage outside the job's
-     *     pipeline returns 404. Requires the `admin` or `recruiter` role.
+     * Move Pipeline Stage (Deprecated)
+     * @deprecated
+     * @description Compatibility alias for POST with the same validation and side effects.
      */
-    patch: operations["updateApplicationStage"];
+    patch: operations["patchApplicationStage"];
     trace?: never;
   };
   "/applications/{id}/score": {
@@ -611,9 +682,33 @@ export interface paths {
     };
     /**
      * Get Score & Explanation Breakdown
-     * @description Retrieve AI hybrid fit score, component scores, model version, and matched/missing skills.
+     * @description Retrieve the application's current score outcome and L-17 explanation. A pending or
+     *     manual-review application has no numeric score. An existing numeric result computed with
+     *     superseded inputs or an older model is labelled rescoring. Legacy-only scores are pending
+     *     until the scoring worker publishes a new outcome.
+     *     Viewers can read results for applications in the screening, interview, offer or hired stage.
      */
     get: operations["getApplicationScore"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/analytics/decision-events": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Export Decision Events
+     * @description Paginated, newest-first export for admins in the current organization.
+     */
+    get: operations["exportDecisionEvents"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1140,6 +1235,18 @@ export interface components {
       /** @description RapidFuzz name similarity (85 or above), or null without a name match. */
       name_similarity: number | null;
     };
+    CandidateDeletionResponse: {
+      /**
+       * Format: uuid
+       * @description Identifier of the file cleanup receipt.
+       */
+      id: string;
+      /** @enum {string} */
+      status: "pending" | "retrying" | "failed" | "completed";
+      attempts: number;
+      /** Format: date-time */
+      next_attempt_at: string | null;
+    };
     CandidateResponse: {
       /** @description Current matches against canonical and latest parsed contacts within this org. */
       possible_duplicates: components["schemas"]["PossibleDuplicate"][];
@@ -1277,8 +1384,14 @@ export interface components {
     UpdateStageRequest: {
       /** Format: uuid */
       stage_id: string;
-      /** @description Optional reason for the move, stored in the stage history. */
+      /** @description Catalog code required for Rejected. Other moves accept legacy reason text. */
       reason?: string | null;
+      /** @description Optional free-text note stored in stage history. */
+      note?: string | null;
+    };
+    RejectionReason: {
+      code: string;
+      label: string;
     };
     StageHistoryResponse: {
       /** Format: uuid */
@@ -1293,6 +1406,7 @@ export interface components {
       /** Format: uuid */
       to_stage_id: string;
       reason: string | null;
+      note: string | null;
       /** @description The application's latest score when the move was made; null if it had none. */
       overall_score: number | null;
       /** @description Model that produced `overall_score`. */
@@ -1308,73 +1422,86 @@ export interface components {
        */
       moved_at: string;
     };
-    ScoreResponse: {
-      /**
-       * Format: uuid
-       * @example d90123e4-f5a6-7b8c-9d0e-1f2a3b4c5d6e
-       */
+    DecisionEventExport: {
+      /** Format: uuid */
       id: string;
-      /**
-       * Format: uuid
-       * @example b892a1c3-4d5e-6f7a-8b9c-0d1e2f3a4b5c
-       */
+      /** Format: uuid */
       application_id: string;
-      /** @example 87.5 */
-      overall_score: number;
-      /**
-       * @description Null when the scoring model does not compute this component.
-       * @example 90
-       */
-      skill_overlap_score: number | null;
-      /** @example 85 */
-      semantic_score: number;
-      /**
-       * @description Null when the scoring model does not compute this component.
-       * @example 92
-       */
-      experience_score: number | null;
-      /**
-       * @description Null when the scoring model does not compute this component.
-       * @example 80
-       */
-      title_fit_score: number | null;
-      /** @example v1.0.0-baseline-cpu */
+      /** Format: uuid */
+      job_id: string;
+      /** Format: uuid */
+      from_stage_id: string;
+      /** Format: uuid */
+      to_stage_id: string;
+      reason_code: string | null;
+      score: number | null;
+      /** @description Position in the default unfiltered job ranking at decision time. */
+      rank: number | null;
+      model_version: string | null;
+      /** Format: date-time */
+      occurred_at: string;
+    };
+    PaginatedDecisionEvents: {
+      items: components["schemas"]["DecisionEventExport"][];
+      pagination: components["schemas"]["PaginationMeta"];
+    };
+    ScoreSummary: {
+      /** @enum {string} */
+      status: "scored" | "needs_manual_review" | "pending" | "rescoring";
+      /** @description The stored total for a scored or rescoring application. */
+      score: number | null;
+      /** @enum {string|null} */
+      band: "strong" | "moderate" | "weak" | null;
+      model_version: string | null;
+      /** Format: date-time */
+      computed_at: string | null;
+    };
+    RankedCandidate: components["schemas"]["ScoreSummary"] & {
+      /** Format: uuid */
+      application_id: string;
+      /** Format: uuid */
+      candidate_id: string;
+      full_name: string;
+      /** Format: uuid */
+      stage_id: string;
+      stage_name: string;
+      /** @enum {string|null} */
+      cv_status:
+        "queued" | "extracting" | "extracted" | "parsed" | "needs_review" | "failed" | null;
+      /** Format: date-time */
+      applied_at: string;
+      experience_years: number | null;
+    };
+    RankedCandidatesPage: {
+      items: components["schemas"]["RankedCandidate"][];
+      pagination: components["schemas"]["PaginationMeta"];
+    };
+    RankedCandidatesResponse: {
+      ranked: components["schemas"]["RankedCandidatesPage"];
+      needs_manual_review: components["schemas"]["RankedCandidatesPage"];
+      unranked: components["schemas"]["RankedCandidatesPage"];
+      advisory_note: string;
+    };
+    ScoreResponse: components["schemas"]["ScoreSummary"] & {
+      /** Format: uuid */
+      id: string | null;
+      /** Format: uuid */
+      application_id: string;
+      explanation: components["schemas"]["ScoreExplanation"] | null;
+    };
+    ScoreExplanation: {
+      /** @constant */
+      explanation_version: "1.0";
       model_version: string;
-      component_breakdown: {
-        /**
-         * @example [
-         *       "Python",
-         *       "FastAPI",
-         *       "PostgreSQL"
-         *     ]
-         */
-        matched_skills?: string[];
-        /**
-         * @example [
-         *       "Docker"
-         *     ]
-         */
-        missing_skills?: string[];
-        /**
-         * @example {
-         *       "skill_overlap": 0.4,
-         *       "semantic": 0.3,
-         *       "experience": 0.2,
-         *       "title_fit": 0.1
-         *     }
-         */
-        weights?: {
-          [key: string]: number;
-        };
-        /**
-         * @example [
-         *       "Candidate matched 3 of 4 required skills.",
-         *       "Vector semantic similarity cosine distance is 0.85.",
-         *       "Candidate has 5.5 years experience (exceeds requirement of 4 years)."
-         *     ]
-         */
-        explanations?: string[];
-      };
+      total: number;
+      /** @enum {string} */
+      band: "strong" | "moderate" | "weak";
+      summary: string;
+      components: components["schemas"]["component"][];
+      matched_skills: components["schemas"]["matched_skill"][];
+      missing_skills: components["schemas"]["missing_skills"];
+      experience: components["schemas"]["experience"];
+      advisory_note: string;
     };
     PaginatedJobsResponse: {
       items: components["schemas"]["JobResponse"][];
@@ -1401,6 +1528,54 @@ export interface components {
       has_next: boolean;
       /** @example false */
       has_prev: boolean;
+    };
+    text: string;
+    points: number;
+    component: {
+      /** @enum {unknown} */
+      name:
+        | "skill_overlap"
+        | "embedding_similarity"
+        | "experience_fit"
+        | "title_similarity"
+        | "text_similarity";
+      /** @description Short name to show, e.g. "Skills". */
+      label: components["schemas"]["text"];
+      /** @description 0 to 100, or null when it could not be computed. Null never means 0. */
+      score: number | null;
+      /** @description Share of the total actually applied, 0 to 1. 0 when score is null: its share is spread over the other components. */
+      weight: number;
+      /** @description Points this component added to the total: score times weight. The contributions add up to the total, give or take rounding. */
+      contribution: components["schemas"]["points"];
+      /** @description One or two sentences from the templates. */
+      statement: components["schemas"]["text"];
+    };
+    matched_skill: {
+      /** @description As the job writes it. */
+      skill: components["schemas"]["text"];
+      /** @enum {unknown} */
+      requirement: "required" | "preferred";
+      /** @description As the CV writes it, e.g. "Postgres" for the job's "PostgreSQL". */
+      cv_phrase: components["schemas"]["text"];
+    };
+    /** @description Job skills the candidate lacks, as the job writes them. */
+    missing_skills: {
+      required: components["schemas"]["text"][];
+      /** @description Nice-to-have skills. */
+      preferred: components["schemas"]["text"][];
+    };
+    years: number | null;
+    experience: {
+      /**
+       * @description meets: has at least the minimum. below: has fewer years. not_required: the job gives no minimum, or 0. unknown: the CV gives no total years. Only meets and below are scored.
+       * @enum {unknown}
+       */
+      status: "meets" | "below" | "not_required" | "unknown";
+      /** @description Total years of experience from the CV, or null when it gives none. */
+      candidate_years: components["schemas"]["years"];
+      /** @description The job's minimum, or null when it gives none. */
+      required_years: components["schemas"]["years"];
+      statement: components["schemas"]["text"];
     };
   };
   responses: {
@@ -2194,6 +2369,69 @@ export interface operations {
       404: components["responses"]["404NotFound"];
     };
   };
+  getRankedCandidates: {
+    parameters: {
+      query?: {
+        /** @description Application stage ID. */
+        stage_id?: string;
+        /** @description Inclusive score threshold. */
+        min_score?: number;
+        /** @description A required job skill matched in the score explanation. Accepts case and common scorer aliases. */
+        required_skill?: string;
+        /** @description Inclusive minimum years of experience from the score explanation. Unknown values are excluded. */
+        min_experience_years?: number;
+        sort_by?: "score" | "applied_at";
+        /** @description Sort direction. Under score sorting, the review and unranked groups use newest applications first. */
+        sort_order?: "asc" | "desc";
+        /** @description Fallback page for groups without a group-specific page. */
+        page?: number;
+        /** @description Page for the ranked group. */
+        ranked_page?: number;
+        /** @description Page for the needs_manual_review group. */
+        review_page?: number;
+        /** @description Page for the unranked group. */
+        unranked_page?: number;
+        per_page?: number;
+      };
+      header?: never;
+      path: {
+        id: components["parameters"]["UUIDPathParam"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Ranked candidates, candidates for manual review, and unranked candidates. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RankedCandidatesResponse"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      /** @description The job was not found in the current organization. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      /** @description Invalid path or query parameter. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+    };
+  };
   listCandidates: {
     parameters: {
       query?: {
@@ -2283,7 +2521,18 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Candidate permanently deleted */
+      /** @description Candidate records removed and file cleanup pending */
+      202: {
+        headers: {
+          /** @description Relative URL of the deletion status endpoint. */
+          Location?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CandidateDeletionResponse"];
+        };
+      };
+      /** @description Candidate data and files permanently deleted */
       204: {
         headers: {
           [name: string]: unknown;
@@ -2317,6 +2566,31 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CandidateResponse"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      404: components["responses"]["404NotFound"];
+    };
+  };
+  getCandidateDeletionStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["UUIDPathParam"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Candidate deletion receipt */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CandidateDeletionResponse"];
         };
       };
       401: components["responses"]["401Unauthorized"];
@@ -2642,6 +2916,27 @@ export interface operations {
       404: components["responses"]["404NotFound"];
     };
   };
+  listRejectionReasons: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Supported reason codes and display labels */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RejectionReason"][];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+    };
+  };
   updateApplicationStage: {
     parameters: {
       query?: never;
@@ -2669,6 +2964,67 @@ export interface operations {
       401: components["responses"]["401Unauthorized"];
       403: components["responses"]["403Forbidden"];
       404: components["responses"]["404NotFound"];
+      /** @description The current application stage or status does not permit this move. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      /** @description Invalid request or missing or unknown rejection reason code. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+    };
+  };
+  patchApplicationStage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["UUIDPathParam"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateStageRequest"];
+      };
+    };
+    responses: {
+      /** @description Application in its new stage */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApplicationResponse"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      404: components["responses"]["404NotFound"];
+      /** @description The current application stage or status does not permit this move. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invalid request or missing or unknown rejection reason code. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
     };
   };
   getApplicationScore: {
@@ -2682,6 +3038,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
+      /** @description Current score outcome or pending status. */
       200: {
         headers: {
           [name: string]: unknown;
@@ -2690,6 +3047,42 @@ export interface operations {
           "application/json": components["schemas"]["ScoreResponse"];
         };
       };
+      401: components["responses"]["401Unauthorized"];
+      404: components["responses"]["404NotFound"];
+      /** @description Invalid application ID. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+    };
+  };
+  exportDecisionEvents: {
+    parameters: {
+      query?: {
+        page?: number;
+        per_page?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Structured decision events with pagination */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PaginatedDecisionEvents"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
     };
   };
 }

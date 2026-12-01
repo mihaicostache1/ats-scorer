@@ -356,7 +356,7 @@ async def test_job_skips_what_it_should_not_touch(
     admin = create_user("admin", org_id=row.org_id)
     login_as(admin)
     deleted = await async_client.delete(f"{CANDIDATES_URL}/{orphan['candidate_id']}")
-    assert deleted.status_code == 204
+    assert deleted.status_code == 202
     assert await _run(cv_storage, orphan) == "skipped"
 
 

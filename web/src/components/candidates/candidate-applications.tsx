@@ -7,7 +7,9 @@ import { ChevronRight } from "lucide-react";
 import { getApplicationScore, getJob, getJobStages, listApplications } from "@/api";
 import type { components } from "@/api/generated/schema";
 import {
+  hasScoreDetail,
   ScoreBreakdown,
+  scoreStatusLabel,
   ScoreValue,
   type ScoreResponse,
 } from "@/components/scoring/score-breakdown";
@@ -40,7 +42,10 @@ export interface ApplicationRow {
   status: ApplicationStatus;
   rejectionReason: string | null;
   appliedAt: string;
-  /** The job-specific score, or `null` when none has been computed (or it couldn't be loaded). */
+  /**
+   * The job-specific score record (B-19): a result with its explanation, or a status such as
+   * pending or needs manual review. `null` when it couldn't be loaded.
+   */
   score: ScoreResponse | null;
 }
 
@@ -138,14 +143,16 @@ function ApplicationItem({ row, index }: { row: ApplicationRow; index: number })
         </div>
         <div className="flex flex-col items-end gap-1">
           <span className="text-muted-foreground text-eyebrow-sm">Match</span>
-          {row.score ? (
-            <ScoreValue value={row.score.overall_score} />
+          {hasScoreDetail(row.score) ? (
+            <ScoreValue value={row.score.score} />
           ) : (
-            <span className="text-muted-foreground text-xs">Not scored yet</span>
+            <span className="text-muted-foreground text-xs">
+              {scoreStatusLabel(row.score?.status)}
+            </span>
           )}
         </div>
       </div>
-      {row.score && (
+      {hasScoreDetail(row.score) && (
         <div className="mt-3">
           <button
             type="button"

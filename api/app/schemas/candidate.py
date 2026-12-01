@@ -105,3 +105,21 @@ class PaginatedCandidatesResponse(BaseModel):
 
     items: list[CandidateResponse]
     pagination: PaginationMeta
+
+
+class DeletionStatus(StrEnum):
+    PENDING = "pending"
+    RETRYING = "retrying"
+    FAILED = "failed"
+    COMPLETED = "completed"
+
+
+class CandidateDeletionResponse(BaseModel):
+    """Status of CV cleanup after the candidate's database rows are removed."""
+
+    id: uuid.UUID
+    status: DeletionStatus
+    attempts: int
+    next_attempt_at: datetime | None
+
+    model_config = ConfigDict(from_attributes=True)

@@ -8,7 +8,7 @@
  */
 
 import { apiClient } from "@/api/client";
-import type { components } from "@/api/generated/schema";
+import type { components, operations } from "@/api/generated/schema";
 
 // ─── Auth ─────────────────────────────────────────────────────────────────────
 // Sessions are httpOnly cookies set by the API; none of these return a token.
@@ -106,6 +106,13 @@ export function getJobStages(id: string) {
   return apiClient.GET("/jobs/{id}/stages", { params: { path: { id } } });
 }
 
+export function getRankedCandidates(
+  id: string,
+  query?: operations["getRankedCandidates"]["parameters"]["query"]
+) {
+  return apiClient.GET("/jobs/{id}/ranked-candidates", { params: { path: { id }, query } });
+}
+
 // ─── Candidates ───────────────────────────────────────────────────────────────
 
 export function listCandidates(params?: {
@@ -142,6 +149,10 @@ export function updateCandidateParsedProfile(
 
 export function hardDeleteCandidate(id: string) {
   return apiClient.DELETE("/candidates/{id}", { params: { path: { id } } });
+}
+
+export function getCandidateDeletionStatus(id: string) {
+  return apiClient.GET("/candidates/{id}/deletion", { params: { path: { id } } });
 }
 
 export function listCandidateCvDocuments(id: string) {
@@ -205,11 +216,15 @@ export function getApplicationHistory(id: string) {
   return apiClient.GET("/applications/{id}/history", { params: { path: { id } } });
 }
 
+export function listRejectionReasons() {
+  return apiClient.GET("/applications/rejection-reasons");
+}
+
 export function updateApplicationStage(
   id: string,
   body: components["schemas"]["UpdateStageRequest"]
 ) {
-  return apiClient.PATCH("/applications/{id}/stage", { params: { path: { id } }, body });
+  return apiClient.POST("/applications/{id}/stage", { params: { path: { id } }, body });
 }
 
 export function getApplicationScore(id: string) {

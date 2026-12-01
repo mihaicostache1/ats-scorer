@@ -19,6 +19,7 @@ import { possibleDuplicates } from "./candidate-duplicates";
 import { BASE, detailResponse, notFound, paginate, sortItems, wait } from "./utils";
 
 type CandidateResponse = components["schemas"]["CandidateResponse"];
+type CandidateDeletionResponse = components["schemas"]["CandidateDeletionResponse"];
 type CvDocumentResponse = components["schemas"]["CvDocumentResponse"];
 
 type Json = Record<string, unknown>;
@@ -66,6 +67,17 @@ const TERMINAL = ["extracted", "parsed", "needs_review", "failed"];
 /** In-memory stores — mutations persist for the browser session. */
 let candidatesStore: CandidateResponse[] = [...mockCandidates];
 let cvStore: CvDocumentResponse[] = [...mockCvDocuments];
+const deletionReceipts = new Map<string, CandidateDeletionResponse>();
+
+export function getMockCandidate(id: string) {
+  return candidatesStore.find((candidate) => candidate.id === id);
+}
+
+export function latestMockCv(id: string) {
+  return cvStore
+    .filter((document) => document.candidate_id === id)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))[0];
+}
 
 function withDuplicates(candidate: CandidateResponse): CandidateResponse {
   return { ...candidate, possible_duplicates: possibleDuplicates(candidate, candidatesStore) };
@@ -346,14 +358,30 @@ export const candidateHandlers = [
   }),
 
   /**
-   * DELETE /candidates/:id — GDPR hard delete, also removes the candidate's CV documents.
+   * DELETE /candidates/:id — the mock completes file cleanup immediately.
    */
-  http.delete(`${BASE}/candidates/:id`, ({ params }) => {
+  http.delete(`${BASE}/candidates/:id`, ({ params, cookies }) => {
+    const user = sessionAccount(cookies)?.user;
+    if (user?.role !== "admin") return detailResponse(403, "Admin privileges required");
+    const key = `${user.org_id}:${params.id}`;
     const idx = candidatesStore.findIndex((c) => c.id === params.id);
     if (idx === -1) return notFound("Candidate", params.id);
     candidatesStore.splice(idx, 1);
     cvStore = cvStore.filter((d) => d.candidate_id !== params.id);
+    deletionReceipts.set(key, {
+      id: crypto.randomUUID(),
+      status: "completed",
+      attempts: 0,
+      next_attempt_at: null,
+    });
     return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.get(`${BASE}/candidates/:id/deletion`, ({ params, cookies }) => {
+    const user = sessionAccount(cookies)?.user;
+    if (user?.role !== "admin") return detailResponse(403, "Admin privileges required");
+    const receipt = deletionReceipts.get(`${user.org_id}:${params.id}`);
+    return receipt ? HttpResponse.json(receipt) : notFound("Candidate deletion", params.id);
   }),
 
   /**

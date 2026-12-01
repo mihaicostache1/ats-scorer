@@ -123,6 +123,20 @@ def _mark_parsed(sessions: sessionmaker[Session], document_id: uuid.UUID, parsed
         else CvStatus.PARSED.value
     )
     with sessions() as db:
+        # Candidate deletion cascades to documents, so acquire its lock first.
+        candidate = (
+            db.query(Candidate)
+            .join(CvDocument, CvDocument.candidate_id == Candidate.id)
+            .filter(
+                CvDocument.id == document_id,
+                CvDocument.status == CvStatus.EXTRACTED.value,
+                CvDocument.org_id == Candidate.org_id,
+            )
+            .with_for_update(of=Candidate)
+            .first()
+        )
+        if candidate is None:
+            return "skipped"
         document = (
             db.query(CvDocument)
             .filter(CvDocument.id == document_id, CvDocument.status == CvStatus.EXTRACTED.value)
@@ -130,14 +144,6 @@ def _mark_parsed(sessions: sessionmaker[Session], document_id: uuid.UUID, parsed
             .first()
         )
         if document is None:
-            return "skipped"
-        candidate = (
-            db.query(Candidate)
-            .filter(Candidate.id == document.candidate_id, Candidate.org_id == document.org_id)
-            .with_for_update()
-            .first()
-        )
-        if candidate is None:
             return "skipped"
         # Keep the most recent saved parse. Unfinished and failed uploads have no output.
         latest = (

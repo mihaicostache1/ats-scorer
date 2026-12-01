@@ -20,6 +20,7 @@ from app.models.cv_document import CvDocument
 from app.models.job import Job
 from app.models.user import User
 from app.services import embedding_pipeline as pipeline
+from app.services.candidate_deletion import request_candidate_deletion
 from app.services.cv_extraction import _mark_parsed
 from app.worker import WorkerSettings
 from scripts import backfill_embeddings
@@ -99,7 +100,7 @@ async def test_worker_reembeds_corrected_profile_without_encoding_identity(
     candidate, document = _candidate(committed_db, reviewer)
     sessions = sessionmaker(bind=db_engine)
     context = {"sessions": sessions}
-    (job,) = WorkerSettings.cron_jobs
+    (job,) = (job for job in WorkerSettings.cron_jobs if job.job_id == "embed_pending")
     assert job.coroutine is pipeline.embed_pending
     assert await pipeline.embed_pending(context) == 0
 
@@ -267,6 +268,31 @@ def test_changed_snapshot_cannot_receive_an_older_embedding(
     encoder.on_encode = None
     assert pipeline.embed_batch(sessions, "candidates").written == 1
     assert encoder.inputs[-1] == "passage: Builds Rust tools\nDocker"
+
+
+def test_deletion_during_embedding_does_not_interrupt_batch(
+    encoder: RecordingEmbedder,
+    db_engine: Engine,
+    committed_db: Session,
+    create_user: Callable[..., User],
+) -> None:
+    admin = create_user()
+    erased, erased_document = _candidate(committed_db, admin)
+    kept, kept_document = _candidate(committed_db, admin)
+    sessions = sessionmaker(bind=db_engine)
+    for document in (erased_document, kept_document):
+        assert _mark_parsed(sessions, document.id, _parsed()) == "parsed"
+
+    def delete_during_inference() -> None:
+        with sessions.begin() as db:
+            assert request_candidate_deletion(db, admin, erased.id) is not None
+
+    encoder.on_encode = delete_during_inference
+    batch = pipeline.embed_batch(sessions, "candidates")
+    assert batch.written == 1 and batch.conflicts == (erased.id,)
+    assert committed_db.query(Candidate.id).all() == [(kept.id,)]
+    committed_db.refresh(kept)
+    assert kept.embedding is not None
 
 
 async def test_job_edits_and_backfill_refresh_missing_or_stale_rows(

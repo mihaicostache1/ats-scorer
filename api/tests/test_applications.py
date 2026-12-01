@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.models.application_score import ApplicationScore
 from app.models.audit_event import AuditEvent
 from app.models.candidate import Candidate
+from app.models.decision_event import DecisionEvent
 from app.models.pipeline_stage import PipelineStage
 from app.models.score import Score
 from app.models.user import User
@@ -22,6 +23,7 @@ from app.services.scoring_pipeline import score_job
 APPLICATIONS_URL = "/api/v1/applications"
 CANDIDATES_URL = "/api/v1/candidates"
 JOBS_URL = "/api/v1/jobs"
+DECISION_EXPORT_URL = "/api/v1/analytics/decision-events"
 
 DEFAULT_STAGE_NAMES = ["Applied", "Shortlisted", "Interview", "Offer", "Hired", "Rejected"]
 
@@ -240,7 +242,7 @@ async def test_move_application_stage(
     stage_url = f"{application_url}/stage"
 
     # Move without a reason.
-    response = await async_client.patch(stage_url, json={"stage_id": stages["Shortlisted"]})
+    response = await async_client.post(stage_url, json={"stage_id": stages["Shortlisted"]})
     assert response.status_code == 200
     moved = response.json()
     assert moved["stage_id"] == stages["Shortlisted"]
@@ -248,48 +250,56 @@ async def test_move_application_stage(
     assert moved["updated_at"] >= application["updated_at"]
 
     # Same stage again: nothing changes, no history row, no audit event.
-    again = await async_client.patch(stage_url, json={"stage_id": stages["Shortlisted"]})
+    again = await async_client.post(stage_url, json={"stage_id": stages["Shortlisted"]})
     assert again.status_code == 200
     assert again.json() == moved
     assert len((await async_client.get(f"{application_url}/history")).json()) == 2
     assert len(_application_events(committed_db, application["id"])) == 2
+    assert (await async_client.get(DECISION_EXPORT_URL)).status_code == 403
 
-    # Another user rejects with a reason.
-    login_as(admin)
-    rejected = (
-        await async_client.patch(
-            stage_url, json={"stage_id": stages["Rejected"], "reason": "  Not enough Python  "}
+    catalog = await async_client.get(f"{APPLICATIONS_URL}/rejection-reasons")
+    assert catalog.status_code == 200
+    reason = next(item["code"] for item in catalog.json() if item["code"] == "relevant_experience")
+    for invalid_reason in (None, "", "   ", "unlisted"):
+        invalid = await async_client.post(
+            stage_url, json={"stage_id": stages["Rejected"], "reason": invalid_reason}
         )
-    ).json()
+        assert invalid.status_code == 422
+    assert (
+        await async_client.patch(stage_url, json={"stage_id": stages["Rejected"]})
+    ).status_code == 422
+
+    # Another user rejects with a catalog reason and a private note.
+    login_as(admin)
+    note = "Private assessment note"
+    response = await async_client.post(
+        stage_url,
+        json={"stage_id": stages["Rejected"], "reason": reason, "note": f"  {note}  "},
+    )
+    assert response.status_code == 200
+    rejected = response.json()
     assert rejected["stage_id"] == stages["Rejected"]
     assert rejected["status"] == "rejected"
-    assert rejected["rejection_reason"] == "Not enough Python"
+    assert rejected["rejection_reason"] == reason
 
-    # Moving back out of Rejected reactivates the application; a blank reason is no reason.
-    reopened = (
-        await async_client.patch(stage_url, json={"stage_id": stages["Hired"], "reason": "  "})
-    ).json()
-    assert reopened["status"] == "hired"
-    assert reopened["rejection_reason"] is None
-    back = (await async_client.patch(stage_url, json={"stage_id": stages["Interview"]})).json()
-    assert back["status"] == "active"
-    assert (await async_client.get(application_url)).json() == back
+    invalid = await async_client.post(stage_url, json={"stage_id": stages["Interview"]})
+    assert invalid.status_code == 409
+    assert (await async_client.get(application_url)).json() == rejected
 
     history = (await async_client.get(f"{application_url}/history")).json()
     assert [
-        (h["from_stage_id"], h["to_stage_id"], h["reason"], h["moved_by"]) for h in history
+        (h["from_stage_id"], h["to_stage_id"], h["reason"], h["note"], h["moved_by"])
+        for h in history
     ] == [
-        (None, stages["Applied"], None, str(recruiter.id)),
-        (stages["Applied"], stages["Shortlisted"], None, str(recruiter.id)),
-        (stages["Shortlisted"], stages["Rejected"], "Not enough Python", str(admin.id)),
-        (stages["Rejected"], stages["Hired"], None, str(admin.id)),
-        (stages["Hired"], stages["Interview"], None, str(admin.id)),
+        (None, stages["Applied"], None, None, str(recruiter.id)),
+        (stages["Applied"], stages["Shortlisted"], None, None, str(recruiter.id)),
+        (stages["Shortlisted"], stages["Rejected"], reason, note, str(admin.id)),
     ]
     assert [h["moved_at"] for h in history] == sorted(h["moved_at"] for h in history)
 
     events = _application_events(committed_db, application["id"])
-    assert [e.action for e in events] == ["create_application"] + ["move_application_stage"] * 4
-    assert [e.user_id for e in events] == [recruiter.id, recruiter.id, admin.id, admin.id, admin.id]
+    assert [e.action for e in events] == ["create_application"] + ["move_application_stage"] * 2
+    assert [e.user_id for e in events] == [recruiter.id, recruiter.id, admin.id]
     assert events[2].details == {
         "job_id": job["id"],
         "from_stage_id": stages["Shortlisted"],
@@ -302,9 +312,26 @@ async def test_move_application_stage(
     assert [(e.details["from"], e.details["to"]) for e in events[1:]] == [
         ("Applied", "Shortlisted"),
         ("Shortlisted", "Rejected"),
-        ("Rejected", "Hired"),
-        ("Hired", "Interview"),
     ]
+    decisions = await async_client.get(DECISION_EXPORT_URL, params={"per_page": 1})
+    assert decisions.status_code == 200
+    assert decisions.json()["pagination"]["total_items"] == 2
+    (decision,) = decisions.json()["items"]
+    assert decision["application_id"] == application["id"]
+    assert decision["reason_code"] == reason
+    assert decision["occurred_at"] == history[-1]["moved_at"]
+    assert "note" not in decision and "reason" not in decision and note not in decisions.text
+
+    login_as(create_user("admin"))
+    export = await async_client.get(DECISION_EXPORT_URL)
+    assert export.status_code == 200
+    assert export.json()["items"] == []
+
+    login_as(admin)
+    assert (
+        await async_client.delete(f"{CANDIDATES_URL}/{application['candidate_id']}")
+    ).status_code == 204
+    assert committed_db.scalar(select(DecisionEvent.id)) is None
 
 
 @pytest.mark.asyncio
@@ -325,7 +352,7 @@ async def test_stage_move_keeps_the_score_shown_at_the_time(
     application_url = f"{APPLICATIONS_URL}/{application['id']}"
 
     async def move(stage: str) -> None:
-        response = await async_client.patch(
+        response = await async_client.post(
             f"{application_url}/stage", json={"stage_id": stages[stage]}
         )
         assert response.status_code == 200, response.text
@@ -385,22 +412,59 @@ async def test_stage_move_keeps_the_score_shown_at_the_time(
     parsed = committed_db.get(Candidate, score.candidate_id)
     assert parsed is not None
     parsed.parsed_data = {"skills": ["Python"], "headline": "Backend Engineer"}
+    competitor = await _create_candidate(async_client, "Competitor")
+    await _apply(async_client, job, competitor)
+    competitor_row = committed_db.get(Candidate, uuid.UUID(competitor["id"]))
+    assert competitor_row is not None
+    competitor_row.parsed_data = parsed.parsed_data
     committed_db.commit()
     ctx = {"sessions": sessionmaker(bind=db_engine)}
-    assert await score_job(ctx, str(admin.org_id), job["id"], MODEL_VERSION) == 1
-    [current] = committed_db.scalars(select(ApplicationScore)).all()
+    assert await score_job(ctx, str(admin.org_id), job["id"], MODEL_VERSION) == 2
+    current = committed_db.scalars(
+        select(ApplicationScore).where(ApplicationScore.application_id == score.application_id)
+    ).one()
     assert current.score is not None
-    await move("Hired")
+    ranking = await async_client.get(f"{JOBS_URL}/{job['id']}/ranked-candidates")
+    assert ranking.status_code == 200
+    ranked_ids = [row["application_id"] for row in ranking.json()["ranked"]["items"]]
+    assert ranked_ids[1] == application["id"]
+    await move("Shortlisted")
     assert (await snapshots())[-1] == (float(current.score), current.model_version)
 
     parsed.parsed_data = {}
     committed_db.commit()
-    assert await score_job(ctx, str(admin.org_id), job["id"], MODEL_VERSION) == 1
     await move("Interview")
-    assert (await snapshots())[-2:] == [
+    assert await score_job(ctx, str(admin.org_id), job["id"], MODEL_VERSION) == 1
+    await move("Hired")
+    assert (await snapshots())[-3:] == [
+        (float(current.score), current.model_version),
         (float(current.score), current.model_version),
         (None, None),
     ]
+    assert (await async_client.get(application_url)).json()["status"] == "hired"
+    refused = await async_client.post(
+        f"{application_url}/stage", json={"stage_id": stages["Rejected"], "reason": "other"}
+    )
+    assert refused.status_code == 409
+    export = await async_client.get(DECISION_EXPORT_URL)
+    assert export.status_code == 200
+    unscored, rescoring, recorded, *_ = export.json()["items"]
+    assert [event["to_stage_id"] for event in (unscored, rescoring, recorded)] == [
+        stages["Hired"],
+        stages["Interview"],
+        stages["Shortlisted"],
+    ]
+    assert (recorded["score"], recorded["rank"], recorded["model_version"]) == (
+        float(current.score),
+        2,
+        current.model_version,
+    )
+    assert (rescoring["score"], rescoring["rank"], rescoring["model_version"]) == (
+        float(current.score),
+        None,
+        current.model_version,
+    )
+    assert (unscored["score"], unscored["rank"], unscored["model_version"]) == (None, None, None)
 
 
 @pytest.mark.asyncio
@@ -430,12 +494,12 @@ async def test_move_application_stage_invalid_targets(
     committed_db.commit()
 
     for stage_id in (str(uuid.uuid4()), str(custom_stage.id)):
-        response = await async_client.patch(stage_url, json={"stage_id": stage_id})
+        response = await async_client.post(stage_url, json={"stage_id": stage_id})
         assert response.status_code == 404
     for bad in ({}, {"stage_id": "nope"}, {"stage_id": str(custom_stage.id), "reason": 5}):
-        assert (await async_client.patch(stage_url, json=bad)).status_code == 422
+        assert (await async_client.post(stage_url, json=bad)).status_code == 422
     missing_url = f"{APPLICATIONS_URL}/{uuid.uuid4()}/stage"
-    response = await async_client.patch(missing_url, json={"stage_id": str(custom_stage.id)})
+    response = await async_client.post(missing_url, json={"stage_id": str(custom_stage.id)})
     assert response.status_code == 404
 
     unchanged = (await async_client.get(f"{APPLICATIONS_URL}/{application['id']}")).json()
@@ -449,7 +513,7 @@ async def test_move_application_stage_invalid_targets(
     )
     assert custom_application["stage_id"] == str(custom_stage.id)
     default_stages = await _stages(async_client, job)
-    response = await async_client.patch(
+    response = await async_client.post(
         f"{APPLICATIONS_URL}/{custom_application['id']}/stage",
         json={"stage_id": default_stages["Interview"]},
     )
@@ -473,9 +537,11 @@ async def test_list_applications_filters_and_pagination(
     alex_a = await _apply(async_client, job_a, alex)
     sam_a = await _apply(async_client, job_a, sam)
     alex_b = await _apply(async_client, job_b, alex)
-    await async_client.patch(
-        f"{APPLICATIONS_URL}/{sam_a['id']}/stage", json={"stage_id": stages["Rejected"]}
+    rejected = await async_client.post(
+        f"{APPLICATIONS_URL}/{sam_a['id']}/stage",
+        json={"stage_id": stages["Rejected"], "reason": "other"},
     )
+    assert rejected.status_code == 200
 
     async def ids(**params: Any) -> list[str]:
         response = await async_client.get(APPLICATIONS_URL, params=params)
@@ -517,7 +583,9 @@ async def test_applications_require_authentication(async_client: AsyncClient) ->
         await async_client.post(APPLICATIONS_URL, json=body),
         await async_client.get(application_url),
         await async_client.get(f"{application_url}/history"),
-        await async_client.patch(f"{application_url}/stage", json={"stage_id": str(uuid.uuid4())}),
+        await async_client.post(f"{application_url}/stage", json={"stage_id": str(uuid.uuid4())}),
+        await async_client.get(f"{APPLICATIONS_URL}/rejection-reasons"),
+        await async_client.get(DECISION_EXPORT_URL),
         await async_client.get(f"{JOBS_URL}/{uuid.uuid4()}/stages"),
     ]
     assert [r.status_code for r in responses] == [401] * len(responses)
@@ -552,9 +620,7 @@ async def test_viewer_cannot_create_or_move_applications(
         await async_client.post(
             APPLICATIONS_URL, json={"job_id": job["id"], "candidate_id": other["id"]}
         ),
-        await async_client.patch(
-            f"{application_url}/stage", json={"stage_id": stages["Interview"]}
-        ),
+        await async_client.post(f"{application_url}/stage", json={"stage_id": stages["Interview"]}),
     ]
     assert [r.status_code for r in writes] == [403] * len(writes)
 

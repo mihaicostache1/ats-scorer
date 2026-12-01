@@ -4,71 +4,66 @@ import type { components } from "@/api/generated/schema";
 import { cn } from "@/lib/utils";
 
 export type ScoreResponse = components["schemas"]["ScoreResponse"];
+export type ScoreExplanation = components["schemas"]["ScoreExplanation"];
+export type ScoreStatus = ScoreResponse["status"];
+
+/** A score record with a numeric result and its L-17 explanation (scored, or an older rescoring). */
+export type ExplainedScore = ScoreResponse & { score: number; explanation: ScoreExplanation };
 
 /**
- * Explainable, job-specific match score. Presentational only (no hooks), so it renders in server
- * components too: the marketing page shows it with clearly labelled example data.
+ * Explainable, job-specific match score, read from the B-19 score record and its L-17 explanation.
+ * Presentational only (no hooks), so it renders in server components too: the marketing page shows
+ * it with clearly labelled example data.
  *
  * Rules it follows (docs/scope.md: "The system ranks and explains. People decide."):
  *  - A component the model did not compute is shown as "Not computed", never as 0.
- *  - Explanations, matched and missing skills come only from the score record; nothing is invented.
+ *  - Statements, matched and missing skills come only from the explanation; nothing is invented.
  *  - The score is always framed as a match for one job, not an assessment of the person.
  */
+
+/** True when the record carries a number and its explanation; pending and manual review do not. */
+export function hasScoreDetail(score: ScoreResponse | null | undefined): score is ExplainedScore {
+  return (
+    !!score &&
+    (score.status === "scored" || score.status === "rescoring") &&
+    typeof score.score === "number" &&
+    score.explanation !== null
+  );
+}
+
+/** Words for a record without a result to show. */
+export function scoreStatusLabel(status: ScoreStatus | undefined): string {
+  switch (status) {
+    case "needs_manual_review":
+      return "Needs manual review";
+    case "rescoring":
+      return "Being rescored";
+    default:
+      return "Not scored yet";
+  }
+}
 
 interface ComponentRow {
   key: string;
   label: string;
-  description: string;
+  statement: string;
   value: number | null;
-  /** Share of the overall score, 0–1, when the record says. */
+  /** Share of the overall score, 0–1. Not shown for a component that was not computed. */
   weight: number | null;
 }
 
-const COMPONENT_META: {
-  key: keyof Pick<
-    ScoreResponse,
-    "skill_overlap_score" | "semantic_score" | "experience_score" | "title_fit_score"
-  >;
-  weightKey: string;
-  label: string;
-  description: string;
-}[] = [
-  {
-    key: "skill_overlap_score",
-    weightKey: "skill_overlap",
-    label: "Skill overlap",
-    description: "Required and nice-to-have skills found in the CV",
-  },
-  {
-    key: "semantic_score",
-    weightKey: "semantic",
-    label: "Semantic similarity",
-    description: "How closely the CV and job description relate in meaning",
-  },
-  {
-    key: "experience_score",
-    weightKey: "experience",
-    label: "Experience",
-    description: "Years of relevant experience against the job's minimum",
-  },
-  {
-    key: "title_fit_score",
-    weightKey: "title_fit",
-    label: "Title fit",
-    description: "Recent job titles against the role",
-  },
-];
-
-export function scoreComponents(score: ScoreResponse): ComponentRow[] {
-  const weights = score.component_breakdown.weights ?? {};
-  return COMPONENT_META.map((meta) => {
-    const raw = score[meta.key];
+export function scoreComponents(explanation: ScoreExplanation): ComponentRow[] {
+  return explanation.components.map((component) => {
+    const value =
+      typeof component.score === "number" && Number.isFinite(component.score)
+        ? component.score
+        : null;
     return {
-      key: meta.weightKey,
-      label: meta.label,
-      description: meta.description,
-      value: typeof raw === "number" && Number.isFinite(raw) ? raw : null,
-      weight: typeof weights[meta.weightKey] === "number" ? weights[meta.weightKey] : null,
+      key: component.name,
+      label: component.label,
+      statement: component.statement,
+      value,
+      weight: value !== null && Number.isFinite(component.weight) ? component.weight : null,
     };
   });
 }
@@ -157,29 +152,33 @@ function ComponentBar({ row }: { row: ComponentRow }) {
   );
 }
 
+interface SkillItem {
+  name: string;
+  /** A nice-to-have skill rather than a required one. */
+  preferred: boolean;
+}
+
 function SkillList({
   title,
   skills,
   kind,
 }: {
   title: string;
-  skills: string[] | undefined;
+  skills: SkillItem[];
   kind: "matched" | "missing";
 }) {
   return (
     <div>
       <h4 className="text-muted-foreground text-eyebrow-sm">{title}</h4>
-      {skills === undefined ? (
-        <p className="text-muted-foreground mt-2 text-xs">Not reported for this score.</p>
-      ) : skills.length === 0 ? (
+      {skills.length === 0 ? (
         <p className="text-muted-foreground mt-2 text-xs">
-          {kind === "missing" ? "No required skills missing." : "None matched."}
+          {kind === "missing" ? "No skills missing." : "None matched."}
         </p>
       ) : (
         <ul className="mt-2 flex flex-wrap gap-1.5">
           {skills.map((skill) => (
             <li
-              key={skill}
+              key={`${skill.name}-${skill.preferred ? "preferred" : "required"}`}
               className={cn(
                 "inline-flex h-6 items-center gap-1 rounded-sm border px-1.5 text-xs",
                 kind === "matched"
@@ -193,7 +192,10 @@ function SkillList({
                 <Minus className="size-3" aria-hidden="true" />
               )}
               <span className="sr-only">{kind === "matched" ? "Matched: " : "Missing: "}</span>
-              {skill}
+              {skill.name}
+              {skill.preferred && (
+                <span className="text-muted-foreground text-[11px]">(nice to have)</span>
+              )}
             </li>
           ))}
         </ul>
@@ -217,9 +219,24 @@ export function ScoreBreakdown({
   compact?: boolean;
   headingLevel?: 2 | 3 | 4;
 }) {
+  // Pending and manual-review records have no number or explanation: callers show a status instead.
+  if (!hasScoreDetail(score)) return null;
+
   const Heading = `h${headingLevel}` as "h2" | "h3" | "h4";
-  const rows = scoreComponents(score);
-  const explanations = score.component_breakdown.explanations ?? [];
+  const { explanation } = score;
+  const rows = scoreComponents(explanation);
+  const matched: SkillItem[] = explanation.matched_skills.map((skill) => ({
+    name: skill.skill,
+    preferred: skill.requirement === "preferred",
+  }));
+  const missing: SkillItem[] = [
+    ...explanation.missing_skills.required.map((name) => ({ name, preferred: false })),
+    ...explanation.missing_skills.preferred.map((name) => ({ name, preferred: true })),
+  ];
+  // The summary first, then what each part found; no line twice.
+  const reasons = [
+    ...new Set([explanation.summary, ...rows.map((row) => row.statement)].filter(Boolean)),
+  ];
 
   return (
     <div className={cn("space-y-6", className)}>
@@ -231,11 +248,14 @@ export function ScoreBreakdown({
           {jobTitle && (
             <p className="text-foreground mt-1 text-sm font-medium break-words">{jobTitle}</p>
           )}
+          {score.status === "rescoring" && (
+            <p className="text-muted-foreground mt-1 text-xs">
+              Being rescored. This is the previous result.
+            </p>
+          )}
         </div>
         <p className="flex items-baseline gap-1 text-right">
-          <span className="text-metric text-foreground font-mono">
-            {formatScore(score.overall_score)}
-          </span>
+          <span className="text-metric text-foreground font-mono">{formatScore(score.score)}</span>
           <span className="text-muted-foreground font-mono text-sm">/100</span>
         </p>
       </div>
@@ -247,23 +267,15 @@ export function ScoreBreakdown({
       </ul>
 
       <div className="grid gap-5 sm:grid-cols-2">
-        <SkillList
-          title="Matched skills"
-          skills={score.component_breakdown.matched_skills}
-          kind="matched"
-        />
-        <SkillList
-          title="Missing skills"
-          skills={score.component_breakdown.missing_skills}
-          kind="missing"
-        />
+        <SkillList title="Matched skills" skills={matched} kind="matched" />
+        <SkillList title="Missing skills" skills={missing} kind="missing" />
       </div>
 
-      {!compact && explanations.length > 0 && (
+      {!compact && reasons.length > 0 && (
         <div>
           <h4 className="text-muted-foreground text-eyebrow-sm">Why this score</h4>
           <ul className="mt-2.5 space-y-2">
-            {explanations.map((line) => (
+            {reasons.map((line) => (
               <li
                 key={line}
                 className="text-foreground/90 flex gap-2.5 text-[13px] leading-relaxed"
@@ -280,8 +292,10 @@ export function ScoreBreakdown({
       )}
 
       <p className="text-muted-foreground border-border border-t pt-3 text-xs leading-relaxed">
-        Specific to this job. A score supports your review; it does not decide.{" "}
-        <span className="font-mono text-[11px]">Model {score.model_version}</span>
+        {explanation.advisory_note}{" "}
+        <span className="font-mono text-[11px]">
+          Model {score.model_version ?? explanation.model_version}
+        </span>
       </p>
     </div>
   );

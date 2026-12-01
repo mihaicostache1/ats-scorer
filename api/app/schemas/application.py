@@ -29,13 +29,23 @@ class UpdateStageRequest(BaseModel):
     """Payload for moving an application to another pipeline stage."""
 
     stage_id: uuid.UUID
-    reason: str | None = Field(None, max_length=2000)
+    reason: str | None = Field(
+        None, max_length=2000, description="Catalog code required when moving to Rejected."
+    )
+    note: str | None = Field(None, max_length=2000)
 
-    @field_validator("reason")
+    @field_validator("reason", "note")
     @classmethod
-    def _blank_reason_is_none(cls, value: str | None) -> str | None:
-        """Treat an empty or whitespace-only reason as not given."""
+    def _strip_text(cls, value: str | None) -> str | None:
+        """Treat empty or whitespace-only text as not given."""
         return (value.strip() or None) if value else None
+
+
+class RejectionReason(BaseModel):
+    """A supported rejection reason and its display label."""
+
+    code: str
+    label: str
 
 
 class ApplicationResponse(BaseModel):
@@ -82,6 +92,7 @@ class StageHistoryResponse(BaseModel):
     from_stage_id: uuid.UUID | None
     to_stage_id: uuid.UUID
     reason: str | None
+    note: str | None
     overall_score: float | None
     model_version: str | None
     moved_by: uuid.UUID | None

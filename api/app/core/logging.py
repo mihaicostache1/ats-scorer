@@ -8,6 +8,30 @@ from typing import Any
 from app.core.config import settings
 
 
+def is_candidate_data_path(path: str) -> bool:
+    if any(
+        path == prefix or path.startswith(f"{prefix}/")
+        for prefix in ("/api/v1/candidates", "/api/v1/applications")
+    ):
+        return True
+    prefix, _, route = path.rstrip("/").rpartition("/")
+    return prefix.rpartition("/")[0] == "/api/v1/jobs" and route == "ranked-candidates"
+
+
+class CandidateAccessFilter(logging.Filter):
+    """Omit candidate search terms and other query parameters from API access logs."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        # Uvicorn's h11 and httptools access records use five positional arguments,
+        # with the path and query in the third. Other servers need their own filter.
+        args = record.args
+        if isinstance(args, tuple) and len(args) == 5 and isinstance(args[2], str):
+            path = args[2].partition("?")[0]
+            if is_candidate_data_path(path):
+                record.args = (args[0], args[1], path, args[3], args[4])
+        return True
+
+
 class JSONFormatter(logging.Formatter):
     """Custom JSON Log Formatter for structured logs."""
 
@@ -45,6 +69,7 @@ def setup_logging() -> logging.Logger:
     uvicorn_error = logging.getLogger("uvicorn.error")
     uvicorn_error.handlers.clear()
     uvicorn_error.addHandler(handler)
+    logging.getLogger("uvicorn.access").addFilter(CandidateAccessFilter())
 
     return logger
 
