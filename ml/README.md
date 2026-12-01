@@ -5,7 +5,7 @@
 | `ats_scoring/` | The scoring package the backend imports. Installed with `pip install -e ml/` |
 | `tests/` | Unit tests for `ats_scoring` |
 | `benchmarks/` | Speed measurement for the scorer and the skill normalizer |
-| `evaluation/` | Hand-rated candidate/job pairs and evaluation results ([how it works](../docs/ml/evaluation.md)) |
+| `evaluation/` | Hand-rated candidate/job pairs and evaluation results ([how it works](../docs/ml/evaluation.md)), and the shortlist-rate check by group, `fairness_check.py` ([how it works](../docs/ml/fairness-check.md)) |
 | `synthetic/` | Script that generates the synthetic CV and job dataset ([README](synthetic/README.md)) |
 | `embedding_spike/` | Experiments behind the embedding-model decision ([README](embedding_spike/README.md)) |
 

@@ -26,6 +26,10 @@ dev = [
     "pytest>=8.0.0",
     "ruff>=0.3.0",
     "jsonschema>=4.20.0",
+    # The synthetic generator, for the fairness check and its tests (L-23). Same pins as
+    # synthetic/requirements.txt: another Faker version gives other names for the same seed.
+    "Faker==40.41.0",
+    "reportlab==5.0.1",
 ]
 
 [tool.setuptools]
