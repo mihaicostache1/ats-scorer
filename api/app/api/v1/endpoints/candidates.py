@@ -25,10 +25,12 @@ from app.schemas.candidate import (
     ParsedProfileResponse,
     UpdateCandidateRequest,
 )
+from app.schemas.candidate_export import CandidateExport
 from app.schemas.job import SortOrder
 from app.schemas.pagination import PaginationMeta
 from app.services.audit_service import log_audit_event
 from app.services.candidate_deletion import get_candidate_deletion, request_candidate_deletion
+from app.services.candidate_export import build_candidate_export
 from app.services.duplicate_detection import DuplicateDetector
 from app.services.embedding_inputs import (
     invalidate_embedding,
@@ -243,6 +245,33 @@ def delete_candidate(
         return Response(status_code=status.HTTP_204_NO_CONTENT)
     response.headers["Location"] = request.url_for("get_candidate_deletion_status", id=id).path
     return CandidateDeletionResponse.model_validate(receipt)
+
+
+@router.get(
+    "/{id}/export",
+    summary="Export a candidate's records as JSON",
+    operation_id="exportCandidate",
+)
+def export_candidate(
+    id: uuid.UUID,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_tenant_db),
+    current_user: User = Depends(get_current_admin),
+) -> CandidateExport:
+    bundle = build_candidate_export(db, current_user.org_id, id)
+    log_audit_event(
+        db,
+        current_user.org_id,
+        action="export_candidate",
+        target_entity="candidate",
+        target_id=id,
+        user_id=current_user.id,
+        request=request,
+    )
+    db.commit()
+    response.headers["Content-Disposition"] = f'attachment; filename="candidate-{id}.json"'
+    return bundle
 
 
 @router.get(

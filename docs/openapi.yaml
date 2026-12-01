@@ -472,6 +472,48 @@ paths:
               schema:
                 $ref: '#/components/schemas/OrganizationResponse'
 
+  /orgs/current/retention:
+    get:
+      summary: Get the organization candidate retention policy
+      description: Admin only. New organizations default to six calendar months.
+      operationId: getOrganizationRetention
+      security:
+        - CookieAuth: []
+      responses:
+        '200':
+          description: The current retention policy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationRetention'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+    patch:
+      summary: Update the organization candidate retention policy
+      description: Admin only. Updates the deadlines shown in retention review.
+      operationId: updateOrganizationRetention
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizationRetention'
+      responses:
+        '200':
+          description: The updated retention policy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationRetention'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+
   /jobs:
     get:
       summary: List Jobs
@@ -855,6 +897,108 @@ paths:
         '403':
           $ref: '#/components/responses/403Forbidden'
 
+  /candidates/retention/due:
+    get:
+      summary: List candidates due for retention review
+      description: Admin only. Includes overdue candidates and those due within the lookahead.
+      operationId: listCandidatesDueForDeletion
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: days
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 3650
+            default: 30
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: A page of candidates sorted by earliest deadline
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetentionReview'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+
+  /candidates/retention/delete:
+    post:
+      summary: Erase selected candidates from retention review
+      description: Admin only. Rechecks every candidate before deleting records and scheduling file cleanup.
+      operationId: bulkDeleteRetentionCandidates
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkRetentionRequest'
+      responses:
+        '200':
+          description: Cleanup receipts in request order
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RetentionDeletion'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '409':
+          description: A candidate is outside the retention review window
+
+  /candidates/retention/extend:
+    post:
+      summary: Extend retention for selected candidates
+      description: Admin only. All selected candidates require a fresh basis and a later deadline.
+      operationId: bulkExtendCandidateRetention
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkRetentionExtensionRequest'
+      responses:
+        '200':
+          description: New deadlines in request order
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RetentionExtension'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '409':
+          description: A candidate is outside the window or the extension does not move their deadline later with a fresh basis
+
   /candidates/{id}:
     get:
       summary: Get Candidate Details
@@ -928,6 +1072,37 @@ paths:
                 $ref: '#/components/schemas/CandidateDeletionResponse'
         '204':
           description: Candidate data and files permanently deleted
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+  /candidates/{id}/export:
+    get:
+      summary: Export a candidate's records as JSON
+      description: Admin only. Exports stored profile and application history within the organization.
+      operationId: exportCandidate
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UUIDPathParam'
+      responses:
+        '200':
+          description: Candidate JSON bundle
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateExport'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
@@ -2447,6 +2622,422 @@ components:
           minimum: 0
           maximum: 100
           description: RapidFuzz name similarity (85 or above), or null without a name match.
+
+    OrganizationRetention:
+      type: object
+      required:
+        - retention_months
+      properties:
+        retention_months:
+          type: integer
+          maximum: 1200
+          minimum: 0
+
+    RetentionReview:
+      type: object
+      required:
+        - items
+        - pagination
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/RetentionCandidate'
+          type: array
+        pagination:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    RetentionCandidate:
+      type: object
+      required:
+        - candidate_id
+        - full_name
+        - last_application_closed_at
+        - deletion_due_at
+      properties:
+        candidate_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        last_application_closed_at:
+          type: string
+          format: date-time
+        deletion_due_at:
+          type: string
+          format: date-time
+
+    BulkRetentionRequest:
+      type: object
+      required:
+        - candidate_ids
+      properties:
+        candidate_ids:
+          items:
+            type: string
+            format: uuid
+          type: array
+          maxItems: 100
+          minItems: 1
+        days:
+          type: integer
+          maximum: 3650
+          minimum: 0
+          default: 30
+
+    BulkRetentionExtensionRequest:
+      type: object
+      required:
+        - candidate_ids
+        - retain_until
+        - basis
+      properties:
+        candidate_ids:
+          items:
+            type: string
+            format: uuid
+          type: array
+          maxItems: 100
+          minItems: 1
+        days:
+          type: integer
+          maximum: 3650
+          minimum: 0
+          default: 30
+        retain_until:
+          type: string
+          format: date-time
+        basis:
+          type: string
+          maxLength: 2000
+          minLength: 1
+
+    RetentionDeletion:
+      type: object
+      required:
+        - candidate_id
+        - cleanup
+        - status_url
+      properties:
+        candidate_id:
+          type: string
+          format: uuid
+        cleanup:
+          $ref: '#/components/schemas/CandidateDeletionResponse'
+        status_url:
+          type: string
+
+    RetentionExtension:
+      type: object
+      required:
+        - candidate_id
+        - retain_until
+      properties:
+        candidate_id:
+          type: string
+          format: uuid
+        retain_until:
+          type: string
+          format: date-time
+
+    CandidateExport:
+      type: object
+      required:
+        - profile
+        - parsed_data
+        - parsed_data_original
+        - applications
+        - cv_documents
+        - consent_records
+        - retention_extensions
+      properties:
+        profile:
+          $ref: '#/components/schemas/CandidateExportProfile'
+        parsed_data:
+          additionalProperties: true
+          type: object
+        parsed_data_original:
+          additionalProperties: true
+          type: object
+        applications:
+          items:
+            $ref: '#/components/schemas/CandidateApplicationExport'
+          type: array
+        cv_documents:
+          items:
+            $ref: '#/components/schemas/CandidateDocumentExport'
+          type: array
+        consent_records:
+          items:
+            $ref: '#/components/schemas/CandidateConsentExport'
+          type: array
+        retention_extensions:
+          items:
+            $ref: '#/components/schemas/CandidateExtensionExport'
+          type: array
+
+    CandidateExportProfile:
+      type: object
+      required:
+        - id
+        - full_name
+        - email
+        - phone
+        - location
+        - raw_text
+        - protected_attributes
+        - is_anonymized
+        - consent_given_at
+        - parsed_profile_reviewed_by
+        - parsed_profile_reviewed_at
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        email:
+          type: string
+        phone:
+          type: [string, 'null']
+        location:
+          type: [string, 'null']
+        raw_text:
+          type: [string, 'null']
+        protected_attributes:
+          additionalProperties: true
+          type: object
+        is_anonymized:
+          type: boolean
+        consent_given_at:
+          type: [string, 'null']
+          format: date-time
+        parsed_profile_reviewed_by:
+          type: [string, 'null']
+          format: uuid
+        parsed_profile_reviewed_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CandidateApplicationExport:
+      type: object
+      required:
+        - id
+        - org_id
+        - job_id
+        - candidate_id
+        - stage_id
+        - status
+        - rejection_reason
+        - applied_at
+        - updated_at
+        - closed_at
+        - stage_history
+        - scores
+        - legacy_scores
+        - decision_events
+      properties:
+        id:
+          type: string
+          format: uuid
+        org_id:
+          type: string
+          format: uuid
+        job_id:
+          type: string
+          format: uuid
+        candidate_id:
+          type: string
+          format: uuid
+        stage_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+        rejection_reason:
+          type: [string, 'null']
+        applied_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        closed_at:
+          type: [string, 'null']
+          format: date-time
+        stage_history:
+          items:
+            $ref: '#/components/schemas/StageHistoryResponse'
+          type: array
+        scores:
+          items:
+            $ref: '#/components/schemas/ApplicationScoreExport'
+          type: array
+        legacy_scores:
+          items:
+            $ref: '#/components/schemas/LegacyScoreExport'
+          type: array
+        decision_events:
+          items:
+            $ref: '#/components/schemas/DecisionEventExport'
+          type: array
+
+    ApplicationScoreExport:
+      type: object
+      required:
+        - id
+        - status
+        - score
+        - band
+        - model_version
+        - explanation
+        - computed_at
+        - is_current
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+        score:
+          type: [number, 'null']
+        band:
+          type: [string, 'null']
+        model_version:
+          type: string
+        explanation:
+          type: [object, 'null']
+          additionalProperties: true
+        computed_at:
+          type: string
+          format: date-time
+        is_current:
+          type: boolean
+
+    LegacyScoreExport:
+      type: object
+      required:
+        - id
+        - overall_score
+        - skill_overlap_score
+        - semantic_score
+        - experience_score
+        - title_fit_score
+        - model_version
+        - component_breakdown
+        - calculated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        overall_score:
+          type: number
+        skill_overlap_score:
+          type: [number, 'null']
+        semantic_score:
+          type: [number, 'null']
+        experience_score:
+          type: [number, 'null']
+        title_fit_score:
+          type: [number, 'null']
+        model_version:
+          type: string
+        component_breakdown:
+          additionalProperties: true
+          type: object
+        calculated_at:
+          type: string
+          format: date-time
+
+    CandidateDocumentExport:
+      type: object
+      required:
+        - id
+        - original_filename
+        - content_type
+        - size_bytes
+        - status
+        - extracted_text
+        - created_at
+        - processed_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        original_filename:
+          type: string
+        content_type:
+          type: string
+        size_bytes:
+          type: integer
+        status:
+          type: string
+        extracted_text:
+          type: [string, 'null']
+        created_at:
+          type: string
+          format: date-time
+        processed_at:
+          type: [string, 'null']
+          format: date-time
+
+    CandidateConsentExport:
+      type: object
+      required:
+        - id
+        - candidate_email_hash
+        - consent_type
+        - status
+        - granted_at
+        - revoked_at
+        - ip_address
+        - user_agent
+        - notes
+      properties:
+        id:
+          type: string
+          format: uuid
+        candidate_email_hash:
+          type: string
+        consent_type:
+          type: string
+        status:
+          type: string
+        granted_at:
+          type: string
+          format: date-time
+        revoked_at:
+          type: [string, 'null']
+          format: date-time
+        ip_address:
+          type: [string, 'null']
+        user_agent:
+          type: [string, 'null']
+        notes:
+          type: [string, 'null']
+
+    CandidateExtensionExport:
+      type: object
+      required:
+        - retain_until
+        - basis
+        - created_at
+      properties:
+        retain_until:
+          type: string
+          format: date-time
+        basis:
+          type: string
+        created_at:
+          type: string
+          format: date-time
 
     CandidateDeletionResponse:
       type: object
