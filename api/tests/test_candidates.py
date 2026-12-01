@@ -417,6 +417,16 @@ async def test_delete_candidate(
     kept_app = await _apply_for_deletion_test(async_client, job_id, kept_id)
     failed_doc = await _upload_for_deletion_test(async_client, candidate_id, filename, private_pdf)
     parsed_doc = await _upload_for_deletion_test(async_client, candidate_id, filename, private_pdf)
+    download = await async_client.get(
+        f"{CANDIDATES_URL}/{candidate_id}/cv/{parsed_doc}/download",
+        headers={"User-Agent": "Staff download browser"},
+    )
+    assert download.status_code == 200
+    upload_event = (
+        committed_db.query(AuditEvent).filter_by(action="upload_cv", target_id=parsed_doc).one()
+    )
+    upload_event.details = {**upload_event.details, "original_filename": filename}
+    committed_db.commit()
     kept_doc = await _upload_for_deletion_test(async_client, kept_id, "kept.pdf", control_pdf)
     outsider = create_user("admin")
     login_as(outsider)
@@ -553,7 +563,9 @@ async def test_delete_candidate(
         assert (await async_client.get(status_url)).status_code == 403
     login_as(admin)
 
-    response = await async_client.delete(candidate_url)
+    response = await async_client.delete(
+        candidate_url, headers={"User-Agent": "Staff deletion browser"}
+    )
     assert response.status_code == 202, response.text
     assert response.headers["Location"] == status_url
     assert response.json()["status"] == "pending"
@@ -594,6 +606,7 @@ async def test_delete_candidate(
     assert Counter(event.action for event in events) == {
         "create_candidate": 1,
         "upload_cv": 2,
+        "download_cv": 1,
         "correct_parsed_profile": 1,
         "create_application": 2,
         "move_application_stage": 3,
@@ -602,7 +615,20 @@ async def test_delete_candidate(
     (deletion,) = (event for event in events if event.action == "delete_candidate")
     assert deletion.user_id == admin.id
     assert deletion.details == {"applications_deleted": 2, "cv_files_scheduled": 2}
-    assert all(event.ip_address is None and event.user_agent is None for event in events)
+    assert deletion.ip_address == "127.0.0.1"
+    assert deletion.user_agent == "Staff deletion browser"
+    (download_event,) = (event for event in events if event.action == "download_cv")
+    assert download_event.user_id == admin.id
+    assert download_event.ip_address == "127.0.0.1"
+    assert download_event.user_agent == "Staff download browser"
+    assert download_event.details == {}
+    (correction_event,) = (event for event in events if event.action == "correct_parsed_profile")
+    assert correction_event.details == {"changed_fields": ["/summary"], "schema_version": "1.1"}
+    assert all(
+        event.details == {"size_bytes": len(private_pdf)}
+        for event in events
+        if event.action == "upload_cv"
+    )
     audit = await async_client.get("/api/v1/audit/events")
     for private in (str(application_id), str(parsed_doc), *erased_keys, *terms[:-1]):
         assert private not in audit.text

@@ -414,7 +414,7 @@ export interface paths {
     /**
      * GDPR Hard Delete Candidate
      * @description Admins can erase candidate records and schedule any remaining CV file cleanup.
-     *     Repeat the request after a failed cleanup to retry the remaining files.
+     *     The worker automatically retries remaining files with backoff capped at one hour.
      */
     delete: operations["hardDeleteCandidate"];
     options?: never;

@@ -19,7 +19,7 @@ from app.models.candidate import Candidate
 from app.models.candidate_deletion import CandidateDeletion
 from app.models.cv_document import CvDocument
 from app.models.user import User
-from app.services.candidate_deletion import MAX_FILE_DELETE_ATTEMPTS, purge_candidate_files
+from app.services.candidate_deletion import purge_candidate_files
 from app.services.storage import LocalDiskStorage, StorageError, new_cv_storage_key
 from app.worker import WorkerSettings
 
@@ -411,7 +411,7 @@ async def test_candidate_file_cleanup_retries_only_remaining_files(
     create_user: Callable[..., User],
     login_as: Callable[[User], None],
 ) -> None:
-    """A partial storage failure is observable and can be resumed after automatic retries."""
+    """The worker keeps retrying unfinished files and recovers when storage returns."""
     login_as(create_user("admin"))
     candidate = await _create_candidate(async_client)
     kept = await _create_candidate(async_client)
@@ -448,37 +448,52 @@ async def test_candidate_file_cleanup_retries_only_remaining_files(
     ctx = {"sessions": sessionmaker(bind=committed_db.get_bind()), "storage": cv_storage}
     job = next(job for job in WorkerSettings.cron_jobs if job.job_id == "purge_candidate_files")
     assert job.coroutine is purge_candidate_files
+    started = datetime.now(UTC)
     assert await job.coroutine(ctx) == 1
     assert cv_storage.exists(old_key)
     assert len(_stored_files(tmp_path / "storage")) == 2
     assert len(attempted) == 3 and attempted[-1] == old_key
     status = (await async_client.get(status_url)).json()
     assert status["status"] == "retrying" and status["attempts"] == 1
-    assert status["next_attempt_at"] is not None
+    next_attempt = datetime.fromisoformat(status["next_attempt_at"])
+    assert started <= next_attempt - timedelta(minutes=1) <= datetime.now(UTC)
     assert await purge_candidate_files(ctx) == 0
 
-    for attempts in range(2, MAX_FILE_DELETE_ATTEMPTS + 1):
+    for attempts, delay_minutes in enumerate((2, 4, 8, 16, 32, 60, 60), start=2):
         committed_db.expire_all()
         receipt = committed_db.get(CandidateDeletion, receipt_id)
         assert receipt is not None and receipt.storage_keys == [old_key]
         receipt.next_attempt_at = datetime.now(UTC) - timedelta(seconds=1)
         committed_db.commit()
+        started = datetime.now(UTC)
         assert await purge_candidate_files(ctx) == 1
         status = (await async_client.get(status_url)).json()
-        assert status["attempts"] == attempts
-    assert status["status"] == "failed" and status["next_attempt_at"] is None
-    assert attempted[2:] == [old_key] * MAX_FILE_DELETE_ATTEMPTS
+        assert status["status"] == "retrying" and status["attempts"] == attempts
+        next_attempt = datetime.fromisoformat(status["next_attempt_at"])
+        assert started <= next_attempt - timedelta(minutes=delay_minutes) <= datetime.now(UTC)
+    assert attempted[2:] == [old_key] * 8
     assert await purge_candidate_files(ctx) == 0
-    assert f"deletion={receipt_id}" in caplog.text and old_key not in caplog.text
+    assert [message for message in caplog.messages if f"deletion={receipt_id}" in message] == [
+        f"File cleanup failed for deletion={receipt_id} attempt={attempt} error_type=OSError"
+        for attempt in range(1, 9)
+    ]
+    assert old_key not in caplog.text
 
     storage_down = False
-    retry = await async_client.delete(candidate_url)
-    assert retry.status_code == 202
-    assert retry.json()["id"] == str(receipt_id)
-    assert retry.json()["status"] == "pending" and retry.json()["attempts"] == 0
+    committed_db.expire_all()
+    receipt = committed_db.get(CandidateDeletion, receipt_id)
+    assert receipt is not None
+    receipt.next_attempt_at = datetime.now(UTC) - timedelta(seconds=1)
+    committed_db.commit()
     assert await purge_candidate_files(ctx) == 1
-    assert (await async_client.get(status_url)).json()["status"] == "completed"
-    assert all(old_key not in message.text for message in (response, retry))
+    completed = await async_client.get(status_url)
+    assert completed.json() == {
+        "id": str(receipt_id),
+        "status": "completed",
+        "attempts": 9,
+        "next_attempt_at": None,
+    }
+    assert all(old_key not in message.text for message in (response, completed))
     assert (await async_client.delete(candidate_url)).status_code == 404
     (stored,) = _stored_files(tmp_path / "storage")
     assert stored.read_bytes() == L5_PDFS[2].read_bytes()

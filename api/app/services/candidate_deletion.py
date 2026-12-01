@@ -5,6 +5,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from fastapi import Request
 from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -21,7 +22,18 @@ from app.schemas.candidate import DeletionStatus
 from app.services.audit_service import log_audit_event
 from app.services.storage import Storage, get_storage
 
-MAX_FILE_DELETE_ATTEMPTS = 3
+# After reaching the last interval, the worker continues to retry hourly.
+_FILE_RETRY_DELAYS_MINUTES = (1, 2, 4, 8, 16, 32, 60)
+# Retain only details emitted as operational metadata by known audit actions.
+_AUDIT_DETAIL_FIELDS = {
+    "create_candidate": ("consent_given",),
+    "update_candidate": ("changed_fields",),
+    "correct_parsed_profile": ("changed_fields", "schema_version"),
+    "create_application": ("job_id", "stage_id"),
+    "move_application_stage": ("job_id", "from_stage_id", "to_stage_id", "has_reason"),
+    "upload_cv": ("size_bytes",),
+    "retry_cv": ("error_code",),
+}
 
 
 def get_candidate_deletion(
@@ -34,7 +46,7 @@ def get_candidate_deletion(
 
 
 def request_candidate_deletion(
-    db: Session, admin: User, candidate_id: uuid.UUID
+    db: Session, admin: User, candidate_id: uuid.UUID, *, request: Request | None = None
 ) -> CandidateDeletion | None:
     """Remove database data and save the pending file keys in the same transaction."""
     org_id = admin.org_id
@@ -85,9 +97,8 @@ def request_candidate_deletion(
     # The foreign keys cascade through applications, scores, decisions and CV documents.
     db.execute(delete(Candidate).where(Candidate.org_id == org_id, Candidate.id == candidate_id))
     # Run after the cascade so any in-flight application write has already finished.
-    db.execute(
-        update(AuditEvent)
-        .where(
+    events = db.scalars(
+        select(AuditEvent).where(
             AuditEvent.org_id == org_id,
             or_(
                 AuditEvent.details["candidate_id"].astext == str(candidate_id),
@@ -102,14 +113,16 @@ def request_candidate_deletion(
                 ),
             ),
         )
-        .values(
-            target_entity="candidate",
-            target_id=candidate_id,
-            details={},
-            ip_address=None,
-            user_agent=None,
-        )
     )
+    for event in events:
+        # Keep the staff action traceable by the candidate pseudonym.
+        event.target_entity = "candidate"
+        event.target_id = candidate_id
+        event.details = {
+            field: event.details[field]
+            for field in _AUDIT_DETAIL_FIELDS.get(event.action, ())
+            if field in event.details
+        }
     log_audit_event(
         db,
         org_id,
@@ -118,6 +131,7 @@ def request_candidate_deletion(
         target_id=candidate_id,
         user_id=admin.id,
         details={"applications_deleted": len(applications), "cv_files_scheduled": len(keys)},
+        request=request,
     )
     return receipt
 
@@ -135,25 +149,29 @@ def _purge_due_files(sessions: sessionmaker[Session], storage: Storage) -> int:
             )
             if receipt is None:
                 break
+            receipt.attempts += 1
             remaining = []
             for key in receipt.storage_keys:
                 try:
                     storage.delete(key)
-                except Exception:
+                except Exception as exc:
+                    logger.warning(
+                        "File cleanup failed for deletion=%s attempt=%s error_type=%s",
+                        receipt.id,
+                        receipt.attempts,
+                        type(exc).__name__,
+                    )
                     remaining.append(key)
-            receipt.attempts += 1
             receipt.storage_keys = remaining
-            receipt.next_attempt_at = None
             if not remaining:
                 receipt.status = DeletionStatus.COMPLETED
-            elif receipt.attempts < MAX_FILE_DELETE_ATTEMPTS:
-                receipt.status = DeletionStatus.RETRYING
-                receipt.next_attempt_at = datetime.now(UTC) + timedelta(
-                    minutes=2 ** (receipt.attempts - 1)
-                )
+                receipt.next_attempt_at = None
             else:
-                receipt.status = DeletionStatus.FAILED
-                logger.warning("File cleanup exhausted retries for deletion=%s", receipt.id)
+                receipt.status = DeletionStatus.RETRYING
+                retry_index = min(receipt.attempts - 1, len(_FILE_RETRY_DELAYS_MINUTES) - 1)
+                receipt.next_attempt_at = datetime.now(UTC) + timedelta(
+                    minutes=_FILE_RETRY_DELAYS_MINUTES[retry_index]
+                )
             processed += 1
     return processed
 

@@ -179,6 +179,7 @@ async def test_ranked_candidates_group_paginate_and_filter_existing_scores(
     async def get(**params: Any) -> dict[str, Any]:
         response = await async_client.get(url, params=params)
         assert response.status_code == 200, response.text
+        assert response.headers["cache-control"] == "no-store"
         result: dict[str, Any] = response.json()
         return result
 

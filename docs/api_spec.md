@@ -540,13 +540,13 @@ Admins can permanently remove a candidate and their applications, stage history,
 - `204 No Content` means the database and file deletion are complete.
 - `404 Not Found` means the candidate has already been fully deleted or is outside the caller's organization.
 
-Candidate-related audit events use the candidate UUID as a pseudonym. Related application and CV target IDs, event details, and request metadata are cleared. The deletion entry records the admin and counts of deleted applications and files scheduled for cleanup. Consent history is detached from the candidate with its existing email hash retained and its notes, IP address and user agent cleared.
+Candidate-related audit events use the candidate UUID as a pseudonym. They retain staff request metadata and operational details such as changed field names, replacing related application and CV target IDs with the pseudonym and removing candidate values from event details. The deletion entry records the admin, their IP address and user agent, and counts of deleted applications and files scheduled for cleanup. Consent history is detached from the candidate with its existing email hash retained and its notes, IP address and user agent cleared.
 
 #### `GET /api/v1/candidates/{id}/deletion`
 
-Admins can retrieve their organization's deletion receipt. It contains `id`, `status`, `attempts` and `next_attempt_at`. Status is `pending` before the worker runs, `retrying` while file cleanup is scheduled to retry, `failed` after three unsuccessful attempts, or `completed` when cleanup is done. Only remaining files are retried. Repeating `DELETE` after a failure schedules another round of file cleanup with the same receipt.
+Admins can retrieve their organization's deletion receipt. It contains `id`, `status`, `attempts` and `next_attempt_at`. Status is `pending` before the worker runs, `retrying` while file cleanup is scheduled to retry, or `completed` when cleanup is done. The worker retries remaining files after 1, 2, 4, 8, 16 and 32 minutes, then hourly until cleanup is complete. Legacy `failed` receipts are rescheduled on upgrade.
 
-Candidate and application responses send `Cache-Control: no-store`. API access logs omit query strings from these routes. OCR sends page images to Tesseract through pipes, so OCR creates no temporary CV image or text files.
+Candidate, application and ranked-candidate responses send `Cache-Control: no-store`. API access logs omit query strings from these routes. OCR sends page images to Tesseract through pipes, so OCR creates no temporary CV image or text files.
 
 ---
 
