@@ -1,6 +1,7 @@
 """Application API endpoints."""
 
 import uuid
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.exc import IntegrityError
@@ -8,17 +9,17 @@ from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_recruiter_or_admin, get_current_user, get_tenant_db
 from app.models.application import Application
-from app.models.application_score import ApplicationScore
 from app.models.application_stage_history import ApplicationStageHistory
 from app.models.candidate import Candidate
+from app.models.decision_event import DecisionEvent
 from app.models.job import Job
-from app.models.score import Score
 from app.models.user import User
 from app.schemas.application import (
     ApplicationResponse,
     ApplicationStatus,
     CreateApplicationRequest,
     PaginatedApplicationsResponse,
+    RejectionReason,
     StageHistoryResponse,
     UpdateStageRequest,
 )
@@ -26,8 +27,8 @@ from app.schemas.job import JobStatus
 from app.schemas.pagination import PaginationMeta
 from app.schemas.ranking import ScoreResponse
 from app.services.audit_service import log_audit_event
-from app.services.pipeline_service import get_job_stages
-from app.services.ranking import get_score_detail
+from app.services.pipeline_service import REJECTION_REASONS, get_job_stages
+from app.services.ranking import get_decision_snapshot, get_score_detail
 
 router = APIRouter(prefix="/applications", tags=["Applications"])
 
@@ -177,6 +178,17 @@ def create_application(
 
 
 @router.get(
+    "/rejection-reasons",
+    summary="List the supported rejection reasons",
+    operation_id="listRejectionReasons",
+)
+def list_rejection_reasons(
+    _current_user: User = Depends(get_current_user),
+) -> list[RejectionReason]:
+    return [RejectionReason(code=code, label=label) for code, label in REJECTION_REASONS.items()]
+
+
+@router.get(
     "/{id}",
     response_model=ApplicationResponse,
     summary="Get an application",
@@ -229,10 +241,18 @@ def get_application_score(
     return score
 
 
+# Keep the B-10 method available to existing clients with the same validation and logging.
 @router.patch(
     "/{id}/stage",
     response_model=ApplicationResponse,
+    deprecated=True,
+    operation_id="patchApplicationStage",
+)
+@router.post(
+    "/{id}/stage",
+    response_model=ApplicationResponse,
     summary="Move an application to another pipeline stage",
+    operation_id="updateApplicationStage",
 )
 def move_application_stage(
     id: uuid.UUID,
@@ -259,42 +279,60 @@ def move_application_stage(
         return application
 
     previous = application.stage
+    if (
+        application.status != ApplicationStatus.ACTIVE
+        or previous.stage_type in _STATUS_BY_STAGE_TYPE
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Cannot move an application from {previous.name} ({application.status}).",
+        )
+    reason_code = payload.reason if target.stage_type == "rejected" else None
+    if target.stage_type == "rejected" and (
+        reason_code is None or reason_code not in REJECTION_REASONS
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="Moving to Rejected requires a reason from /applications/rejection-reasons.",
+        )
+
+    overall_score, rank, model_version = get_decision_snapshot(db, application)
+    moved_at = datetime.now(UTC)
     application.stage = target
     application.status = _STATUS_BY_STAGE_TYPE.get(
         target.stage_type, ApplicationStatus.ACTIVE.value
     )
-    application.rejection_reason = payload.reason if target.stage_type == "rejected" else None
-    current_score = (
-        db.query(ApplicationScore)
-        .filter(ApplicationScore.application_id == application.id, ApplicationScore.is_current)
-        .one_or_none()
-    )
-    if current_score is None:
-        # Applications already scored by the legacy model may not have a new outcome yet.
-        legacy_score = (
-            db.query(Score)
-            .filter(Score.application_id == application.id)
-            .order_by(Score.calculated_at.desc(), Score.id)
-            .first()
-        )
-        overall_score = legacy_score.overall_score if legacy_score else None
-        model_version = legacy_score.model_version if legacy_score else None
-    else:
-        overall_score = current_score.score
-        model_version = current_score.model_version if overall_score is not None else None
+    application.rejection_reason = reason_code
+    application.updated_at = moved_at
     application.stage_history.append(
         ApplicationStageHistory(
             org_id=application.org_id,
             from_stage_id=previous.id,
             to_stage_id=target.id,
             reason=payload.reason,
+            note=payload.note,
             overall_score=overall_score,
             model_version=model_version,
             moved_by=current_user.id,
+            moved_at=moved_at,
         )
     )
-    # The free-text reason stays out of the audit log, which outlives a deleted
-    # candidate; it is kept in the stage history instead.
+    db.add(
+        DecisionEvent(
+            org_id=application.org_id,
+            application_id=application.id,
+            job_id=application.job_id,
+            from_stage_id=previous.id,
+            to_stage_id=target.id,
+            actor_id=current_user.id,
+            reason_code=reason_code,
+            score=overall_score,
+            rank=rank,
+            model_version=model_version,
+            occurred_at=moved_at,
+        )
+    )
+    # Free-text fields belong to stage history. The audit log outlives candidate erasure.
     log_audit_event(
         db=db,
         org_id=application.org_id,

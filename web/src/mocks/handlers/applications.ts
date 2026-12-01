@@ -1,4 +1,4 @@
-import { http, HttpResponse } from "msw";
+import { http, HttpResponse, type HttpResponseResolver } from "msw";
 import {
   mockApplications,
   mockScoreAdvisory,
@@ -19,6 +19,13 @@ type StageHistoryResponse = components["schemas"]["StageHistoryResponse"];
 type ScoreResponse = components["schemas"]["ScoreResponse"];
 type RankedCandidate = components["schemas"]["RankedCandidate"];
 const viewerStages = ["screening", "interview", "offer", "hired"];
+const rejectionReasons: components["schemas"]["RejectionReason"][] = [
+  { code: "required_qualifications", label: "Required qualifications not met" },
+  { code: "relevant_experience", label: "Insufficient relevant experience" },
+  { code: "assessment", label: "Interview or assessment criteria not met" },
+  { code: "position_closed", label: "Position closed" },
+  { code: "other", label: "Other" },
+];
 const scoringJobFields = [
   "title",
   "description",
@@ -141,13 +148,58 @@ function isNonnegativeNumber(value: string) {
 let applicationsStore: ApplicationResponse[] = [...mockApplications];
 const historyStore: Record<string, StageHistoryResponse[]> = structuredClone(mockStageHistory);
 
-/** Application status follows the type of its current stage. */
-function statusForStage(stageId: string): ApplicationResponse["status"] {
-  const type = mockPipelineStages.find((s) => s.id === stageId)?.stage_type;
-  if (type === "hired") return "hired";
-  if (type === "rejected") return "rejected";
-  return "active";
-}
+const moveApplicationStage: HttpResponseResolver<{ id: string }> = async ({
+  params,
+  request,
+  cookies,
+}) => {
+  const idx = applicationsStore.findIndex((app) => app.id === params.id);
+  if (idx === -1) return notFound("Application", params.id);
+
+  const body = (await request.json()) as components["schemas"]["UpdateStageRequest"];
+  const target = mockPipelineStages.find((stage) => stage.id === body.stage_id);
+  if (!target) return notFound("Stage", body.stage_id);
+
+  const current = applicationsStore[idx];
+  if (current.stage_id === target.id) return HttpResponse.json(current);
+  if (current.status !== "active") {
+    return detailResponse(409, `Cannot move an application with status '${current.status}'.`);
+  }
+  const reason = body.reason?.trim() || null;
+  const status =
+    target.stage_type === "hired" || target.stage_type === "rejected"
+      ? target.stage_type
+      : "active";
+  if (status === "rejected" && !rejectionReasons.some((entry) => entry.code === reason)) {
+    return detailResponse(
+      422,
+      "Moving to Rejected requires a reason from /applications/rejection-reasons."
+    );
+  }
+
+  const now = new Date().toISOString();
+  const score = scoreOutcome(current);
+  applicationsStore[idx] = {
+    ...current,
+    stage_id: target.id,
+    status,
+    rejection_reason: status === "rejected" ? reason : null,
+    updated_at: now,
+  };
+  (historyStore[current.id] ??= []).push({
+    id: crypto.randomUUID(),
+    application_id: current.id,
+    from_stage_id: current.stage_id,
+    to_stage_id: target.id,
+    reason,
+    note: body.note?.trim() || null,
+    overall_score: score.score,
+    model_version: score.model_version,
+    moved_by: sessionAccount(cookies)?.user.id ?? MOCK_USER_ID,
+    moved_at: now,
+  });
+  return HttpResponse.json(applicationsStore[idx]);
+};
 
 export const applicationHandlers = [
   http.get(`${BASE}/jobs/:id/ranked-candidates`, ({ params, request, cookies }) => {
@@ -292,6 +344,7 @@ export const applicationHandlers = [
         from_stage_id: null,
         to_stage_id: newApp.stage_id,
         reason: null,
+        note: null,
         overall_score: null,
         model_version: null,
         moved_by: MOCK_USER_ID,
@@ -301,6 +354,8 @@ export const applicationHandlers = [
 
     return HttpResponse.json(newApp, { status: 201 });
   }),
+
+  http.get(`${BASE}/applications/rejection-reasons`, () => HttpResponse.json(rejectionReasons)),
 
   /**
    * GET /applications/:id
@@ -318,44 +373,8 @@ export const applicationHandlers = [
     return history ? HttpResponse.json(history) : notFound("Application", params.id);
   }),
 
-  /**
-   * PATCH /applications/:id/stage — move pipeline stage (drag-and-drop).
-   * Moving to the current stage changes nothing; an unknown stage returns 404.
-   */
-  http.patch(`${BASE}/applications/:id/stage`, async ({ params, request }) => {
-    const idx = applicationsStore.findIndex((a) => a.id === params.id);
-    if (idx === -1) return notFound("Application", params.id);
-
-    const body = (await request.json()) as components["schemas"]["UpdateStageRequest"];
-    if (!mockPipelineStages.some((s) => s.id === body.stage_id)) {
-      return notFound("Stage", body.stage_id);
-    }
-
-    const current = applicationsStore[idx];
-    if (current.stage_id === body.stage_id) return HttpResponse.json(current);
-
-    const now = new Date().toISOString();
-    const status = statusForStage(body.stage_id);
-    applicationsStore[idx] = {
-      ...current,
-      stage_id: body.stage_id,
-      status,
-      rejection_reason: status === "rejected" ? (body.reason ?? null) : null,
-      updated_at: now,
-    };
-    (historyStore[current.id] ??= []).push({
-      id: crypto.randomUUID(),
-      application_id: current.id,
-      from_stage_id: current.stage_id,
-      to_stage_id: body.stage_id,
-      reason: body.reason ?? null,
-      overall_score: null,
-      model_version: null,
-      moved_by: MOCK_USER_ID,
-      moved_at: now,
-    });
-    return HttpResponse.json(applicationsStore[idx]);
-  }),
+  http.post(`${BASE}/applications/:id/stage`, moveApplicationStage),
+  http.patch(`${BASE}/applications/:id/stage`, moveApplicationStage),
 
   /**
    * GET /applications/:id/score — retrieve the current score outcome.

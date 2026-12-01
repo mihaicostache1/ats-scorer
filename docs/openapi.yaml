@@ -1259,15 +1259,75 @@ paths:
         '404':
           $ref: '#/components/responses/404NotFound'
 
+  /applications/rejection-reasons:
+    get:
+      summary: List Rejection Reasons
+      operationId: listRejectionReasons
+      security:
+        - CookieAuth: []
+      responses:
+        '200':
+          description: Supported reason codes and display labels
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RejectionReason'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+
   /applications/{id}/stage:
-    patch:
-      summary: Move Pipeline Stage (Drag-and-Drop)
+    post:
+      summary: Move Pipeline Stage
       description: |
-        Move an application to another stage of its job's pipeline, with an optional reason.
-        Each move is added to the stage history and recorded as an audit event.
-        Moving to the current stage changes nothing. A stage outside the job's
-        pipeline returns 404. Requires the `admin` or `recruiter` role.
+        Move an active application within its job's pipeline (admin or recruiter).
+        Rejected requires a code from the rejection reasons catalog. Notes are optional.
+        Each move writes stage history, an audit event and an L-20 decision event.
+        Moving to the current stage returns the application without writing any records.
+        Hired, Rejected and withdrawn applications cannot change stages.
       operationId: updateApplicationStage
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UUIDPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateStageRequest'
+      responses:
+        '409':
+          description: The current application stage or status does not permit this move.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+        '422':
+          description: Invalid request or missing or unknown rejection reason code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+        '200':
+          description: Application in its new stage
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+    patch:
+      summary: Move Pipeline Stage (Deprecated)
+      description: Compatibility alias for POST with the same validation and side effects.
+      deprecated: true
+      operationId: patchApplicationStage
       security:
         - CookieAuth: []
       parameters:
@@ -1291,6 +1351,10 @@ paths:
           $ref: '#/components/responses/403Forbidden'
         '404':
           $ref: '#/components/responses/404NotFound'
+        '409':
+          description: The current application stage or status does not permit this move.
+        '422':
+          description: Invalid request or missing or unknown rejection reason code.
 
   /applications/{id}/score:
     get:
@@ -1323,6 +1387,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DetailError'
+
+  /analytics/decision-events:
+    get:
+      summary: Export Decision Events
+      description: Paginated, newest-first export for admins in the current organization.
+      operationId: exportDecisionEvents
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 100
+      responses:
+        '200':
+          description: Structured decision events with pagination
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDecisionEvents'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
 
 components:
   securitySchemes:
@@ -2443,7 +2540,20 @@ components:
         reason:
           type: [string, 'null']
           maxLength: 2000
-          description: Optional reason for the move, stored in the stage history.
+          description: Catalog code required for Rejected. Other moves accept legacy reason text.
+        note:
+          type: [string, 'null']
+          maxLength: 2000
+          description: Optional free-text note stored in stage history.
+
+    RejectionReason:
+      type: object
+      required: [code, label]
+      properties:
+        code:
+          type: string
+        label:
+          type: string
 
     StageHistoryResponse:
       type: object
@@ -2453,6 +2563,7 @@ components:
         - from_stage_id
         - to_stage_id
         - reason
+        - note
         - overall_score
         - model_version
         - moved_by
@@ -2473,6 +2584,8 @@ components:
           format: uuid
         reason:
           type: [string, 'null']
+        note:
+          type: [string, 'null']
         overall_score:
           type: [number, 'null']
           description: The application's latest score when the move was made; null if it had none.
@@ -2487,6 +2600,51 @@ components:
           type: string
           format: date-time
           example: '2026-10-01T09:17:21Z'
+
+    DecisionEventExport:
+      type: object
+      required:
+        [id, application_id, job_id, from_stage_id, to_stage_id, reason_code, score, rank, model_version, occurred_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        application_id:
+          type: string
+          format: uuid
+        job_id:
+          type: string
+          format: uuid
+        from_stage_id:
+          type: string
+          format: uuid
+        to_stage_id:
+          type: string
+          format: uuid
+        reason_code:
+          type: [string, 'null']
+        score:
+          type: [number, 'null']
+        rank:
+          type: [integer, 'null']
+          minimum: 1
+          description: Position in the default unfiltered job ranking at decision time.
+        model_version:
+          type: [string, 'null']
+        occurred_at:
+          type: string
+          format: date-time
+
+    PaginatedDecisionEvents:
+      type: object
+      required: [items, pagination]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DecisionEventExport'
+        pagination:
+          $ref: '#/components/schemas/PaginationMeta'
 
     ScoreSummary:
       type: object
