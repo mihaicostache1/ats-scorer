@@ -2,12 +2,54 @@
 
 import os
 
+import pytest
 from alembic.config import Config
-from sqlalchemy import create_engine, text
+from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.exc import ProgrammingError
 
 from alembic import command
 from app.core.config import settings
 from app.models import Base
+
+
+def _check_audit_permissions(engine: Engine) -> None:
+    with engine.begin() as conn:
+        conn.execute(text("SET LOCAL ROLE ats_app"))
+        org_id = conn.scalar(
+            text("INSERT INTO organizations (name, slug) VALUES ('Audit', 'audit') RETURNING id")
+        )
+        user_id = conn.scalar(
+            text("""
+                INSERT INTO users (org_id, email, hashed_password, full_name, role)
+                VALUES (:org_id, 'audit@example.org', 'hash', 'Audit admin', 'admin')
+                RETURNING id
+            """),
+            {"org_id": org_id},
+        )
+        event_id = conn.scalar(
+            text("""
+                INSERT INTO audit_events (org_id, user_id, action, target_entity)
+                VALUES (:org_id, :user_id, 'insert_test', 'organization') RETURNING id
+            """),
+            {"org_id": org_id, "user_id": user_id},
+        )
+        assert event_id is not None
+        for sql in (
+            "UPDATE audit_events SET action = 'tampered' WHERE id = :id",
+            "DELETE FROM audit_events WHERE id = :id",
+            "TRUNCATE audit_events",
+        ):
+            with pytest.raises(ProgrammingError) as denied, conn.begin_nested():
+                conn.execute(text(sql), {"id": event_id})
+            error = denied.value.orig
+            assert (getattr(error, "sqlstate", None) or getattr(error, "pgcode", None)) == "42501"
+
+        # A permitted deletion of a referenced record cannot change the audit snapshot either.
+        conn.execute(text("DELETE FROM organizations WHERE id = :id"), {"id": org_id})
+        assert conn.execute(
+            text("SELECT org_id, user_id, action FROM audit_events WHERE id = :id"),
+            {"id": event_id},
+        ).one() == (org_id, user_id, "insert_test")
 
 
 def _check_embedding_schema(engine_url: str, *, version_column: bool) -> None:
@@ -145,6 +187,19 @@ def test_alembic_migration_lifecycle() -> None:
                 FROM seeded_applications WHERE status = 'rejected'
             """)
         )
+        conn.execute(
+            text("""
+                INSERT INTO audit_events (org_id, action, target_entity, target_id, details)
+                SELECT org_id, 'move_application_stage', 'application', id,
+                       jsonb_build_object('from', 'Private label', 'to', 'Private label',
+                                          'has_reason', true)
+                FROM applications WHERE status = 'rejected'
+                UNION ALL
+                SELECT org_id, 'upload_cv', 'cv_document', id,
+                       jsonb_build_object('original_filename', 'private.pdf', 'size_bytes', 100)
+                FROM cv_documents WHERE status = 'parsed'
+            """)
+        )
     command.upgrade(alembic_cfg, "head")
     with engine.connect() as conn:
         receipt = conn.execute(
@@ -155,6 +210,11 @@ def test_alembic_migration_lifecycle() -> None:
         ).one()
         assert receipt == ("retrying", ["legacy/cv.pdf"], 3, True)
         assert conn.scalar(text("SELECT retention_months FROM organizations")) == 6
+        candidate_id = conn.scalar(text("SELECT id FROM candidates"))
+        assert dict(conn.execute(text("SELECT action, details FROM audit_events")).all()) == {
+            "move_application_stage": {"candidate_id": str(candidate_id), "has_reason": True},
+            "upload_cv": {"size_bytes": 100},
+        }
         assert conn.execute(
             text("""
                 SELECT status, (closed_at AT TIME ZONE 'UTC')::date::text
@@ -171,4 +231,5 @@ def test_alembic_migration_lifecycle() -> None:
 
     # Re-apply upgrade to head for remaining tests
     command.upgrade(alembic_cfg, "head")
+    _check_audit_permissions(engine)
     engine.dispose()

@@ -344,10 +344,9 @@ def move_application_stage(
         user_id=current_user.id,
         details={
             "job_id": str(application.job_id),
+            "candidate_id": str(application.candidate_id),
             "from_stage_id": str(previous.id),
             "to_stage_id": str(target.id),
-            "from": previous.name,
-            "to": target.name,
             "has_reason": payload.reason is not None,
         },
         request=request,

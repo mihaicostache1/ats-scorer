@@ -6,13 +6,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import Request
-from sqlalchemy import and_, delete, func, or_, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.logging import logger
 from app.db.session import SessionLocal
 from app.models.application import Application
-from app.models.audit_event import AuditEvent
 from app.models.candidate import Candidate
 from app.models.candidate_deletion import CandidateDeletion
 from app.models.consent_record import ConsentRecord
@@ -24,16 +23,6 @@ from app.services.storage import Storage, get_storage
 
 # After reaching the last interval, the worker continues to retry hourly.
 _FILE_RETRY_DELAYS_MINUTES = (1, 2, 4, 8, 16, 32, 60)
-# Retain only details emitted as operational metadata by known audit actions.
-_AUDIT_DETAIL_FIELDS = {
-    "create_candidate": ("consent_given",),
-    "update_candidate": ("changed_fields",),
-    "correct_parsed_profile": ("changed_fields", "schema_version"),
-    "create_application": ("job_id", "stage_id"),
-    "move_application_stage": ("job_id", "from_stage_id", "to_stage_id", "has_reason"),
-    "upload_cv": ("size_bytes",),
-    "retry_cv": ("error_code",),
-}
 
 
 def get_candidate_deletion(
@@ -70,12 +59,13 @@ def request_candidate_deletion(
             Application.org_id == org_id, Application.candidate_id == candidate_id
         )
     ).all()
-    documents = db.execute(
-        select(CvDocument.id, CvDocument.storage_key).where(
-            CvDocument.org_id == org_id, CvDocument.candidate_id == candidate_id
+    keys = set(
+        db.scalars(
+            select(CvDocument.storage_key).where(
+                CvDocument.org_id == org_id, CvDocument.candidate_id == candidate_id
+            )
         )
-    ).all()
-    keys = {document.storage_key for document in documents}
+    )
     if candidate.cv_file_path:
         keys.add(candidate.cv_file_path)
     receipt = CandidateDeletion(
@@ -96,33 +86,7 @@ def request_candidate_deletion(
     )
     # The foreign keys cascade through applications, scores, decisions and CV documents.
     db.execute(delete(Candidate).where(Candidate.org_id == org_id, Candidate.id == candidate_id))
-    # Run after the cascade so any in-flight application write has already finished.
-    events = db.scalars(
-        select(AuditEvent).where(
-            AuditEvent.org_id == org_id,
-            or_(
-                AuditEvent.details["candidate_id"].astext == str(candidate_id),
-                and_(AuditEvent.target_entity == "candidate", AuditEvent.target_id == candidate_id),
-                and_(
-                    AuditEvent.target_entity == "application",
-                    AuditEvent.target_id.in_(applications),
-                ),
-                and_(
-                    AuditEvent.target_entity == "cv_document",
-                    AuditEvent.target_id.in_([document.id for document in documents]),
-                ),
-            ),
-        )
-    )
-    for event in events:
-        # Keep the staff action traceable by the candidate pseudonym.
-        event.target_entity = "candidate"
-        event.target_id = candidate_id
-        event.details = {
-            field: event.details[field]
-            for field in _AUDIT_DETAIL_FIELDS.get(event.action, ())
-            if field in event.details
-        }
+    # Older audit entries already contain only opaque IDs and operational metadata.
     log_audit_event(
         db,
         org_id,

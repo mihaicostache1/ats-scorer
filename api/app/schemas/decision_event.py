@@ -1,4 +1,4 @@
-"""Pseudonymized projection of decision events for analytics exports."""
+"""Structured decision-event records for authorized exports."""
 
 import uuid
 from datetime import datetime

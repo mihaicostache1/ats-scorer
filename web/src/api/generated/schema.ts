@@ -862,10 +862,75 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/audit/events": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Audit Events
+     * @description Admin-only list for the current organization, newest first.
+     */
+    get: operations["listAuditEvents"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/audit/events/export": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Export Audit Events as CSV
+     * @description Admin-only download of all matching events. Each successful download is audited.
+     */
+    get: operations["exportAuditEvents"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    AuditEventResponse: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      org_id: string;
+      /** Format: uuid */
+      user_id: string | null;
+      action: string;
+      target_entity: string;
+      /** Format: uuid */
+      target_id: string | null;
+      details: {
+        [key: string]: unknown;
+      };
+      ip_address: string | null;
+      user_agent: string | null;
+      /** Format: date-time */
+      created_at: string;
+    };
+    PaginatedAuditEvents: {
+      items: components["schemas"]["AuditEventResponse"][];
+      total: number;
+      page: number;
+      size: number;
+    };
     ErrorDetail: {
       field?: string;
       issue?: string;
@@ -1731,7 +1796,6 @@ export interface components {
        */
       moved_at: string;
     };
-    /** @description IDs are keyed pseudonyms for linking events within an organization. */
     DecisionEventExport: {
       /** Format: uuid */
       id: string;
@@ -1991,6 +2055,15 @@ export interface components {
     };
   };
   parameters: {
+    /** @description UUID of the staff user who performed the action. */
+    AuditActor: string;
+    AuditAction: string;
+    /** @description Exact target entity, such as application or cv_document. */
+    AuditEntity: string;
+    /** @description Inclusive lower bound. Calendar dates start at midnight UTC. */
+    AuditFromDate: string;
+    /** @description Inclusive upper bound. Calendar dates include the whole UTC day. */
+    AuditToDate: string;
     UUIDPathParam: string;
     CvIdPathParam: string;
   };
@@ -3631,6 +3704,88 @@ export interface operations {
       401: components["responses"]["401Unauthorized"];
       403: components["responses"]["403Forbidden"];
       404: components["responses"]["404NotFound"];
+    };
+  };
+  listAuditEvents: {
+    parameters: {
+      query?: {
+        /** @description UUID of the staff user who performed the action. */
+        actor_id?: components["parameters"]["AuditActor"];
+        action?: components["parameters"]["AuditAction"];
+        /** @description Exact target entity, such as application or cv_document. */
+        entity?: components["parameters"]["AuditEntity"];
+        /** @description Inclusive lower bound. Calendar dates start at midnight UTC. */
+        from_date?: components["parameters"]["AuditFromDate"];
+        /** @description Inclusive upper bound. Calendar dates include the whole UTC day. */
+        to_date?: components["parameters"]["AuditToDate"];
+        page?: number;
+        size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of matching audit events and the filtered total. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PaginatedAuditEvents"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      /** @description Invalid filter, date range, or pagination parameter. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  exportAuditEvents: {
+    parameters: {
+      query?: {
+        /** @description UUID of the staff user who performed the action. */
+        actor_id?: components["parameters"]["AuditActor"];
+        action?: components["parameters"]["AuditAction"];
+        /** @description Exact target entity, such as application or cv_document. */
+        entity?: components["parameters"]["AuditEntity"];
+        /** @description Inclusive lower bound. Calendar dates start at midnight UTC. */
+        from_date?: components["parameters"]["AuditFromDate"];
+        /** @description Inclusive upper bound. Calendar dates include the whole UTC day. */
+        to_date?: components["parameters"]["AuditToDate"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description UTF-8 CSV attachment with the same fields as the list items. */
+      200: {
+        headers: {
+          "Content-Disposition"?: string;
+          "Cache-Control"?: "no-store";
+          [name: string]: unknown;
+        };
+        content: {
+          "text/csv": string;
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      /** @description Invalid filter or date range. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
     };
   };
 }

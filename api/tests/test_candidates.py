@@ -14,7 +14,7 @@ import pytest
 from ats_scoring import MODEL_VERSION
 from ats_scoring.parsed_cv import Contact, ParsedCV, Skill
 from httpx import AsyncClient
-from sqlalchemy import select, text
+from sqlalchemy import and_, or_, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.models.application import Application
@@ -58,8 +58,13 @@ def _candidate_events(db: Session, candidate_id: str) -> list[AuditEvent]:
     return (
         db.query(AuditEvent)
         .filter(
-            AuditEvent.target_entity == "candidate",
-            AuditEvent.target_id == uuid.UUID(candidate_id),
+            or_(
+                and_(
+                    AuditEvent.target_entity == "candidate",
+                    AuditEvent.target_id == uuid.UUID(candidate_id),
+                ),
+                AuditEvent.details["candidate_id"].astext == candidate_id,
+            )
         )
         .order_by(AuditEvent.created_at)
         .all()
@@ -422,11 +427,6 @@ async def test_delete_candidate(
         headers={"User-Agent": "Staff download browser"},
     )
     assert download.status_code == 200
-    upload_event = (
-        committed_db.query(AuditEvent).filter_by(action="upload_cv", target_id=parsed_doc).one()
-    )
-    upload_event.details = {**upload_event.details, "original_filename": filename}
-    committed_db.commit()
     kept_doc = await _upload_for_deletion_test(async_client, kept_id, "kept.pdf", control_pdf)
     outsider = create_user("admin")
     login_as(outsider)
@@ -556,6 +556,10 @@ async def test_delete_candidate(
     before = _leak_sweep(committed_db, terms)
     assert control_hits <= before
     assert {term for _, _, _, term in before - control_hits} == set(terms) - {kept_name}
+    prior_audits = {
+        event.id: (event.target_entity, event.target_id, event.details.copy())
+        for event in _candidate_events(committed_db, str(candidate_id))
+    }
 
     for role in ("recruiter", "viewer"):
         login_as(create_user(role, org_id=admin.org_id))
@@ -603,6 +607,11 @@ async def test_delete_candidate(
     assert (consent.ip_address, consent.user_agent, consent.notes) == (None, None, None)
 
     events = _candidate_events(committed_db, str(candidate_id))
+    assert {
+        event.id: (event.target_entity, event.target_id, event.details)
+        for event in events
+        if event.action != "delete_candidate"
+    } == prior_audits
     assert Counter(event.action for event in events) == {
         "create_candidate": 1,
         "upload_cv": 2,
@@ -621,16 +630,16 @@ async def test_delete_candidate(
     assert download_event.user_id == admin.id
     assert download_event.ip_address == "127.0.0.1"
     assert download_event.user_agent == "Staff download browser"
-    assert download_event.details == {}
+    assert download_event.details == {"candidate_id": str(candidate_id)}
     (correction_event,) = (event for event in events if event.action == "correct_parsed_profile")
     assert correction_event.details == {"changed_fields": ["/summary"], "schema_version": "1.1"}
     assert all(
-        event.details == {"size_bytes": len(private_pdf)}
+        event.details == {"candidate_id": str(candidate_id), "size_bytes": len(private_pdf)}
         for event in events
         if event.action == "upload_cv"
     )
     audit = await async_client.get("/api/v1/audit/events")
-    for private in (str(application_id), str(parsed_doc), *erased_keys, *terms[:-1]):
+    for private in (*erased_keys, *terms[:-1]):
         assert private not in audit.text
 
     login_as(outsider)

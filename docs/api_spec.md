@@ -567,7 +567,7 @@ Admins can permanently remove a candidate and their applications, stage history,
 - `204 No Content` means the database and file deletion are complete.
 - `404 Not Found` means the candidate has already been fully deleted or is outside the caller's organization.
 
-Candidate-related audit events use the candidate UUID as a pseudonym. They retain staff request metadata and operational details such as changed field names, replacing related application and CV target IDs with the pseudonym and removing candidate values from event details. The deletion entry records the admin, their IP address and user agent, and counts of deleted applications and files scheduled for cleanup. Consent history is detached from the candidate with its existing email hash retained and its notes, IP address and user agent cleared.
+Candidate-related audit events retain opaque IDs and operational details such as changed field names. They log those details at the time of the operation, so a deletion adds a new event while preserving existing rows. The deletion entry records the admin, their IP address and user agent, and counts of deleted applications and files scheduled for cleanup. Consent history is detached from the candidate with its existing email hash retained and its notes, IP address and user agent cleared.
 
 #### `GET /api/v1/candidates/{id}/deletion`
 
@@ -702,3 +702,33 @@ until B-18 publishes an `application_scores` outcome. Legacy stage-history snaps
 Admins and recruiters can read any application in their organization. A viewer can read score
 details for applications in screening, interview, offer, or hired stages. Out-of-scope applications
 return `404`. See the [OpenAPI draft](openapi.yaml) for the complete response schema.
+
+## Audit log (B-26)
+
+`GET /api/v1/audit/events` lists audit events for the current organization. The endpoint
+requires an admin session and returns `items`, `total`, `page`, and `size`. The default
+page is 1 and the default size is 50, with a maximum size of 100. `total` counts only
+matching rows. Results are ordered newest first, with descending event ID for ties.
+
+| Filter | Matches |
+|---|---|
+| `actor_id` | The acting user's UUID (`user_id` in the response) |
+| `action` | An exact action such as `move_application_stage` or `download_cv` |
+| `entity` | An exact target type such as `application`, `candidate`, or `cv_document` |
+| `from_date` | Inclusive start as a UTC calendar day or a timestamp with timezone |
+| `to_date` | Inclusive end as a UTC calendar day or a timestamp with timezone |
+
+Combine filters to narrow the results. A calendar date in `to_date` includes the entire
+day. A reversed range returns `422`.
+
+`GET /api/v1/audit/events/export` accepts the same filters and downloads all matching
+rows as `audit-events.csv`. The UTF-8 CSV contains a header, and the `details` column
+contains JSON. Each successful export adds an `export_audit_events` row with its event
+count, including an empty export. The CSV represents the records available before that
+export's audit entry. Both endpoints return `Cache-Control: no-store`.
+
+Audit events cover stage changes, candidate deletions, candidate and decision exports,
+retention policy changes and extensions, role changes, and CV downloads. The runtime
+database role can read and append audit rows. Migration `017_append_only_audit` revokes
+mutation privileges and removes cascading foreign keys so timestamps and actor and
+organization identifiers survive deletion of related records.
