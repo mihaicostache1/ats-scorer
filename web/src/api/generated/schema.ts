@@ -706,9 +706,50 @@ export interface paths {
     };
     /**
      * Export Decision Events
-     * @description Paginated, newest-first export for admins in the current organization.
+     * @description Paginated, newest-first export for admins in the current organization. IDs are
+     *     organization-scoped pseudonyms. Each successful request writes an audit event.
      */
     get: operations["exportDecisionEvents"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/fairness-reports": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Fairness Reports
+     * @description List the current organization's imported L-24 reports, newest report date first. Admin only.
+     */
+    get: operations["listFairnessReports"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/fairness-reports/latest": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get the Latest Fairness Report
+     * @description Return the current organization's latest imported L-24 report. Admin only.
+     */
+    get: operations["getLatestFairnessReport"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1422,6 +1463,7 @@ export interface components {
        */
       moved_at: string;
     };
+    /** @description IDs are keyed pseudonyms for linking events within an organization. */
     DecisionEventExport: {
       /** Format: uuid */
       id: string;
@@ -1443,6 +1485,26 @@ export interface components {
     };
     PaginatedDecisionEvents: {
       items: components["schemas"]["DecisionEventExport"][];
+      pagination: components["schemas"]["PaginationMeta"];
+    };
+    FairnessReportResponse: {
+      /** Format: uuid */
+      id: string;
+      model_version: string;
+      /** Format: date */
+      report_date: string;
+      /**
+       * Format: date-time
+       * @description When the report was first imported for this organization.
+       */
+      created_at: string;
+      /** @description The original L-24 report JSON with aggregate metrics from synthetic data. */
+      report: {
+        [key: string]: unknown;
+      };
+    };
+    PaginatedFairnessReports: {
+      items: components["schemas"]["FairnessReportResponse"][];
       pagination: components["schemas"]["PaginationMeta"];
     };
     ScoreSummary: {
@@ -3075,6 +3137,7 @@ export interface operations {
       /** @description Structured decision events with pagination */
       200: {
         headers: {
+          "Cache-Control"?: "no-store";
           [name: string]: unknown;
         };
         content: {
@@ -3083,6 +3146,54 @@ export interface operations {
       };
       401: components["responses"]["401Unauthorized"];
       403: components["responses"]["403Forbidden"];
+    };
+  };
+  listFairnessReports: {
+    parameters: {
+      query?: {
+        page?: number;
+        per_page?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of imported fairness reports. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PaginatedFairnessReports"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+    };
+  };
+  getLatestFairnessReport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The newest report by report date. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FairnessReportResponse"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      404: components["responses"]["404NotFound"];
     };
   };
 }

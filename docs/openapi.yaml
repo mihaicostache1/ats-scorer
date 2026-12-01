@@ -1424,7 +1424,9 @@ paths:
   /analytics/decision-events:
     get:
       summary: Export Decision Events
-      description: Paginated, newest-first export for admins in the current organization.
+      description: |
+        Paginated, newest-first export for admins in the current organization. IDs are
+        organization-scoped pseudonyms. Each successful request writes an audit event.
       operationId: exportDecisionEvents
       security:
         - CookieAuth: []
@@ -1445,6 +1447,11 @@ paths:
       responses:
         '200':
           description: Structured decision events with pagination
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
           content:
             application/json:
               schema:
@@ -1453,6 +1460,60 @@ paths:
           $ref: '#/components/responses/401Unauthorized'
         '403':
           $ref: '#/components/responses/403Forbidden'
+
+  /fairness-reports:
+    get:
+      summary: List Fairness Reports
+      description: List the current organization's imported L-24 reports, newest report date first. Admin only.
+      operationId: listFairnessReports
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: A page of imported fairness reports.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedFairnessReports'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+
+  /fairness-reports/latest:
+    get:
+      summary: Get the Latest Fairness Report
+      description: Return the current organization's latest imported L-24 report. Admin only.
+      operationId: getLatestFairnessReport
+      security:
+        - CookieAuth: []
+      responses:
+        '200':
+          description: The newest report by report date.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FairnessReportResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
 
 components:
   securitySchemes:
@@ -2654,6 +2715,7 @@ components:
 
     DecisionEventExport:
       type: object
+      description: IDs are keyed pseudonyms for linking events within an organization.
       required:
         [id, application_id, job_id, from_stage_id, to_stage_id, reason_code, score, rank, model_version, occurred_at]
       properties:
@@ -2694,6 +2756,38 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DecisionEventExport'
+        pagination:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    FairnessReportResponse:
+      type: object
+      required: [id, model_version, report_date, created_at, report]
+      properties:
+        id:
+          type: string
+          format: uuid
+        model_version:
+          type: string
+        report_date:
+          type: string
+          format: date
+        created_at:
+          type: string
+          format: date-time
+          description: When the report was first imported for this organization.
+        report:
+          type: object
+          additionalProperties: true
+          description: The original L-24 report JSON with aggregate metrics from synthetic data.
+
+    PaginatedFairnessReports:
+      type: object
+      required: [items, pagination]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FairnessReportResponse'
         pagination:
           $ref: '#/components/schemas/PaginationMeta'
 
