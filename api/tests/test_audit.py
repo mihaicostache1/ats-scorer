@@ -1,5 +1,7 @@
 """Audit endpoint tests."""
 
+import logging
+
 import pytest
 from httpx import AsyncClient
 from sqlalchemy.orm import Session
@@ -73,3 +75,27 @@ async def test_audit_events_list_endpoint(async_client: AsyncClient, db_session:
     data_paged = response_paged.json()
     assert data_paged["total"] == 3
     assert len(data_paged["items"]) == 2
+
+
+def test_candidate_access_logs_omit_search_terms(caplog: pytest.LogCaptureFixture) -> None:
+    access = logging.getLogger("uvicorn.access")
+    with caplog.at_level(logging.INFO, logger="uvicorn.access"):
+        access.info(
+            '%s - "%s %s HTTP/%s" %d',
+            "127.0.0.1:12345",
+            "GET",
+            "/api/v1/candidates?search=zelda.qm.deltest%40example.com",
+            "1.1",
+            200,
+        )
+        access.info(
+            '%s - "%s %s HTTP/%s" %d',
+            "127.0.0.1:12345",
+            "GET",
+            "/api/v1/jobs?page=2",
+            "1.1",
+            200,
+        )
+    assert "GET /api/v1/candidates HTTP/1.1" in caplog.text
+    assert "zelda.qm.deltest" not in caplog.text
+    assert "GET /api/v1/jobs?page=2 HTTP/1.1" in caplog.text

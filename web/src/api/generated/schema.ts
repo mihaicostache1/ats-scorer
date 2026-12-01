@@ -413,9 +413,8 @@ export interface paths {
     post?: never;
     /**
      * GDPR Hard Delete Candidate
-     * @description Permanently delete a candidate with their applications, stage history, scores
-     *     and stored CV files.
-     *     Requires the `admin` role.
+     * @description Admins can erase candidate records and schedule any remaining CV file cleanup.
+     *     The worker automatically retries remaining files with backoff capped at one hour.
      */
     delete: operations["hardDeleteCandidate"];
     options?: never;
@@ -426,6 +425,26 @@ export interface paths {
      *     Requires the `admin` or `recruiter` role.
      */
     patch: operations["updateCandidate"];
+    trace?: never;
+  };
+  "/candidates/{id}/deletion": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Candidate Deletion Status
+     * @description Admin-only status for CV file cleanup following database erasure.
+     */
+    get: operations["getCandidateDeletionStatus"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/candidates/{id}/parsed-profile": {
@@ -1215,6 +1234,18 @@ export interface components {
       matched_on: ("email" | "phone" | "name")[];
       /** @description RapidFuzz name similarity (85 or above), or null without a name match. */
       name_similarity: number | null;
+    };
+    CandidateDeletionResponse: {
+      /**
+       * Format: uuid
+       * @description Identifier of the file cleanup receipt.
+       */
+      id: string;
+      /** @enum {string} */
+      status: "pending" | "retrying" | "failed" | "completed";
+      attempts: number;
+      /** Format: date-time */
+      next_attempt_at: string | null;
     };
     CandidateResponse: {
       /** @description Current matches against canonical and latest parsed contacts within this org. */
@@ -2490,7 +2521,18 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Candidate permanently deleted */
+      /** @description Candidate records removed and file cleanup pending */
+      202: {
+        headers: {
+          /** @description Relative URL of the deletion status endpoint. */
+          Location?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CandidateDeletionResponse"];
+        };
+      };
+      /** @description Candidate data and files permanently deleted */
       204: {
         headers: {
           [name: string]: unknown;
@@ -2524,6 +2566,31 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CandidateResponse"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      404: components["responses"]["404NotFound"];
+    };
+  };
+  getCandidateDeletionStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["UUIDPathParam"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Candidate deletion receipt */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CandidateDeletionResponse"];
         };
       };
       401: components["responses"]["401Unauthorized"];

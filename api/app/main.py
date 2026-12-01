@@ -1,10 +1,10 @@
 """FastAPI Application Main Entry Point."""
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -12,7 +12,7 @@ from slowapi.util import get_remote_address
 
 from app.api.v1.router import api_router
 from app.core.config import settings
-from app.core.logging import logger
+from app.core.logging import is_candidate_data_path, logger
 
 
 @asynccontextmanager
@@ -63,3 +63,13 @@ async def root_health_check() -> dict[str, Any]:
 
 # Include API v1 Router
 app.include_router(api_router, prefix="/api/v1")
+
+
+@app.middleware("http")
+async def prevent_candidate_response_caching(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    response = await call_next(request)
+    if is_candidate_data_path(request.url.path):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response

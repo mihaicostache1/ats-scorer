@@ -13,13 +13,14 @@ from app.core.dependencies import (
     get_current_user,
     get_tenant_db,
 )
-from app.core.logging import logger
 from app.models.candidate import Candidate
 from app.models.user import User
 from app.schemas.candidate import (
+    CandidateDeletionResponse,
     CandidateResponse,
     CandidateSortField,
     CreateCandidateRequest,
+    DeletionStatus,
     PaginatedCandidatesResponse,
     ParsedProfileResponse,
     UpdateCandidateRequest,
@@ -27,6 +28,7 @@ from app.schemas.candidate import (
 from app.schemas.job import SortOrder
 from app.schemas.pagination import PaginationMeta
 from app.services.audit_service import log_audit_event
+from app.services.candidate_deletion import get_candidate_deletion, request_candidate_deletion
 from app.services.duplicate_detection import DuplicateDetector
 from app.services.embedding_inputs import (
     invalidate_embedding,
@@ -34,7 +36,6 @@ from app.services.embedding_inputs import (
     saved_candidate_input,
 )
 from app.services.parsed_profile_service import correct_parsed_profile
-from app.services.storage import Storage, get_storage
 
 router = APIRouter(prefix="/candidates", tags=["Candidates"])
 
@@ -221,42 +222,40 @@ def update_parsed_profile(
 
 @router.delete(
     "/{id}",
-    status_code=status.HTTP_204_NO_CONTENT,
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=CandidateDeletionResponse,
+    responses={204: {"description": "Candidate data and files have been removed."}},
     summary="Permanently delete a candidate",
 )
 def delete_candidate(
     id: uuid.UUID,
     request: Request,
+    response: Response,
     db: Session = Depends(get_tenant_db),
-    storage: Storage = Depends(get_storage),
     current_user: User = Depends(get_current_admin),
-) -> Response:
-    """Hard-delete a candidate with their applications, stage history, scores and CV files.
-
-    Admin only.
-    """
-    candidate = _get_candidate_or_404(db, id)
-    storage_keys = [document.storage_key for document in candidate.cv_documents]
-
-    log_audit_event(
-        db=db,
-        org_id=candidate.org_id,
-        action="delete_candidate",
-        target_entity="candidate",
-        target_id=candidate.id,
-        user_id=current_user.id,
-        details={
-            "applications_deleted": len(candidate.applications),
-            "cv_files_deleted": len(storage_keys),
-        },
-        request=request,
-    )
-    db.delete(candidate)
+) -> CandidateDeletionResponse | Response:
+    """Remove candidate records and schedule any remaining file cleanup. Admin only."""
+    receipt = request_candidate_deletion(db, current_user, id, request=request)
+    if receipt is None:
+        raise HTTPException(404, "Candidate was not found.")
     db.commit()
-    # Files go after the commit: a failed commit must not leave records without files.
-    for key in storage_keys:
-        try:
-            storage.delete(key)
-        except Exception:
-            logger.exception("Could not delete a stored CV file of deleted candidate=%s", id)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    if receipt.status == DeletionStatus.COMPLETED:
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    response.headers["Location"] = request.url_for("get_candidate_deletion_status", id=id).path
+    return CandidateDeletionResponse.model_validate(receipt)
+
+
+@router.get(
+    "/{id}/deletion",
+    summary="Get candidate deletion status",
+    operation_id="getCandidateDeletionStatus",
+)
+def get_candidate_deletion_status(
+    id: uuid.UUID,
+    db: Session = Depends(get_tenant_db),
+    current_user: User = Depends(get_current_admin),
+) -> CandidateDeletionResponse:
+    receipt = get_candidate_deletion(db, current_user.org_id, id)
+    if receipt is None:
+        raise HTTPException(404, "Candidate deletion was not found.")
+    return CandidateDeletionResponse.model_validate(receipt)
