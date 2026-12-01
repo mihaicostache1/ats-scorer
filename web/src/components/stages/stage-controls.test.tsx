@@ -275,21 +275,23 @@ describe("RejectionDialog (F-16)", () => {
   });
 
   it("keeps keyboard focus inside the dialog", async () => {
-    const { user, dialog } = await openDialog();
+    const { user, dialog, select } = await openDialog();
     await within(dialog).findAllByRole("radio");
-    // Tab and Shift+Tab never reach the page behind the dialog. Base UI's hidden focus guards
-    // (aria-hidden sentinels at the edges) hand focus straight back to the dialog.
-    const escaped: string[] = [];
+
+    // The page behind is hidden from assistive technology and marked inert while it's open.
+    expect(select.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(select.closest("[data-base-ui-inert]")).not.toBeNull();
+
+    // Tab and Shift+Tab wrap around inside the dialog. Past either end, focus lands on one of
+    // Base UI's hidden focus guards, which hands it back to the dialog asynchronously. A browser
+    // finishes that before the next key press; in jsdom the next `user.tab()` can come first and
+    // wrap from the guard to the start of the document, so wait for the hand-back each time.
     for (const shift of [false, true]) {
       for (let i = 0; i < 10; i++) {
         await user.tab({ shift });
-        const el = document.activeElement as HTMLElement;
-        if (!dialog.contains(el) && !el.hasAttribute("data-base-ui-focus-guard")) {
-          escaped.push(el.outerHTML.slice(0, 80));
-        }
+        await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
       }
     }
-    expect(escaped).toEqual([]);
   });
 
   it("rolls a failed rejection back to the previous stage", async () => {
