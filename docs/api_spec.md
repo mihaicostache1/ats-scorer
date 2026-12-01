@@ -650,6 +650,24 @@ Moving to Rejected requires a catalog code in `reason`. Missing or unknown codes
 
 `PATCH /api/v1/applications/{id}/stage` remains available as a deprecated alias with the same rules.
 
+#### `PATCH /api/v1/applications/{id}/human-only-assessment`
+
+Admins and recruiters can record that a candidate requested human-only assessment by
+sending `{"human_only_assessment": true}`. Sending `false` records a withdrawal. The
+response is the application with `human_only_assessment`, `human_only_recorded_by`, and
+`human_only_recorded_at`. The recorder and timestamp reflect the most recent flag change
+and are supplied by the server. Repeating the current value preserves them.
+
+New and existing applications default to `false` with null recorder and timestamp.
+Application reads, lists, candidate exports, and ranked-list entries expose these fields.
+Each change writes an `update_human_only_assessment` audit event in the same transaction.
+The endpoint returns `404` for another organization's application.
+
+Use `human_only_assessment=true` or `false` on
+`GET /api/v1/jobs/{id}/ranked-candidates` to filter all three groups before pagination.
+Omitting the filter includes both values. This flag records the candidate's assessment
+preference for recruiter review. Scoring and score availability follow the existing workflow.
+
 #### `GET /api/v1/applications/{id}/history`
 Returns every stage the application entered, oldest first. Any role can read. The first entry is the initial placement and has `from_stage_id: null`.
 

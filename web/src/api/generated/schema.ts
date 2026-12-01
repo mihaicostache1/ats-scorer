@@ -730,6 +730,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/applications/{id}/human-only-assessment": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Record or withdraw a human-only assessment request
+     * @description Admin or recruiter only. Records the authenticated user and timestamp when the flag changes.
+     */
+    patch: operations["updateHumanOnlyAssessment"];
+    trace?: never;
+  };
   "/applications/{id}/history": {
     parameters: {
       query?: never;
@@ -1657,6 +1677,12 @@ export interface components {
       candidate_id: string;
     };
     ApplicationResponse: {
+      /** @default false */
+      human_only_assessment: boolean;
+      /** Format: uuid */
+      human_only_recorded_by?: string | null;
+      /** Format: date-time */
+      human_only_recorded_at?: string | null;
       /**
        * Format: uuid
        * @example b892a1c3-4d5e-6f7a-8b9c-0d1e2f3a4b5c
@@ -1700,6 +1726,9 @@ export interface components {
        * @example 2026-10-01T09:17:21Z
        */
       updated_at: string;
+    };
+    UpdateHumanOnlyAssessmentRequest: {
+      human_only_assessment: boolean;
     };
     UpdateStageRequest: {
       /** Format: uuid */
@@ -1777,6 +1806,12 @@ export interface components {
       computed_at: string | null;
     };
     RankedCandidate: components["schemas"]["ScoreSummary"] & {
+      /** @default false */
+      human_only_assessment: boolean;
+      /** Format: uuid */
+      human_only_recorded_by?: string | null;
+      /** Format: date-time */
+      human_only_recorded_at?: string | null;
       /** Format: uuid */
       application_id: string;
       /** Format: uuid */
@@ -2779,6 +2814,8 @@ export interface operations {
   getRankedCandidates: {
     parameters: {
       query?: {
+        /** @description Filter every group by the candidate's recorded human-only assessment request. */
+        human_only_assessment?: boolean;
         /** @description Application stage ID. */
         stage_id?: string;
         /** @description Inclusive score threshold. */
@@ -3418,6 +3455,42 @@ export interface operations {
       };
       401: components["responses"]["401Unauthorized"];
       404: components["responses"]["404NotFound"];
+    };
+  };
+  updateHumanOnlyAssessment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["UUIDPathParam"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateHumanOnlyAssessmentRequest"];
+      };
+    };
+    responses: {
+      /** @description Application with the recorded request and metadata. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApplicationResponse"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      404: components["responses"]["404NotFound"];
+      /** @description Supply a boolean flag. Recorder and timestamp are server-managed. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
     };
   };
   getApplicationHistory: {

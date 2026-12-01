@@ -41,6 +41,9 @@ class RankedCandidate(ScoreSummary):
     cv_status: CvStatus | None
     applied_at: datetime
     experience_years: float | None
+    human_only_assessment: bool = False
+    human_only_recorded_by: uuid.UUID | None = None
+    human_only_recorded_at: datetime | None = None
 
 
 class RankedCandidatesPage(BaseModel):

@@ -32,6 +32,7 @@ _AUDIT_DETAIL_FIELDS = {
     "move_application_stage": ("job_id", "from_stage_id", "to_stage_id", "has_reason"),
     "upload_cv": ("size_bytes",),
     "retry_cv": ("error_code",),
+    "update_human_only_assessment": ("human_only_assessment",),
 }
 
 

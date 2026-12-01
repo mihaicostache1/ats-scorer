@@ -781,6 +781,10 @@ paths:
         - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UUIDPathParam'
+        - name: human_only_assessment
+          in: query
+          description: Filter every group by the candidate's recorded human-only assessment request.
+          schema: { type: boolean }
         - name: stage_id
           in: query
           description: Application stage ID.
@@ -1471,6 +1475,37 @@ paths:
           $ref: '#/components/responses/401Unauthorized'
         '404':
           $ref: '#/components/responses/404NotFound'
+
+  /applications/{id}/human-only-assessment:
+    patch:
+      summary: Record or withdraw a human-only assessment request
+      description: Admin or recruiter only. Records the authenticated user and timestamp when the flag changes.
+      operationId: updateHumanOnlyAssessment
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UUIDPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateHumanOnlyAssessmentRequest'
+      responses:
+        '200':
+          description: Application with the recorded request and metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '422':
+          description: Supply a boolean flag. Recorder and timestamp are server-managed.
 
   /applications/{id}/history:
     get:
@@ -3205,6 +3240,9 @@ components:
         - applied_at
         - updated_at
       properties:
+        human_only_assessment: { type: boolean, default: false }
+        human_only_recorded_by: { type: [string, 'null'], format: uuid }
+        human_only_recorded_at: { type: [string, 'null'], format: date-time }
         id:
           type: string
           format: uuid
@@ -3241,6 +3279,13 @@ components:
           type: string
           format: date-time
           example: '2026-10-01T09:17:21Z'
+
+    UpdateHumanOnlyAssessmentRequest:
+      type: object
+      additionalProperties: false
+      required: [human_only_assessment]
+      properties:
+        human_only_assessment: { type: boolean }
 
     UpdateStageRequest:
       type: object
@@ -3386,6 +3431,9 @@ components:
         - type: object
           required: [application_id, candidate_id, full_name, stage_id, stage_name, cv_status, applied_at, experience_years]
           properties:
+            human_only_assessment: { type: boolean, default: false }
+            human_only_recorded_by: { type: [string, 'null'], format: uuid }
+            human_only_recorded_at: { type: [string, 'null'], format: date-time }
             application_id: { type: string, format: uuid }
             candidate_id: { type: string, format: uuid }
             full_name: { type: string }

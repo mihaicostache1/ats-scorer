@@ -233,6 +233,7 @@ def get_job_stages_endpoint(
 )
 def get_ranked_candidates(
     id: uuid.UUID,
+    human_only_assessment: bool | None = Query(None),
     stage_id: uuid.UUID | None = Query(None),
     min_score: float | None = Query(None, ge=0, le=100, allow_inf_nan=False),
     required_skill: str | None = Query(None, min_length=1, max_length=255),
@@ -262,6 +263,7 @@ def get_ranked_candidates(
             "unranked": unranked_page if unranked_page is not None else page,
         },
         per_page=per_page,
+        human_only_assessment=human_only_assessment,
     )
 
 

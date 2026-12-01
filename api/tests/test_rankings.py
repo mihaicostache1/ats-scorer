@@ -145,6 +145,69 @@ def _ids(response: dict[str, Any], group: str = "ranked") -> list[str]:
     return [item["application_id"] for item in response[group]["items"]]
 
 
+async def test_human_only_filter_applies_before_group_pagination_and_is_org_isolated(
+    async_client: AsyncClient,
+    committed_db: Session,
+    create_user: Callable[..., User],
+    login_as: Callable[[User], None],
+) -> None:
+    admin = create_user()
+    job = _job(committed_db, admin)
+    expected: dict[str, list[str]] = {}
+    for group, score in (("ranked", 80), ("needs_manual_review", None), ("unranked", None)):
+        ids = []
+        for i in range(3):
+            app_id = _application(committed_db, job, f"{group} {i}")
+            if group != "unranked":
+                committed_db.execute(
+                    insert(ApplicationScore),
+                    [
+                        _outcome(
+                            committed_db,
+                            job,
+                            app_id,
+                            score=score,
+                        )
+                    ],
+                )
+            ids.append(str(app_id))
+        expected[group] = ids
+    committed_db.commit()
+    login_as(admin)
+    for ids in expected.values():
+        for app_id in ids[:2]:
+            response = await async_client.patch(
+                f"/api/v1/applications/{app_id}/human-only-assessment",
+                json={"human_only_assessment": True},
+            )
+            assert response.status_code == 200
+    url = f"/api/v1/jobs/{job.id}/ranked-candidates"
+    for flag, total in ((True, 2), (False, 1)):
+        response = await async_client.get(
+            url, params={"human_only_assessment": str(flag).lower(), "per_page": 1}
+        )
+        assert response.status_code == 200
+        for group, ids in expected.items():
+            result = response.json()[group]
+            assert result["pagination"]["total_items"] == total
+            (row,) = result["items"]
+            assert row["human_only_assessment"] is flag
+            assert row["application_id"] in (ids[:2] if flag else ids[2:])
+            assert row["human_only_recorded_by"] == (str(admin.id) if flag else None)
+    second = (
+        await async_client.get(
+            url, params={"human_only_assessment": "true", "per_page": 1, "page": 2}
+        )
+    ).json()
+    assert all(len(second[group]["items"]) == 1 for group in expected)
+    unfiltered = (await async_client.get(url)).json()
+    assert all(unfiltered[group]["pagination"]["total_items"] == 3 for group in expected)
+    login_as(create_user())
+    assert (
+        await async_client.get(url, params={"human_only_assessment": "true"})
+    ).status_code == 404
+
+
 async def test_ranked_candidates_group_paginate_and_filter_existing_scores(
     async_client: AsyncClient,
     committed_db: Session,
