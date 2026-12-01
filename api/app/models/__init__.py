@@ -7,6 +7,7 @@ from app.models.application_stage_history import ApplicationStageHistory
 from app.models.audit_event import AuditEvent
 from app.models.candidate import Candidate
 from app.models.candidate_deletion import CandidateDeletion
+from app.models.candidate_retention_extension import CandidateRetentionExtension
 from app.models.consent_record import ConsentRecord
 from app.models.cv_document import CvDocument
 from app.models.decision_event import DecisionEvent
@@ -26,6 +27,7 @@ __all__ = [
     "PipelineStage",
     "Candidate",
     "CandidateDeletion",
+    "CandidateRetentionExtension",
     "Application",
     "ApplicationScore",
     "ApplicationStageHistory",

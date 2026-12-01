@@ -302,6 +302,8 @@ def move_application_stage(
     application.status = _STATUS_BY_STAGE_TYPE.get(
         target.stage_type, ApplicationStatus.ACTIVE.value
     )
+    if application.status != ApplicationStatus.ACTIVE:
+        application.closed_at = moved_at
     application.rejection_reason = reason_code
     application.updated_at = moved_at
     application.stage_history.append(

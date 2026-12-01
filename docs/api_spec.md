@@ -533,6 +533,33 @@ Invalid fields return 422 in FastAPI's field-error shape, for example:
 
 Run migration `007_parsed_profile_review` before using this endpoint.
 
+#### `GET /api/v1/candidates/{id}/export`
+
+Admins can download an audited JSON bundle for a candidate in their organization. It contains
+the candidate profile, the current and original parsed profiles, CV metadata and extracted text,
+consent and retention extension records, and applications with stage notes, decision reasons,
+stored score explanations and legacy score breakdowns. Score history includes superseded outcomes.
+The response uses `Cache-Control: no-store` and an attachment filename based on the candidate UUID.
+
+#### Candidate retention
+
+Apply migration `016_candidate_retention` before using these admin-only routes.
+
+| Method and path | Behavior |
+|---|---|
+| `GET /api/v1/orgs/current/retention` | Read `retention_months`, which defaults to 6. |
+| `PATCH /api/v1/orgs/current/retention` | Change `retention_months` for the caller's organization. A value of 0 makes closed applications eligible for immediate review. |
+| `GET /api/v1/candidates/retention/due` | List overdue candidates and candidates due in the next `days` days. The default is 30. Supports `page` and `per_page`, ordered by earliest deadline. |
+| `POST /api/v1/candidates/retention/delete` | Erase the selected `candidate_ids` and return B-21 cleanup receipts with status URLs. A repeat can retrieve existing receipts. |
+| `POST /api/v1/candidates/retention/extend` | Apply an explicit future `retain_until` and a fresh, nonblank `basis` to the selected `candidate_ids`. The new deadline must be later for every selected candidate. |
+
+The clock starts when the last application reaches Hired, Rejected, or Withdrawn. Candidates
+without applications or with an active application remain outside the retention review.
+Deadlines use calendar months in UTC and honor any later recorded extension. Both bulk actions
+accept the same `days` lookahead as the list and recheck all selected candidates before committing.
+An ineligible candidate makes the batch fail with `409`. Each action is audited. Deletion starts
+only when an admin requests it.
+
 #### `DELETE /api/v1/candidates/{id}`
 Admins can permanently remove a candidate and their applications, stage history, parsed data, embeddings, scores, decision events, and CV records. The database deletion and any pending file cleanup are committed together. The worker deletes the CV files from shared storage.
 
