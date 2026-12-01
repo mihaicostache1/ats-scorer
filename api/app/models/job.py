@@ -5,14 +5,16 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, func, text
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, case, func, select, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 
 from app.db.base_class import Base
+from app.models.application import Application
+from app.models.application_score import ApplicationScore
+from app.models.job_rescore import JobRescore
 
 if TYPE_CHECKING:
-    from app.models.application import Application
     from app.models.organization import Organization
     from app.models.pipeline_stage import PipelineStage
 
@@ -66,6 +68,31 @@ class Job(Base):
         onupdate=func.now(),
         nullable=False,
     )
+
+    scores_computed_at: Mapped[datetime | None] = column_property(
+        select(func.max(ApplicationScore.computed_at))
+        .join(Application, Application.id == ApplicationScore.application_id)
+        .where(
+            Application.job_id == id,
+            Application.org_id == org_id,
+            ApplicationScore.org_id == org_id,
+            ApplicationScore.is_current,
+        )
+        .correlate_except(Application, ApplicationScore)
+        .scalar_subquery()
+    )
+    _rescore_status: Mapped[str | None] = column_property(
+        select(case((JobRescore.run_after.is_(None), "failed"), else_="rescoring"))
+        .where(JobRescore.job_id == id)
+        .correlate_except(JobRescore)
+        .scalar_subquery()
+    )
+
+    @property
+    def scoring_status(self) -> str:
+        if self._rescore_status is not None:
+            return self._rescore_status
+        return "ready" if self.scores_computed_at is not None else "idle"
 
     # Relationships
     organization: Mapped["Organization"] = relationship("Organization", back_populates="jobs")

@@ -3,7 +3,7 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import or_
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_recruiter_or_admin, get_current_user, get_tenant_db
@@ -27,6 +27,8 @@ from app.services.audit_service import log_audit_event
 from app.services.embedding_inputs import JOB_EMBEDDING_FIELDS, invalidate_embedding
 from app.services.pipeline_service import get_job_stages
 from app.services.ranking import list_ranked_candidates
+from app.services.rescoring import schedule_rescores
+from app.services.scoring_inputs import JOB_SCORING_FIELDS
 
 router = APIRouter(prefix="/jobs", tags=["Jobs"])
 
@@ -183,6 +185,8 @@ def update_job(
 ) -> Job:
     """Partially update a job. Admin or recruiter only."""
     job = _get_job_or_404(db, id)
+    # Compare against the latest committed values so overlapping edits can revert a field.
+    db.refresh(job, with_for_update={"key_share": True})
 
     changes = {
         field: value
@@ -194,8 +198,16 @@ def update_job(
 
     for field, value in changes.items():
         setattr(job, field, value)
-    if any(field in changes for field in JOB_EMBEDDING_FIELDS):
+    reembed = bool(changes.keys() & JOB_EMBEDDING_FIELDS)
+    if reembed:
         invalidate_embedding(job)
+    if changes.keys() & JOB_SCORING_FIELDS:
+        db.flush()
+        schedule_rescores(
+            db,
+            select(Job.id).where(Job.id == job.id, Job.org_id == job.org_id),
+            wait_for_embeddings=reembed,
+        )
     log_audit_event(
         db=db,
         org_id=job.org_id,

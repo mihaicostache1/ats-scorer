@@ -99,6 +99,8 @@ export const jobHandlers = [
       required_skills: body.required_skills ?? [],
       preferred_skills: body.preferred_skills ?? [],
       min_experience_years: body.min_experience_years ?? 0,
+      scoring_status: "idle",
+      scores_computed_at: null,
       created_at: now,
       updated_at: now,
     };

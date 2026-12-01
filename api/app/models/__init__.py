@@ -11,6 +11,7 @@ from app.models.consent_record import ConsentRecord
 from app.models.cv_document import CvDocument
 from app.models.decision_event import DecisionEvent
 from app.models.job import Job
+from app.models.job_rescore import JobRescore
 from app.models.organization import Organization
 from app.models.pipeline_stage import PipelineStage
 from app.models.score import Score
@@ -23,6 +24,7 @@ __all__ = [
     "User",
     "UserInvitation",
     "Job",
+    "JobRescore",
     "PipelineStage",
     "Candidate",
     "CandidateDeletion",
