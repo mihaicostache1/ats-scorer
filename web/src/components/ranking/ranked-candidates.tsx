@@ -24,6 +24,8 @@ import { useStageCounts } from "@/components/stages/use-stage-counts";
 import { useStageMove, withOverride } from "@/components/stages/use-stage-move";
 import { scoreStatusLabel } from "@/components/scoring/score-breakdown";
 import { ScoreExplanationPanel } from "@/components/scoring/score-explanation-panel";
+import { ScoringStatus } from "@/components/scoring/scoring-status";
+import { useJobScoring } from "@/components/scoring/use-job-scoring";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton, SkeletonTableRow } from "@/components/ui/skeleton";
@@ -88,7 +90,16 @@ function AdvisoryBadge() {
   );
 }
 
-function Header({ jobId, jobTitle }: { jobId: string; jobTitle?: string }) {
+function Header({
+  jobId,
+  jobTitle,
+  scoring,
+}: {
+  jobId: string;
+  jobTitle?: string;
+  /** F-18: always rendered, so the header never changes size as scores update. */
+  scoring: React.ReactNode;
+}) {
   return (
     <PageHeader
       back={{ href: `/jobs/${jobId}`, label: "Back to job", text: jobTitle ?? "Job" }}
@@ -97,6 +108,7 @@ function Header({ jobId, jobTitle }: { jobId: string; jobTitle?: string }) {
         <>
           <AdvisoryBadge />
           {jobTitle && <span className="text-muted-foreground text-[13px]">{jobTitle}</span>}
+          {scoring}
         </>
       }
     />
@@ -214,6 +226,7 @@ function GroupSection({
   noun,
   empty,
   refreshing,
+  stale,
   onPageChange,
 }: {
   group: RankedGroup;
@@ -224,6 +237,11 @@ function GroupSection({
   noun: [string, string];
   empty: string;
   refreshing: boolean;
+  /**
+   * F-18: the job is being rescored, so these are the previous scores. Undefined for groups that
+   * don't show scores; for the others the note's line is always reserved, so it never shifts rows.
+   */
+  stale?: boolean;
   onPageChange: (page: number) => void;
 }) {
   const { items, pagination } = data[group];
@@ -244,13 +262,24 @@ function GroupSection({
         </Badge>
       </div>
       <p className="text-muted-foreground max-w-[75ch] text-sm">{description}</p>
+      {stale !== undefined && (
+        <p
+          aria-hidden={!stale}
+          className={cn(
+            "text-info flex min-h-5 items-center gap-1.5 text-[12.5px] font-medium transition-opacity duration-(--motion-base)",
+            stale ? "opacity-100" : "opacity-0"
+          )}
+        >
+          {stale && "These are the previous scores. They update when rescoring finishes."}
+        </p>
+      )}
       <div
         className={cn(
           "surface overflow-hidden rounded-xl",
           isReview && pagination.total_items > 0 && "border-warning/30"
         )}
       >
-        <div className="overflow-x-auto" aria-busy={refreshing}>
+        <div className="overflow-x-auto" aria-busy={refreshing || stale || undefined}>
           <table className={cn(TABLE.table, "transition-opacity", refreshing && "opacity-60")}>
             <caption className="sr-only">{title}</caption>
             <thead className={TABLE.head}>
@@ -489,6 +518,22 @@ export function RankedCandidates({ jobId }: { jobId: string }) {
     filters,
   });
 
+  // F-18: follow a background rescore (B-22); reload the list and counts once it finishes.
+  const scoring = useJobScoring(jobState.phase === "success" ? jobState.job : null, {
+    onSettled: () => {
+      refetch();
+      stageCounts.refetch();
+    },
+  });
+  const scoringStatus = (
+    <ScoringStatus
+      status={jobState.phase === "error" ? "idle" : scoring.status}
+      computedAt={scoring.computedAt}
+      lost={scoring.lost}
+    />
+  );
+  const rescoring = scoring.status === "rescoring";
+
   const { overrides, pending, move, announcer } = useStageMove({
     onMoved: () => {
       // The server's numbers replace the optimistic ones; a filtered list drops moved rows.
@@ -596,7 +641,7 @@ export function RankedCandidates({ jobId }: { jobId: string }) {
     if (Object.keys(fix).length > 0) go(fix, "replace");
   }, [outOfRangeKey, go]);
 
-  const header = <Header jobId={jobId} jobTitle={jobTitle} />;
+  const header = <Header jobId={jobId} jobTitle={jobTitle} scoring={scoringStatus} />;
 
   if (state.phase === "loading" || Object.keys(outOfRange).length > 0) {
     return (
@@ -743,6 +788,7 @@ export function RankedCandidates({ jobId }: { jobId: string }) {
             noun={["ranked candidate", "ranked candidates"]}
             empty="No candidates have a score for this job yet."
             refreshing={refreshing}
+            stale={rescoring}
             onPageChange={(page) => go({ ranked: page })}
           />
 

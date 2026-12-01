@@ -751,3 +751,52 @@ describe("Filters and sorting on the ranked list (F-17)", () => {
     expect(push).toHaveBeenLastCalledWith("/jobs/job-1/candidates", { scroll: false });
   });
 });
+
+describe("Stale scores while rescoring (F-18)", () => {
+  const AT = "2026-11-30T14:32:00Z";
+  const rescoringJob = (scoring_status: string, scores_computed_at = AT) => ({
+    data: { id: "job-1", title: "Senior Backend Engineer", scoring_status, scores_computed_at },
+    response: { status: 200 },
+  });
+  const header = () =>
+    screen
+      .getAllByRole("status")
+      .find((el) => el.tagName === "P" && el.hasAttribute("data-status"))!;
+
+  it("says scores are updating, keeps the old scores readable, and reloads once it finishes", async () => {
+    getJob
+      .mockResolvedValueOnce(rescoringJob("rescoring"))
+      .mockResolvedValue(rescoringJob("ready", "2026-11-30T14:40:00Z"));
+    getRankedCandidates.mockResolvedValue(response());
+    render(<RankedCandidates jobId="job-1" />);
+
+    await waitFor(() => expect(header()).toHaveTextContent("Scores updating… Last computed"));
+    const ranked = screen.getByRole("region", { name: /^Ranked$/ });
+    expect(within(ranked).getByText(/These are the previous scores/)).toBeInTheDocument();
+    expect(ranked.querySelector('[aria-busy="true"]')).not.toBeNull();
+    // Scores stay as they were while rescoring.
+    expect(within(ranked).getAllByText(/match$/).length).toBeGreaterThan(0);
+
+    const rankedCalls = getRankedCandidates.mock.calls.length;
+    const countCalls = listApplications.mock.calls.length;
+    await waitFor(() => expect(header()).toHaveTextContent("Scores up to date"), {
+      timeout: 12_000,
+    });
+    await waitFor(() => expect(getRankedCandidates.mock.calls.length).toBeGreaterThan(rankedCalls));
+    expect(listApplications.mock.calls.length).toBeGreaterThan(countCalls);
+    // The note's line is kept (empty and hidden), so the table doesn't move up.
+    const note = within(ranked).queryByText(/These are the previous scores/);
+    expect(note).toBeNull();
+    expect(ranked.querySelector('p[aria-hidden="true"].min-h-5')).not.toBeNull();
+  }, 20_000);
+
+  it("shows when the scores were last computed, and that a failed rescore kept them", async () => {
+    getJob.mockResolvedValue(rescoringJob("failed"));
+    getRankedCandidates.mockResolvedValue(response());
+    render(<RankedCandidates jobId="job-1" />);
+    await waitFor(() =>
+      expect(header()).toHaveTextContent("Scores couldn't be updated. Showing results from")
+    );
+    expect(header().querySelector("time")).toHaveAttribute("dateTime", AT);
+  });
+});
