@@ -1,5 +1,5 @@
-"""Tests for the shortlist-rate check by synthetic group (L-23): evaluation/fairness_check.py
-and the fairness set in synthetic/generate.py."""
+"""Tests for the fairness report (L-23, L-24): evaluation/fairness_check.py, its JSON Schema
+and sample, and the fairness set in synthetic/generate.py."""
 
 import importlib.util
 import json
@@ -12,8 +12,10 @@ from typing import Any
 
 import numpy as np
 import pytest
+from jsonschema import Draft202012Validator
 
 from ats_scoring import scoring
+from ats_scoring.schema import load_fairness_report_sample, load_fairness_report_schema
 from ats_scoring.versioning import get_model_version
 
 
@@ -74,25 +76,29 @@ def test_shortlist_does_not_depend_on_candidate_order() -> None:
 
 # --------------------------------------------------------------------------- ratios
 
-
-def test_impact_ratios_compare_with_the_highest_rate() -> None:
-    assert fc.impact_ratios([0.10, 0.05, 0.08]) == pytest.approx([1.0, 0.5, 0.8])
-    assert fc.impact_ratios([0.0, 0.0]) == [None, None]
+LABELS = [
+    {"candidate_id": "a1", "group": "A", "age_band": "young"},
+    {"candidate_id": "a2", "group": "A", "age_band": "old"},
+    {"candidate_id": "b1", "group": "B", "age_band": "young"},
+    {"candidate_id": "b2", "group": "B", "age_band": "old"},
+]
+SCORES = {
+    "J1": {"a1": 90.0, "a2": 50.0, "b1": 80.0, "b2": 40.0},
+    "J2": {"a1": 90.0, "a2": 85.0, "b1": 10.0, "b2": 20.0},
+}
 
 
 def test_analyse_counts_rates_and_the_four_fifths_rule() -> None:
-    groups = {"a1": "A", "a2": "A", "b1": "B", "b2": "B"}
-    scores = {
-        "J1": {"a1": 90.0, "a2": 50.0, "b1": 80.0, "b2": 40.0},
-        "J2": {"a1": 90.0, "a2": 85.0, "b1": 10.0, "b2": 20.0},
-    }
-    group_rows, job_rows = fc.analyse(scores, groups, k=2, samples=200)
+    frame = fc.shortlist_frame(SCORES, 2, LABELS)
+    group_rows, job_rows, summary = fc.analyse(frame, ["group"], samples=200, min_shortlisted=0)
     rows = {row["group"]: row for row in group_rows}
     assert rows["A"]["shortlisted"] == 3 and rows["A"]["applications"] == 4
     assert rows["B"]["shortlisted"] == 1 and rows["B"]["candidates"] == 2
+    assert rows["A"]["selection_rate"] == 0.75 and rows["B"]["share_of_candidates"] == 0.5
     assert rows["A"]["impact_ratio"] == 1.0
     assert rows["B"]["impact_ratio"] == pytest.approx(1 / 3, abs=1e-4)
     assert rows["A"]["passes_four_fifths"] and not rows["B"]["passes_four_fifths"]
+    assert not rows["B"]["small_sample"]
     low, high = rows["B"]["impact_ratio_ci95"]
     assert 0 <= low <= rows["B"]["impact_ratio"] <= high <= 1
     assert {(row["job_id"], row["group"]): row["shortlisted"] for row in job_rows} == {
@@ -101,21 +107,75 @@ def test_analyse_counts_rates_and_the_four_fifths_rule() -> None:
         ("J2", "A"): 2,
         ("J2", "B"): 0,
     }
+    assert summary == {
+        "reference_group": "A",
+        "lowest_group": "B",
+        "min_impact_ratio": rows["B"]["impact_ratio"],
+        "min_impact_ratio_ci95": rows["B"]["impact_ratio_ci95"],
+        "passes_four_fifths": False,
+        "small_groups": [],
+    }
+
+
+def test_rates_match_a_count_by_hand() -> None:
+    """Fairlearn's per-group rates equal places / applications counted directly."""
+    frame = fc.shortlist_frame(SCORES, 2, LABELS)
+    group_rows, _jobs, _summary = fc.analyse(frame, ["group", "age_band"], samples=0)
+    by_hand: dict[str, list[float]] = defaultdict(lambda: [0.0, 0.0])
+    labels = {row["candidate_id"]: f"{row['group']}+{row['age_band']}" for row in LABELS}
+    for job in SCORES.values():
+        for candidate_id, share in fc.shortlist(job, 2).items():
+            by_hand[labels[candidate_id]][0] += share
+            by_hand[labels[candidate_id]][1] += 1
+    assert {row["group"]: row["selection_rate"] for row in group_rows} == {
+        group: places / applications for group, (places, applications) in by_hand.items()
+    }
+
+
+def test_small_groups_are_flagged_and_not_judged() -> None:
+    """Too few places (or candidates) to trust: ratio given, no verdict, not the reference."""
+    frame = fc.shortlist_frame(SCORES, 2, LABELS)
+    group_rows, _jobs, summary = fc.analyse(frame, ["group"], samples=0, min_shortlisted=2)
+    rows = {row["group"]: row for row in group_rows}
+    assert rows["B"]["small_sample"] and rows["B"]["passes_four_fifths"] is None
+    assert rows["B"]["impact_ratio"] == pytest.approx(1 / 3, abs=1e-4)
+    assert summary["small_groups"] == ["B"] and summary["lowest_group"] == "A"
+    assert summary["passes_four_fifths"] is True
+
+    # A small group with the highest rate does not become the reference.
+    _rows, _jobs, summary = fc.analyse(
+        frame, ["group"], samples=0, min_shortlisted=0, min_share=0.6
+    )
+    assert summary["small_groups"] == ["A", "B"] and summary["lowest_group"] is None
+    assert summary["reference_group"] == "A"  # every group is small: all count
+    group_rows, _jobs, summary = fc.analyse(
+        frame, ["group"], samples=0, min_shortlisted=0, min_share=0.5
+    )
+    assert summary["small_groups"] == []
 
 
 def test_bootstrap_interval_is_exact_for_equal_groups() -> None:
     shortlisted = np.array([[2.0, 2.0], [1.0, 1.0], [3.0, 3.0]])
     applications = np.full((3, 2), 10.0)
-    assert fc.bootstrap_ratio_ci(shortlisted, applications) == [(1.0, 1.0), (1.0, 1.0)]
+    reference = np.array([True, True])
+    assert fc.bootstrap_ratio_ci(shortlisted, applications, reference) == [
+        (1.0, 1.0),
+        (1.0, 1.0),
+    ]
 
 
-def test_group_attributes_add_the_intersection() -> None:
-    labels = [{"candidate_id": "F1", "profile": "P1", "gender": "female", "age_band": "40_plus"}]
-    assert fc.group_attributes(labels, ["gender", "age_band"]) == {
-        "gender": {"F1": "female"},
-        "age_band": {"F1": "40_plus"},
-        "gender+age_band": {"F1": "female+40_plus"},
+def test_groupings_add_the_intersection() -> None:
+    assert fc.groupings(["gender", "age_band"]) == {
+        "gender": ["gender"],
+        "age_band": ["age_band"],
+        "gender+age_band": ["gender", "age_band"],
     }
+    assert fc.groupings(["gender"]) == {"gender": ["gender"]}
+
+
+def test_scores_without_labels_are_refused() -> None:
+    with pytest.raises(SystemExit, match="no group labels"):
+        fc.shortlist_frame(SCORES, 2, LABELS[:3])
 
 
 # --------------------------------------------------------------------------- the dataset
@@ -302,31 +362,72 @@ def test_one_command_prints_the_table_and_saves_the_result(
     assert fc.main(argv) == 0
 
     output = capsys.readouterr().out
-    assert "Fairness check, model" in output and "female+40_plus" in output
+    assert "Fairness report, model" in output and "female+40_plus" in output
     (saved,) = results.glob("*.json")
     assert saved.name.startswith(date.today().isoformat())
     assert saved.name.endswith("_fairness_no-embeddings.json")
     report = json.loads(saved.read_text(encoding="utf-8"))
-    assert report["report"] == "fairness_check" and report["format_version"] == 1
+    _validate(report)
+    assert report["report"] == "fairness_report" and report["schema_version"] == "1.0"
     assert report["date"] == date.today().isoformat()
     assert report["model_version"] == get_model_version()
-    assert report["embeddings"] is None
     assert report["dataset"]["candidates"] == 16 and report["settings"]["top_k"] == 3
+    assert [(run["run_id"], run["scorer"], run["redaction"]) for run in report["runs"]] == [
+        ("hybrid-redacted", "hybrid", True),
+        ("hybrid-unredacted", "hybrid", False),
+    ]
+    assert all(run["embeddings"] is None for run in report["runs"])
     attributes = {"gender", "age_band", "gender+age_band"}
-    assert {(row["redaction"], row["attribute"]) for row in report["summary"]} == {
-        (redacted, attribute) for redacted in (True, False) for attribute in attributes
+    assert {(row["run_id"], row["attribute"]) for row in report["summary"]} == {
+        (run_id, attribute)
+        for run_id in ("hybrid-redacted", "hybrid-unredacted")
+        for attribute in attributes
     }
     assert len(report["groups"]) == 2 * (2 + 2 + 4)
     assert len(report["jobs"]) == 2 * 2 * (2 + 2 + 4)
-    assert set(report["groups"][0]) == {
-        "redaction",
-        "attribute",
-        "group",
-        "candidates",
-        "applications",
-        "shortlisted",
-        "selection_rate",
-        "impact_ratio",
-        "impact_ratio_ci95",
-        "passes_four_fifths",
-    }
+    # 16 candidates, 2 jobs, 3 places each: every group is too small to judge.
+    assert all(row["small_sample"] for row in report["groups"])
+
+
+# --------------------------------------------------------------------------- schema
+
+
+def _validate(report: dict[str, Any]) -> None:
+    schema = load_fairness_report_schema()
+    validator = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
+    errors = [f"{error.json_path}: {error.message}" for error in validator.iter_errors(report)]
+    assert not errors, errors[:5]
+
+
+def test_the_schema_is_valid_and_closed() -> None:
+    Draft202012Validator.check_schema(load_fairness_report_schema())
+    report = load_fairness_report_sample()
+    _validate(report)
+    with pytest.raises(AssertionError):
+        _validate({**report, "gender_of_candidate": "female"})
+    with pytest.raises(AssertionError):
+        _validate({**report, "groups": [{**report["groups"][0], "candidate_id": "F0001"}]})
+
+
+def test_the_sample_shows_judged_and_small_groups() -> None:
+    report = load_fairness_report_sample()
+    assert {run["scorer"] for run in report["runs"]} == {"hybrid"}
+    flags = {(row["attribute"], row["small_sample"]) for row in report["groups"]}
+    assert ("gender", False) in flags and ("gender+age_band", True) in flags
+
+
+def test_the_sample_is_up_to_date(tmp_path: Path) -> None:
+    """Run `python evaluation/fairness_check.py --sample` after changing the scorer, the
+    generator or the report."""
+    fresh = fc.write_sample(tmp_path / "sample.json")
+    published = load_fairness_report_sample()
+    assert {**fresh, "date": None} == {**published, "date": None}
+
+
+@pytest.mark.parametrize(
+    "path",
+    sorted((Path(fc.DEFAULT_RESULTS_DIR)).glob("*_fairness*.json")),
+    ids=lambda path: path.name,
+)
+def test_saved_results_are_valid_reports(path: Path) -> None:
+    _validate(json.loads(path.read_text(encoding="utf-8")))

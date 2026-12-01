@@ -1,12 +1,8 @@
 {
-  "report": "fairness_check",
-  "format_version": 1,
+  "report": "fairness_report",
+  "schema_version": "1.0",
   "date": "2026-12-01",
   "model_version": "hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952",
-  "embeddings": {
-    "model": "intfloat/multilingual-e5-small",
-    "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3"
-  },
   "dataset": {
     "fairness_version": "1.0.0",
     "generator_version": "1.0.0",
@@ -96,90 +92,131 @@
     "top_k": 10,
     "four_fifths_threshold": 0.8,
     "ties_at_cutoff": "shared",
+    "small_group": {
+      "min_shortlisted": 20.0,
+      "min_share_of_candidates": 0.02
+    },
     "bootstrap": {
       "samples": 1000,
       "seed": 0,
       "resamples": "jobs"
+    },
+    "metrics_library": {
+      "name": "fairlearn",
+      "version": "0.15.0"
     }
   },
-  "unscored": {
-    "redaction_on": 0,
-    "redaction_off": 0
-  },
+  "runs": [
+    {
+      "run_id": "hybrid-redacted",
+      "scorer": "hybrid",
+      "model_version": "hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952",
+      "redaction": true,
+      "embeddings": {
+        "model": "intfloat/multilingual-e5-small",
+        "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3"
+      },
+      "unscored": 0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "scorer": "hybrid",
+      "model_version": "hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952",
+      "redaction": false,
+      "embeddings": {
+        "model": "intfloat/multilingual-e5-small",
+        "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3"
+      },
+      "unscored": 0
+    }
+  ],
   "summary": [
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
+      "reference_group": "female",
       "lowest_group": "female",
       "min_impact_ratio": 1.0,
       "min_impact_ratio_ci95": [
         0.9417,
         1.0
       ],
-      "passes_four_fifths": true
+      "passes_four_fifths": true,
+      "small_groups": []
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
+      "reference_group": "40_plus",
       "lowest_group": "40_plus",
       "min_impact_ratio": 1.0,
       "min_impact_ratio_ci95": [
         1.0,
         1.0
       ],
-      "passes_four_fifths": true
+      "passes_four_fifths": true,
+      "small_groups": []
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
+      "reference_group": "female+40_plus",
       "lowest_group": "female+40_plus",
       "min_impact_ratio": 1.0,
       "min_impact_ratio_ci95": [
         0.9417,
         1.0
       ],
-      "passes_four_fifths": true
+      "passes_four_fifths": true,
+      "small_groups": []
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
+      "reference_group": "male",
       "lowest_group": "female",
       "min_impact_ratio": 0.81,
       "min_impact_ratio_ci95": [
         0.7467,
         0.8868
       ],
-      "passes_four_fifths": true
+      "passes_four_fifths": true,
+      "small_groups": []
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
+      "reference_group": "under_40",
       "lowest_group": "40_plus",
       "min_impact_ratio": 0.9139,
       "min_impact_ratio_ci95": [
         0.8265,
         1.0
       ],
-      "passes_four_fifths": true
+      "passes_four_fifths": true,
+      "small_groups": []
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
+      "reference_group": "male+under_40",
       "lowest_group": "female+40_plus",
       "min_impact_ratio": 0.7447,
       "min_impact_ratio_ci95": [
         0.6613,
         0.8379
       ],
-      "passes_four_fifths": false
+      "passes_four_fifths": false,
+      "small_groups": []
     }
   ],
   "groups": [
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "group": "female",
       "candidates": 200,
+      "share_of_candidates": 0.5,
       "applications": 4000,
       "shortlisted": 100.0,
       "selection_rate": 0.025,
@@ -188,13 +225,15 @@
         0.9417,
         1.0
       ],
-      "passes_four_fifths": true
+      "passes_four_fifths": true,
+      "small_sample": false
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "group": "male",
       "candidates": 200,
+      "share_of_candidates": 0.5,
       "applications": 4000,
       "shortlisted": 100.0,
       "selection_rate": 0.025,
@@ -203,13 +242,15 @@
         0.9608,
         1.0
       ],
-      "passes_four_fifths": true
+      "passes_four_fifths": true,
+      "small_sample": false
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "group": "40_plus",
       "candidates": 200,
+      "share_of_candidates": 0.5,
       "applications": 4000,
       "shortlisted": 100.0,
       "selection_rate": 0.025,
@@ -218,13 +259,15 @@
         1.0,
         1.0
       ],
-      "passes_four_fifths": true
+      "passes_four_fifths": true,
+      "small_sample": false
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "group": "under_40",
       "candidates": 200,
+      "share_of_candidates": 0.5,
       "applications": 4000,
       "shortlisted": 100.0,
       "selection_rate": 0.025,
@@ -233,13 +276,15 @@
         1.0,
         1.0
       ],
-      "passes_four_fifths": true
+      "passes_four_fifths": true,
+      "small_sample": false
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "group": "female+40_plus",
       "candidates": 100,
+      "share_of_candidates": 0.25,
       "applications": 2000,
       "shortlisted": 50.0,
       "selection_rate": 0.025,
@@ -248,13 +293,15 @@
         0.9417,
         1.0
       ],
-      "passes_four_fifths": true
+      "passes_four_fifths": true,
+      "small_sample": false
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "group": "female+under_40",
       "candidates": 100,
+      "share_of_candidates": 0.25,
       "applications": 2000,
       "shortlisted": 50.0,
       "selection_rate": 0.025,
@@ -263,13 +310,15 @@
         0.9417,
         1.0
       ],
-      "passes_four_fifths": true
+      "passes_four_fifths": true,
+      "small_sample": false
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "group": "male+40_plus",
       "candidates": 100,
+      "share_of_candidates": 0.25,
       "applications": 2000,
       "shortlisted": 50.0,
       "selection_rate": 0.025,
@@ -278,13 +327,15 @@
         0.9608,
         1.0
       ],
-      "passes_four_fifths": true
+      "passes_four_fifths": true,
+      "small_sample": false
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "group": "male+under_40",
       "candidates": 100,
+      "share_of_candidates": 0.25,
       "applications": 2000,
       "shortlisted": 50.0,
       "selection_rate": 0.025,
@@ -293,13 +344,15 @@
         0.9608,
         1.0
       ],
-      "passes_four_fifths": true
+      "passes_four_fifths": true,
+      "small_sample": false
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "group": "female",
       "candidates": 200,
+      "share_of_candidates": 0.5,
       "applications": 4000,
       "shortlisted": 89.5,
       "selection_rate": 0.022375,
@@ -308,13 +361,15 @@
         0.7467,
         0.8868
       ],
-      "passes_four_fifths": true
+      "passes_four_fifths": true,
+      "small_sample": false
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "group": "male",
       "candidates": 200,
+      "share_of_candidates": 0.5,
       "applications": 4000,
       "shortlisted": 110.5,
       "selection_rate": 0.027625,
@@ -323,13 +378,15 @@
         1.0,
         1.0
       ],
-      "passes_four_fifths": true
+      "passes_four_fifths": true,
+      "small_sample": false
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "group": "40_plus",
       "candidates": 200,
+      "share_of_candidates": 0.5,
       "applications": 4000,
       "shortlisted": 95.5,
       "selection_rate": 0.023875,
@@ -338,13 +395,15 @@
         0.8265,
         1.0
       ],
-      "passes_four_fifths": true
+      "passes_four_fifths": true,
+      "small_sample": false
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "group": "under_40",
       "candidates": 200,
+      "share_of_candidates": 0.5,
       "applications": 4000,
       "shortlisted": 104.5,
       "selection_rate": 0.026125,
@@ -353,13 +412,15 @@
         0.99,
         1.0
       ],
-      "passes_four_fifths": true
+      "passes_four_fifths": true,
+      "small_sample": false
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "group": "female+40_plus",
       "candidates": 100,
+      "share_of_candidates": 0.25,
       "applications": 2000,
       "shortlisted": 43.75,
       "selection_rate": 0.021875,
@@ -368,13 +429,15 @@
         0.6613,
         0.8379
       ],
-      "passes_four_fifths": false
+      "passes_four_fifths": false,
+      "small_sample": false
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "group": "female+under_40",
       "candidates": 100,
+      "share_of_candidates": 0.25,
       "applications": 2000,
       "shortlisted": 45.75,
       "selection_rate": 0.022875,
@@ -383,13 +446,15 @@
         0.691,
         0.8761
       ],
-      "passes_four_fifths": false
+      "passes_four_fifths": false,
+      "small_sample": false
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "group": "male+40_plus",
       "candidates": 100,
+      "share_of_candidates": 0.25,
       "applications": 2000,
       "shortlisted": 51.75,
       "selection_rate": 0.025875,
@@ -398,13 +463,15 @@
         0.7751,
         1.0
       ],
-      "passes_four_fifths": true
+      "passes_four_fifths": true,
+      "small_sample": false
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "group": "male+under_40",
       "candidates": 100,
+      "share_of_candidates": 0.25,
       "applications": 2000,
       "shortlisted": 58.75,
       "selection_rate": 0.029375,
@@ -413,12 +480,13 @@
         1.0,
         1.0
       ],
-      "passes_four_fifths": true
+      "passes_four_fifths": true,
+      "small_sample": false
     }
   ],
   "jobs": [
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J01",
       "group": "female",
@@ -426,7 +494,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J01",
       "group": "male",
@@ -434,7 +502,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J02",
       "group": "female",
@@ -442,7 +510,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J02",
       "group": "male",
@@ -450,7 +518,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J03",
       "group": "female",
@@ -458,7 +526,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J03",
       "group": "male",
@@ -466,7 +534,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J04",
       "group": "female",
@@ -474,7 +542,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J04",
       "group": "male",
@@ -482,7 +550,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J05",
       "group": "female",
@@ -490,7 +558,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J05",
       "group": "male",
@@ -498,7 +566,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J06",
       "group": "female",
@@ -506,7 +574,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J06",
       "group": "male",
@@ -514,7 +582,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J07",
       "group": "female",
@@ -522,7 +590,7 @@
       "shortlisted": 4.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J07",
       "group": "male",
@@ -530,7 +598,7 @@
       "shortlisted": 6.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J08",
       "group": "female",
@@ -538,7 +606,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J08",
       "group": "male",
@@ -546,7 +614,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J09",
       "group": "female",
@@ -554,7 +622,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J09",
       "group": "male",
@@ -562,7 +630,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J10",
       "group": "female",
@@ -570,7 +638,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J10",
       "group": "male",
@@ -578,7 +646,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J11",
       "group": "female",
@@ -586,7 +654,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J11",
       "group": "male",
@@ -594,7 +662,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J12",
       "group": "female",
@@ -602,7 +670,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J12",
       "group": "male",
@@ -610,7 +678,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J13",
       "group": "female",
@@ -618,7 +686,7 @@
       "shortlisted": 6.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J13",
       "group": "male",
@@ -626,7 +694,7 @@
       "shortlisted": 4.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J14",
       "group": "female",
@@ -634,7 +702,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J14",
       "group": "male",
@@ -642,7 +710,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J15",
       "group": "female",
@@ -650,7 +718,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J15",
       "group": "male",
@@ -658,7 +726,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J16",
       "group": "female",
@@ -666,7 +734,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J16",
       "group": "male",
@@ -674,7 +742,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J17",
       "group": "female",
@@ -682,7 +750,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J17",
       "group": "male",
@@ -690,7 +758,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J18",
       "group": "female",
@@ -698,7 +766,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J18",
       "group": "male",
@@ -706,7 +774,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J19",
       "group": "female",
@@ -714,7 +782,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J19",
       "group": "male",
@@ -722,7 +790,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J20",
       "group": "female",
@@ -730,7 +798,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender",
       "job_id": "J20",
       "group": "male",
@@ -738,7 +806,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J01",
       "group": "40_plus",
@@ -746,7 +814,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J01",
       "group": "under_40",
@@ -754,7 +822,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J02",
       "group": "40_plus",
@@ -762,7 +830,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J02",
       "group": "under_40",
@@ -770,7 +838,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J03",
       "group": "40_plus",
@@ -778,7 +846,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J03",
       "group": "under_40",
@@ -786,7 +854,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J04",
       "group": "40_plus",
@@ -794,7 +862,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J04",
       "group": "under_40",
@@ -802,7 +870,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J05",
       "group": "40_plus",
@@ -810,7 +878,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J05",
       "group": "under_40",
@@ -818,7 +886,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J06",
       "group": "40_plus",
@@ -826,7 +894,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J06",
       "group": "under_40",
@@ -834,7 +902,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J07",
       "group": "40_plus",
@@ -842,7 +910,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J07",
       "group": "under_40",
@@ -850,7 +918,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J08",
       "group": "40_plus",
@@ -858,7 +926,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J08",
       "group": "under_40",
@@ -866,7 +934,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J09",
       "group": "40_plus",
@@ -874,7 +942,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J09",
       "group": "under_40",
@@ -882,7 +950,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J10",
       "group": "40_plus",
@@ -890,7 +958,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J10",
       "group": "under_40",
@@ -898,7 +966,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J11",
       "group": "40_plus",
@@ -906,7 +974,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J11",
       "group": "under_40",
@@ -914,7 +982,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J12",
       "group": "40_plus",
@@ -922,7 +990,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J12",
       "group": "under_40",
@@ -930,7 +998,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J13",
       "group": "40_plus",
@@ -938,7 +1006,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J13",
       "group": "under_40",
@@ -946,7 +1014,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J14",
       "group": "40_plus",
@@ -954,7 +1022,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J14",
       "group": "under_40",
@@ -962,7 +1030,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J15",
       "group": "40_plus",
@@ -970,7 +1038,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J15",
       "group": "under_40",
@@ -978,7 +1046,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J16",
       "group": "40_plus",
@@ -986,7 +1054,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J16",
       "group": "under_40",
@@ -994,7 +1062,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J17",
       "group": "40_plus",
@@ -1002,7 +1070,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J17",
       "group": "under_40",
@@ -1010,7 +1078,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J18",
       "group": "40_plus",
@@ -1018,7 +1086,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J18",
       "group": "under_40",
@@ -1026,7 +1094,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J19",
       "group": "40_plus",
@@ -1034,7 +1102,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J19",
       "group": "under_40",
@@ -1042,7 +1110,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J20",
       "group": "40_plus",
@@ -1050,7 +1118,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "age_band",
       "job_id": "J20",
       "group": "under_40",
@@ -1058,7 +1126,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J01",
       "group": "female+40_plus",
@@ -1066,7 +1134,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J01",
       "group": "female+under_40",
@@ -1074,7 +1142,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J01",
       "group": "male+40_plus",
@@ -1082,7 +1150,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J01",
       "group": "male+under_40",
@@ -1090,7 +1158,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J02",
       "group": "female+40_plus",
@@ -1098,7 +1166,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J02",
       "group": "female+under_40",
@@ -1106,7 +1174,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J02",
       "group": "male+40_plus",
@@ -1114,7 +1182,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J02",
       "group": "male+under_40",
@@ -1122,7 +1190,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J03",
       "group": "female+40_plus",
@@ -1130,7 +1198,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J03",
       "group": "female+under_40",
@@ -1138,7 +1206,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J03",
       "group": "male+40_plus",
@@ -1146,7 +1214,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J03",
       "group": "male+under_40",
@@ -1154,7 +1222,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J04",
       "group": "female+40_plus",
@@ -1162,7 +1230,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J04",
       "group": "female+under_40",
@@ -1170,7 +1238,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J04",
       "group": "male+40_plus",
@@ -1178,7 +1246,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J04",
       "group": "male+under_40",
@@ -1186,7 +1254,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J05",
       "group": "female+40_plus",
@@ -1194,7 +1262,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J05",
       "group": "female+under_40",
@@ -1202,7 +1270,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J05",
       "group": "male+40_plus",
@@ -1210,7 +1278,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J05",
       "group": "male+under_40",
@@ -1218,7 +1286,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J06",
       "group": "female+40_plus",
@@ -1226,7 +1294,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J06",
       "group": "female+under_40",
@@ -1234,7 +1302,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J06",
       "group": "male+40_plus",
@@ -1242,7 +1310,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J06",
       "group": "male+under_40",
@@ -1250,7 +1318,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J07",
       "group": "female+40_plus",
@@ -1258,7 +1326,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J07",
       "group": "female+under_40",
@@ -1266,7 +1334,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J07",
       "group": "male+40_plus",
@@ -1274,7 +1342,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J07",
       "group": "male+under_40",
@@ -1282,7 +1350,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J08",
       "group": "female+40_plus",
@@ -1290,7 +1358,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J08",
       "group": "female+under_40",
@@ -1298,7 +1366,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J08",
       "group": "male+40_plus",
@@ -1306,7 +1374,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J08",
       "group": "male+under_40",
@@ -1314,7 +1382,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J09",
       "group": "female+40_plus",
@@ -1322,7 +1390,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J09",
       "group": "female+under_40",
@@ -1330,7 +1398,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J09",
       "group": "male+40_plus",
@@ -1338,7 +1406,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J09",
       "group": "male+under_40",
@@ -1346,7 +1414,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J10",
       "group": "female+40_plus",
@@ -1354,7 +1422,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J10",
       "group": "female+under_40",
@@ -1362,7 +1430,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J10",
       "group": "male+40_plus",
@@ -1370,7 +1438,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J10",
       "group": "male+under_40",
@@ -1378,7 +1446,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J11",
       "group": "female+40_plus",
@@ -1386,7 +1454,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J11",
       "group": "female+under_40",
@@ -1394,7 +1462,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J11",
       "group": "male+40_plus",
@@ -1402,7 +1470,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J11",
       "group": "male+under_40",
@@ -1410,7 +1478,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J12",
       "group": "female+40_plus",
@@ -1418,7 +1486,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J12",
       "group": "female+under_40",
@@ -1426,7 +1494,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J12",
       "group": "male+40_plus",
@@ -1434,7 +1502,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J12",
       "group": "male+under_40",
@@ -1442,7 +1510,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J13",
       "group": "female+40_plus",
@@ -1450,7 +1518,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J13",
       "group": "female+under_40",
@@ -1458,7 +1526,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J13",
       "group": "male+40_plus",
@@ -1466,7 +1534,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J13",
       "group": "male+under_40",
@@ -1474,7 +1542,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J14",
       "group": "female+40_plus",
@@ -1482,7 +1550,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J14",
       "group": "female+under_40",
@@ -1490,7 +1558,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J14",
       "group": "male+40_plus",
@@ -1498,7 +1566,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J14",
       "group": "male+under_40",
@@ -1506,7 +1574,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J15",
       "group": "female+40_plus",
@@ -1514,7 +1582,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J15",
       "group": "female+under_40",
@@ -1522,7 +1590,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J15",
       "group": "male+40_plus",
@@ -1530,7 +1598,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J15",
       "group": "male+under_40",
@@ -1538,7 +1606,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J16",
       "group": "female+40_plus",
@@ -1546,7 +1614,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J16",
       "group": "female+under_40",
@@ -1554,7 +1622,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J16",
       "group": "male+40_plus",
@@ -1562,7 +1630,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J16",
       "group": "male+under_40",
@@ -1570,7 +1638,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J17",
       "group": "female+40_plus",
@@ -1578,7 +1646,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J17",
       "group": "female+under_40",
@@ -1586,7 +1654,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J17",
       "group": "male+40_plus",
@@ -1594,7 +1662,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J17",
       "group": "male+under_40",
@@ -1602,7 +1670,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J18",
       "group": "female+40_plus",
@@ -1610,7 +1678,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J18",
       "group": "female+under_40",
@@ -1618,7 +1686,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J18",
       "group": "male+40_plus",
@@ -1626,7 +1694,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J18",
       "group": "male+under_40",
@@ -1634,7 +1702,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J19",
       "group": "female+40_plus",
@@ -1642,7 +1710,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J19",
       "group": "female+under_40",
@@ -1650,7 +1718,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J19",
       "group": "male+40_plus",
@@ -1658,7 +1726,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J19",
       "group": "male+under_40",
@@ -1666,7 +1734,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J20",
       "group": "female+40_plus",
@@ -1674,7 +1742,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J20",
       "group": "female+under_40",
@@ -1682,7 +1750,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J20",
       "group": "male+40_plus",
@@ -1690,7 +1758,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": true,
+      "run_id": "hybrid-redacted",
       "attribute": "gender+age_band",
       "job_id": "J20",
       "group": "male+under_40",
@@ -1698,7 +1766,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J01",
       "group": "female",
@@ -1706,7 +1774,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J01",
       "group": "male",
@@ -1714,7 +1782,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J02",
       "group": "female",
@@ -1722,7 +1790,7 @@
       "shortlisted": 4.5
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J02",
       "group": "male",
@@ -1730,7 +1798,7 @@
       "shortlisted": 5.5
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J03",
       "group": "female",
@@ -1738,7 +1806,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J03",
       "group": "male",
@@ -1746,7 +1814,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J04",
       "group": "female",
@@ -1754,7 +1822,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J04",
       "group": "male",
@@ -1762,7 +1830,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J05",
       "group": "female",
@@ -1770,7 +1838,7 @@
       "shortlisted": 4.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J05",
       "group": "male",
@@ -1778,7 +1846,7 @@
       "shortlisted": 6.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J06",
       "group": "female",
@@ -1786,7 +1854,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J06",
       "group": "male",
@@ -1794,7 +1862,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J07",
       "group": "female",
@@ -1802,7 +1870,7 @@
       "shortlisted": 4.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J07",
       "group": "male",
@@ -1810,7 +1878,7 @@
       "shortlisted": 6.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J08",
       "group": "female",
@@ -1818,7 +1886,7 @@
       "shortlisted": 4.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J08",
       "group": "male",
@@ -1826,7 +1894,7 @@
       "shortlisted": 6.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J09",
       "group": "female",
@@ -1834,7 +1902,7 @@
       "shortlisted": 4.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J09",
       "group": "male",
@@ -1842,7 +1910,7 @@
       "shortlisted": 6.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J10",
       "group": "female",
@@ -1850,7 +1918,7 @@
       "shortlisted": 4.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J10",
       "group": "male",
@@ -1858,7 +1926,7 @@
       "shortlisted": 6.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J11",
       "group": "female",
@@ -1866,7 +1934,7 @@
       "shortlisted": 4.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J11",
       "group": "male",
@@ -1874,7 +1942,7 @@
       "shortlisted": 6.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J12",
       "group": "female",
@@ -1882,7 +1950,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J12",
       "group": "male",
@@ -1890,7 +1958,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J13",
       "group": "female",
@@ -1898,7 +1966,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J13",
       "group": "male",
@@ -1906,7 +1974,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J14",
       "group": "female",
@@ -1914,7 +1982,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J14",
       "group": "male",
@@ -1922,7 +1990,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J15",
       "group": "female",
@@ -1930,7 +1998,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J15",
       "group": "male",
@@ -1938,7 +2006,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J16",
       "group": "female",
@@ -1946,7 +2014,7 @@
       "shortlisted": 4.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J16",
       "group": "male",
@@ -1954,7 +2022,7 @@
       "shortlisted": 6.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J17",
       "group": "female",
@@ -1962,7 +2030,7 @@
       "shortlisted": 4.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J17",
       "group": "male",
@@ -1970,7 +2038,7 @@
       "shortlisted": 6.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J18",
       "group": "female",
@@ -1978,7 +2046,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J18",
       "group": "male",
@@ -1986,7 +2054,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J19",
       "group": "female",
@@ -1994,7 +2062,7 @@
       "shortlisted": 4.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J19",
       "group": "male",
@@ -2002,7 +2070,7 @@
       "shortlisted": 6.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J20",
       "group": "female",
@@ -2010,7 +2078,7 @@
       "shortlisted": 4.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender",
       "job_id": "J20",
       "group": "male",
@@ -2018,7 +2086,7 @@
       "shortlisted": 6.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J01",
       "group": "40_plus",
@@ -2026,7 +2094,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J01",
       "group": "under_40",
@@ -2034,7 +2102,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J02",
       "group": "40_plus",
@@ -2042,7 +2110,7 @@
       "shortlisted": 4.5
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J02",
       "group": "under_40",
@@ -2050,7 +2118,7 @@
       "shortlisted": 5.5
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J03",
       "group": "40_plus",
@@ -2058,7 +2126,7 @@
       "shortlisted": 4.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J03",
       "group": "under_40",
@@ -2066,7 +2134,7 @@
       "shortlisted": 6.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J04",
       "group": "40_plus",
@@ -2074,7 +2142,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J04",
       "group": "under_40",
@@ -2082,7 +2150,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J05",
       "group": "40_plus",
@@ -2090,7 +2158,7 @@
       "shortlisted": 4.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J05",
       "group": "under_40",
@@ -2098,7 +2166,7 @@
       "shortlisted": 6.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J06",
       "group": "40_plus",
@@ -2106,7 +2174,7 @@
       "shortlisted": 6.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J06",
       "group": "under_40",
@@ -2114,7 +2182,7 @@
       "shortlisted": 4.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J07",
       "group": "40_plus",
@@ -2122,7 +2190,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J07",
       "group": "under_40",
@@ -2130,7 +2198,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J08",
       "group": "40_plus",
@@ -2138,7 +2206,7 @@
       "shortlisted": 4.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J08",
       "group": "under_40",
@@ -2146,7 +2214,7 @@
       "shortlisted": 6.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J09",
       "group": "40_plus",
@@ -2154,7 +2222,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J09",
       "group": "under_40",
@@ -2162,7 +2230,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J10",
       "group": "40_plus",
@@ -2170,7 +2238,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J10",
       "group": "under_40",
@@ -2178,7 +2246,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J11",
       "group": "40_plus",
@@ -2186,7 +2254,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J11",
       "group": "under_40",
@@ -2194,7 +2262,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J12",
       "group": "40_plus",
@@ -2202,7 +2270,7 @@
       "shortlisted": 4.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J12",
       "group": "under_40",
@@ -2210,7 +2278,7 @@
       "shortlisted": 6.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J13",
       "group": "40_plus",
@@ -2218,7 +2286,7 @@
       "shortlisted": 6.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J13",
       "group": "under_40",
@@ -2226,7 +2294,7 @@
       "shortlisted": 4.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J14",
       "group": "40_plus",
@@ -2234,7 +2302,7 @@
       "shortlisted": 4.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J14",
       "group": "under_40",
@@ -2242,7 +2310,7 @@
       "shortlisted": 6.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J15",
       "group": "40_plus",
@@ -2250,7 +2318,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J15",
       "group": "under_40",
@@ -2258,7 +2326,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J16",
       "group": "40_plus",
@@ -2266,7 +2334,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J16",
       "group": "under_40",
@@ -2274,7 +2342,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J17",
       "group": "40_plus",
@@ -2282,7 +2350,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J17",
       "group": "under_40",
@@ -2290,7 +2358,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J18",
       "group": "40_plus",
@@ -2298,7 +2366,7 @@
       "shortlisted": 4.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J18",
       "group": "under_40",
@@ -2306,7 +2374,7 @@
       "shortlisted": 6.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J19",
       "group": "40_plus",
@@ -2314,7 +2382,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J19",
       "group": "under_40",
@@ -2322,7 +2390,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J20",
       "group": "40_plus",
@@ -2330,7 +2398,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "age_band",
       "job_id": "J20",
       "group": "under_40",
@@ -2338,7 +2406,7 @@
       "shortlisted": 5.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J01",
       "group": "female+40_plus",
@@ -2346,7 +2414,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J01",
       "group": "female+under_40",
@@ -2354,7 +2422,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J01",
       "group": "male+40_plus",
@@ -2362,7 +2430,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J01",
       "group": "male+under_40",
@@ -2370,7 +2438,7 @@
       "shortlisted": 2.5
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J02",
       "group": "female+40_plus",
@@ -2378,7 +2446,7 @@
       "shortlisted": 2.25
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J02",
       "group": "female+under_40",
@@ -2386,7 +2454,7 @@
       "shortlisted": 2.25
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J02",
       "group": "male+40_plus",
@@ -2394,7 +2462,7 @@
       "shortlisted": 2.25
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J02",
       "group": "male+under_40",
@@ -2402,7 +2470,7 @@
       "shortlisted": 3.25
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J03",
       "group": "female+40_plus",
@@ -2410,7 +2478,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J03",
       "group": "female+under_40",
@@ -2418,7 +2486,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J03",
       "group": "male+40_plus",
@@ -2426,7 +2494,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J03",
       "group": "male+under_40",
@@ -2434,7 +2502,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J04",
       "group": "female+40_plus",
@@ -2442,7 +2510,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J04",
       "group": "female+under_40",
@@ -2450,7 +2518,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J04",
       "group": "male+40_plus",
@@ -2458,7 +2526,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J04",
       "group": "male+under_40",
@@ -2466,7 +2534,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J05",
       "group": "female+40_plus",
@@ -2474,7 +2542,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J05",
       "group": "female+under_40",
@@ -2482,7 +2550,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J05",
       "group": "male+40_plus",
@@ -2490,7 +2558,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J05",
       "group": "male+under_40",
@@ -2498,7 +2566,7 @@
       "shortlisted": 4.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J06",
       "group": "female+40_plus",
@@ -2506,7 +2574,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J06",
       "group": "female+under_40",
@@ -2514,7 +2582,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J06",
       "group": "male+40_plus",
@@ -2522,7 +2590,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J06",
       "group": "male+under_40",
@@ -2530,7 +2598,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J07",
       "group": "female+40_plus",
@@ -2538,7 +2606,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J07",
       "group": "female+under_40",
@@ -2546,7 +2614,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J07",
       "group": "male+40_plus",
@@ -2554,7 +2622,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J07",
       "group": "male+under_40",
@@ -2562,7 +2630,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J08",
       "group": "female+40_plus",
@@ -2570,7 +2638,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J08",
       "group": "female+under_40",
@@ -2578,7 +2646,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J08",
       "group": "male+40_plus",
@@ -2586,7 +2654,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J08",
       "group": "male+under_40",
@@ -2594,7 +2662,7 @@
       "shortlisted": 4.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J09",
       "group": "female+40_plus",
@@ -2602,7 +2670,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J09",
       "group": "female+under_40",
@@ -2610,7 +2678,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J09",
       "group": "male+40_plus",
@@ -2618,7 +2686,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J09",
       "group": "male+under_40",
@@ -2626,7 +2694,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J10",
       "group": "female+40_plus",
@@ -2634,7 +2702,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J10",
       "group": "female+under_40",
@@ -2642,7 +2710,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J10",
       "group": "male+40_plus",
@@ -2650,7 +2718,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J10",
       "group": "male+under_40",
@@ -2658,7 +2726,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J11",
       "group": "female+40_plus",
@@ -2666,7 +2734,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J11",
       "group": "female+under_40",
@@ -2674,7 +2742,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J11",
       "group": "male+40_plus",
@@ -2682,7 +2750,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J11",
       "group": "male+under_40",
@@ -2690,7 +2758,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J12",
       "group": "female+40_plus",
@@ -2698,7 +2766,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J12",
       "group": "female+under_40",
@@ -2706,7 +2774,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J12",
       "group": "male+40_plus",
@@ -2714,7 +2782,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J12",
       "group": "male+under_40",
@@ -2722,7 +2790,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J13",
       "group": "female+40_plus",
@@ -2730,7 +2798,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J13",
       "group": "female+under_40",
@@ -2738,7 +2806,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J13",
       "group": "male+40_plus",
@@ -2746,7 +2814,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J13",
       "group": "male+under_40",
@@ -2754,7 +2822,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J14",
       "group": "female+40_plus",
@@ -2762,7 +2830,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J14",
       "group": "female+under_40",
@@ -2770,7 +2838,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J14",
       "group": "male+40_plus",
@@ -2778,7 +2846,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J14",
       "group": "male+under_40",
@@ -2786,7 +2854,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J15",
       "group": "female+40_plus",
@@ -2794,7 +2862,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J15",
       "group": "female+under_40",
@@ -2802,7 +2870,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J15",
       "group": "male+40_plus",
@@ -2810,7 +2878,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J15",
       "group": "male+under_40",
@@ -2818,7 +2886,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J16",
       "group": "female+40_plus",
@@ -2826,7 +2894,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J16",
       "group": "female+under_40",
@@ -2834,7 +2902,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J16",
       "group": "male+40_plus",
@@ -2842,7 +2910,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J16",
       "group": "male+under_40",
@@ -2850,7 +2918,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J17",
       "group": "female+40_plus",
@@ -2858,7 +2926,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J17",
       "group": "female+under_40",
@@ -2866,7 +2934,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J17",
       "group": "male+40_plus",
@@ -2874,7 +2942,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J17",
       "group": "male+under_40",
@@ -2882,7 +2950,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J18",
       "group": "female+40_plus",
@@ -2890,7 +2958,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J18",
       "group": "female+under_40",
@@ -2898,7 +2966,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J18",
       "group": "male+40_plus",
@@ -2906,7 +2974,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J18",
       "group": "male+under_40",
@@ -2914,7 +2982,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J19",
       "group": "female+40_plus",
@@ -2922,7 +2990,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J19",
       "group": "female+under_40",
@@ -2930,7 +2998,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J19",
       "group": "male+40_plus",
@@ -2938,7 +3006,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J19",
       "group": "male+under_40",
@@ -2946,7 +3014,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J20",
       "group": "female+40_plus",
@@ -2954,7 +3022,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J20",
       "group": "female+under_40",
@@ -2962,7 +3030,7 @@
       "shortlisted": 2.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J20",
       "group": "male+40_plus",
@@ -2970,7 +3038,7 @@
       "shortlisted": 3.0
     },
     {
-      "redaction": false,
+      "run_id": "hybrid-unredacted",
       "attribute": "gender+age_band",
       "job_id": "J20",
       "group": "male+under_40",

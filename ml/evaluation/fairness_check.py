@@ -1,37 +1,47 @@
-"""Shortlist rates by synthetic group, with redaction on and off (L-23).
+"""Shortlist rates by synthetic group, with redaction on and off (L-23, L-24).
 
     python evaluation/fairness_check.py
     python evaluation/fairness_check.py --no-embeddings --top-k 5
+    python evaluation/fairness_check.py --sample      # rewrite the published sample report
 
 Generates the fairness set with the L-5 generator (synthetic/generate.py --fairness): each
 qualification profile written once per synthetic group, with the group labels in a separate
-file. Scores every candidate against every job with redaction on, then off, takes the top k
-of each job as its shortlist, and compares the groups' shortlist rates, with the four-fifths
-rule as a yardstick. Prints a table and saves
-evaluation/results/<date>_<model version>_fairness.json.
+file. Scores every candidate against every job with redaction on, then off, and takes the
+top k of each job as its shortlist. Fairlearn's MetricFrame then gives each group's
+shortlist rate, for each attribute and their intersection. Each rate is compared with the
+highest group's (the impact ratio NYC bias audits report), with the four-fifths rule as a
+yardstick, and groups too small to trust are flagged. Prints a table and saves
+evaluation/results/<date>_<model version>_fairness.json, valid under
+ats_scoring/schemas/fairness_report.schema.json.
 
 The scorer gets the parsed-CV fields the backend stores and nothing else. The group labels
 are read only after all scoring is done. What the result can and cannot show:
 docs/ml/fairness-check.md.
 
-Needs the generator's packages (pip install -r synthetic/requirements.txt) and, without
+Needs the [fairness] extra (Fairlearn and the generator's packages) and, without
 --no-embeddings, the [embeddings] extra and the downloaded model.
 """
 
 import argparse
 import csv
 import importlib.util
+import json
 import os
 import sys
-from collections.abc import Iterator, Mapping, Sequence
+import tempfile
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 
+import fairlearn
 import numpy as np
+import pandas as pd
+from fairlearn.metrics import MetricFrame, count
 
 from ats_scoring import scoring
 from ats_scoring.config import DEFAULT_CONFIG
@@ -46,12 +56,22 @@ GENERATOR = ML_DIR / "synthetic" / "generate.py"
 DEFAULT_DATA_DIR = ML_DIR / "synthetic" / "output" / "fairness"
 DEFAULT_MODEL_DIR = ML_DIR / "models" / "multilingual-e5-small"
 DEFAULT_RESULTS_DIR = HERE / "results"
+SAMPLE_PATH = ML_DIR / "ats_scoring" / "schemas" / "examples" / "fairness_report" / "sample.json"
 
-FORMAT_VERSION = 1
+REPORT = "fairness_report"
+SCHEMA_VERSION = "1.0"
 FOUR_FIFTHS = 0.8
 DEFAULT_TOP_K = 10
+# A group is too small to trust when one shortlist place more or less moves its impact ratio
+# by more than 0.05 (under 20 places), or when it is under 2% of the candidates, the share
+# below which NYC's bias-audit rules let an auditor leave a category out of the ratios.
+MIN_SHORTLISTED = 20.0
+MIN_SHARE_OF_CANDIDATES = 0.02
 BOOTSTRAP_SAMPLES = 1000
 BOOTSTRAP_SEED = 0
+# Small, scored without embeddings, so it is the same on every machine. Its intersections
+# are flagged as too small, so the sample shows both states.
+SAMPLE_SETTINGS = {"profiles": 20, "jobs": 10, "seed": 42, "year": 2026, "k": 5}
 
 Record = dict[str, Any]
 Scores = dict[str, dict[str, float | None]]  # job_id -> candidate_id -> total (None: unscored)
@@ -78,9 +98,7 @@ def load_generator() -> ModuleType:
     try:
         return _load_module("synthetic_generate", GENERATOR)
     except ModuleNotFoundError as exc:
-        raise SystemExit(
-            f"The generator needs {exc.name}: pip install -r synthetic/requirements.txt"
-        ) from exc
+        raise SystemExit(f"The generator needs {exc.name}: pip install -e '.[fairness]'") from exc
 
 
 # --------------------------------------------------------------------------- scoring
@@ -108,7 +126,7 @@ def score_pool(
     redact: bool,
     embedder: Any | None = None,
 ) -> Scores:
-    """Score every CV against every job. Takes no group labels.
+    """Score every CV against every job with the hybrid scorer. Takes no group labels.
 
     Each CV goes through parsed_cv(), so only the stored parsed-CV fields reach the scorer.
     Like the backend, the candidate's full name is passed as an additional name to remove.
@@ -150,7 +168,21 @@ def score_pool(
     return scores
 
 
-# --------------------------------------------------------------------------- metrics
+@dataclass(frozen=True)
+class Scorer:
+    """A ranking the report checks. Each one is run with redaction on and off."""
+
+    name: str
+    model_version: Callable[[], str]
+    score_pool: Callable[..., Scores]  # (cvs, jobs, *, redact, embedder) -> Scores
+
+
+# The hybrid scorer only, for now. L-26 adds the learned ranker here, and the report then
+# holds its runs next to the hybrid scorer's.
+SCORERS: dict[str, Scorer] = {"hybrid": Scorer("hybrid", get_model_version, score_pool)}
+
+
+# --------------------------------------------------------------------------- shortlists
 
 
 def shortlist(scores: Mapping[str, float | None], k: int) -> dict[str, float]:
@@ -178,148 +210,223 @@ def shortlist(scores: Mapping[str, float | None], k: int) -> dict[str, float]:
     return shares
 
 
-def impact_ratios(rates: Sequence[float]) -> list[float | None]:
-    """Each rate divided by the highest one. None for all when no group was shortlisted."""
-    best = max(rates, default=0.0)
-    return [rate / best if best > 0 else None for rate in rates]
+def shortlist_frame(scores: Scores, k: int, labels: Sequence[Mapping[str, str]]) -> pd.DataFrame:
+    """One row per application (candidate-job pair): its shortlist share and the candidate's
+    groups. This is where scores and group labels meet, after scoring."""
+    rows = [
+        {"job_id": job_id, "candidate_id": candidate_id, "shortlisted": share}
+        for job_id in sorted(scores)
+        for candidate_id, share in shortlist(scores[job_id], k).items()
+    ]
+    frame = pd.DataFrame(rows).merge(
+        pd.DataFrame(labels), on="candidate_id", how="left", validate="many_to_one"
+    )
+    if frame.isna().any().any():
+        raise SystemExit("Some scored candidates have no group labels")
+    return frame
+
+
+# --------------------------------------------------------------------------- metrics
+
+
+def _selection_rate(y_true: Any, y_pred: Any) -> float:
+    """Share of the group's applications that made the shortlist (fractional ties count)."""
+    return float(np.mean(y_pred))
+
+
+def _shortlisted(y_true: Any, y_pred: Any) -> float:
+    return float(np.sum(y_pred))
+
+
+# There is no ground truth here, only who was shortlisted: y_true and y_pred are both the
+# shortlist share, and every metric reads y_pred.
+METRICS = {"selection_rate": _selection_rate, "shortlisted": _shortlisted, "applications": count}
+
+
+def _group_name(key: Any) -> str:
+    return "+".join(str(part) for part in key) if isinstance(key, tuple) else str(key)
+
+
+def metric_frame(frame: pd.DataFrame, features: Sequence[str], **kwargs: Any) -> MetricFrame:
+    shares = frame["shortlisted"]
+    return MetricFrame(
+        metrics=METRICS,
+        y_true=shares,
+        y_pred=shares,
+        sensitive_features=frame[list(features)],
+        **kwargs,
+    )
 
 
 def bootstrap_ratio_ci(
     shortlisted: np.ndarray,
     applications: np.ndarray,
+    reference: np.ndarray,
     samples: int = BOOTSTRAP_SAMPLES,
     seed: int = BOOTSTRAP_SEED,
 ) -> list[tuple[float, float] | None]:
     """95% interval of each group's impact ratio, resampling jobs with replacement.
 
-    `shortlisted` and `applications` are jobs x groups. Shows how much the ratios move with
-    the choice of jobs; it does not cover what the synthetic design leaves out.
+    `shortlisted` and `applications` are jobs x groups; `reference` marks the groups whose
+    highest rate is the denominator. Jobs are resampled as a whole, not single applications
+    (Fairlearn's own bootstrap resamples rows), because a job's shortlist has a fixed size:
+    its rows are not independent. Shows how much the ratios move with the choice of jobs,
+    not what the synthetic design leaves out.
     """
+    groups = shortlisted.shape[1]
     if samples <= 0 or shortlisted.shape[0] == 0:
-        return [None] * shortlisted.shape[1]
+        return [None] * groups
     rng = np.random.default_rng(seed)
     picks = rng.integers(0, shortlisted.shape[0], size=(samples, shortlisted.shape[0]))
-    rates = shortlisted[picks].sum(axis=1) / applications[picks].sum(axis=1)
-    best = rates.max(axis=1, keepdims=True)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rates = shortlisted[picks].sum(axis=1) / applications[picks].sum(axis=1)
+    best = np.nan_to_num(rates[:, reference]).max(axis=1, keepdims=True)
     valid = best[:, 0] > 0
     if not valid.any():
-        return [None] * shortlisted.shape[1]
+        return [None] * groups
     ratios = rates[valid] / best[valid]
     low, high = np.percentile(ratios, [2.5, 97.5], axis=0)
-    return [(float(lo), float(hi)) for lo, hi in zip(low, high, strict=True)]
-
-
-def group_attributes(
-    labels: Sequence[Mapping[str, str]], attributes: Sequence[str]
-) -> dict[str, dict[str, str]]:
-    """{attribute: {candidate_id: group}}, plus the intersection of all attributes."""
-    result = {name: {row["candidate_id"]: row[name] for row in labels} for name in attributes}
-    if len(attributes) > 1:
-        result["+".join(attributes)] = {
-            row["candidate_id"]: "+".join(row[name] for name in attributes) for row in labels
-        }
-    return result
+    return [
+        None if np.isnan(lo) else (float(lo), float(hi)) for lo, hi in zip(low, high, strict=True)
+    ]
 
 
 def analyse(
-    scores: Scores,
-    groups: Mapping[str, str],
-    k: int,
+    frame: pd.DataFrame,
+    features: Sequence[str],
+    *,
     samples: int = BOOTSTRAP_SAMPLES,
-) -> tuple[list[Record], list[Record]]:
-    """Shortlist rates and impact ratios for one attribute: (group rows, job rows)."""
-    job_ids = sorted(scores)
-    names = sorted(set(groups.values()))
-    shortlisted = np.zeros((len(job_ids), len(names)))
-    applications = np.zeros((len(job_ids), len(names)))
-    for row, job_id in enumerate(job_ids):
-        for candidate_id, share in shortlist(scores[job_id], k).items():
-            column = names.index(groups[candidate_id])
-            shortlisted[row, column] += share
-            applications[row, column] += 1
+    min_shortlisted: float = MIN_SHORTLISTED,
+    min_share: float = MIN_SHARE_OF_CANDIDATES,
+) -> tuple[list[Record], list[Record], Record]:
+    """Rates and impact ratios for one grouping: (group rows, job rows, summary).
 
-    totals = shortlisted.sum(axis=0)
-    counts = applications.sum(axis=0)
-    rates = [
-        float(total / count) if count else 0.0 for total, count in zip(totals, counts, strict=True)
-    ]
-    ratios = impact_ratios(rates)
-    intervals = bootstrap_ratio_ci(shortlisted, applications, samples)
-    candidates = {name: sum(1 for value in groups.values() if value == name) for name in names}
-    group_rows = [
-        {
-            "group": name,
-            "candidates": candidates[name],
-            "applications": int(counts[index]),
-            "shortlisted": round(float(totals[index]), 4),
-            "selection_rate": round(rates[index], 6),
-            "impact_ratio": None if ratios[index] is None else round(ratios[index], 4),
-            "impact_ratio_ci95": None
-            if intervals[index] is None
-            else [round(intervals[index][0], 4), round(intervals[index][1], 4)],
-            "passes_four_fifths": None if ratios[index] is None else ratios[index] >= FOUR_FIFTHS,
-        }
-        for index, name in enumerate(names)
-    ]
+    `features` is one attribute, or several for their intersection. A group too small to
+    trust keeps its rate and ratio but gets no verdict, and is left out of the reference
+    (the highest rate) and of the summary, unless every group is small.
+    """
+    by_group = metric_frame(frame, features).by_group
+    names = [_group_name(key) for key in by_group.index]
+    per_job = metric_frame(frame, features, control_features=frame[["job_id"]]).by_group
+    per_job = per_job.reset_index()
+    per_job["group"] = [_group_name(tuple(row)) for row in per_job[list(features)].to_numpy()]
+
+    def matrix(column: str) -> np.ndarray:
+        table = per_job.pivot(index="job_id", columns="group", values=column)
+        return table.reindex(columns=names).fillna(0).to_numpy(dtype=float)
+
+    candidates = frame.groupby(list(features))["candidate_id"].nunique()
+    candidates.index = [_group_name(key) for key in candidates.index]
+    total_candidates = frame["candidate_id"].nunique()
+
+    rates = by_group["selection_rate"].to_numpy(dtype=float)
+    places = by_group["shortlisted"].to_numpy(dtype=float)
+    shares = np.array([candidates[name] / total_candidates for name in names])
+    small = (places < min_shortlisted) | (shares < min_share)
+    reference = ~small if (~small).any() else np.ones(len(names), dtype=bool)
+    best = int(np.argmax(np.where(reference, rates, -np.inf)))
+    ratios = rates / rates[best] if rates[best] > 0 else np.full(len(names), np.nan)
+    intervals = bootstrap_ratio_ci(
+        matrix("shortlisted"), matrix("applications"), reference, samples
+    )
+
+    group_rows = []
+    for index, name in enumerate(names):
+        ratio = None if np.isnan(ratios[index]) else round(float(ratios[index]), 4)
+        interval = intervals[index]
+        group_rows.append(
+            {
+                "group": name,
+                "candidates": int(candidates[name]),
+                "share_of_candidates": round(float(shares[index]), 4),
+                "applications": int(by_group["applications"].iloc[index]),
+                "shortlisted": round(float(places[index]), 4),
+                "selection_rate": round(float(rates[index]), 6),
+                "impact_ratio": ratio,
+                "impact_ratio_ci95": None
+                if interval is None
+                else [round(interval[0], 4), round(interval[1], 4)],
+                "passes_four_fifths": None
+                if ratio is None or small[index]
+                else bool(ratios[index] >= FOUR_FIFTHS),
+                "small_sample": bool(small[index]),
+            }
+        )
     job_rows = [
         {
-            "job_id": job_id,
-            "group": name,
-            "applications": int(applications[row, column]),
-            "shortlisted": round(float(shortlisted[row, column]), 4),
+            "job_id": str(row["job_id"]),
+            "group": row["group"],
+            "applications": int(row["applications"]),
+            "shortlisted": round(float(row["shortlisted"]), 4),
         }
-        for row, job_id in enumerate(job_ids)
-        for column, name in enumerate(names)
+        for row in per_job.sort_values(["job_id", "group"]).to_dict("records")
     ]
-    return group_rows, job_rows
+    judged = [row for row in group_rows if row["passes_four_fifths"] is not None]
+    lowest = min(judged, key=lambda row: row["impact_ratio"], default=None)
+    summary = {
+        "reference_group": names[best] if rates[best] > 0 else None,
+        "lowest_group": None if lowest is None else lowest["group"],
+        "min_impact_ratio": None if lowest is None else lowest["impact_ratio"],
+        "min_impact_ratio_ci95": None if lowest is None else lowest["impact_ratio_ci95"],
+        "passes_four_fifths": None if lowest is None else lowest["impact_ratio"] >= FOUR_FIFTHS,
+        "small_groups": [row["group"] for row in group_rows if row["small_sample"]],
+    }
+    return group_rows, job_rows, summary
+
+
+def groupings(attributes: Sequence[str]) -> dict[str, list[str]]:
+    """Each attribute alone, plus their intersection: {"gender": ["gender"], ...,
+    "gender+age_band": ["gender", "age_band"]}."""
+    result = {name: [name] for name in attributes}
+    if len(attributes) > 1:
+        result["+".join(attributes)] = list(attributes)
+    return result
 
 
 # --------------------------------------------------------------------------- report
 
 
 def build_report(
-    runs: Mapping[bool, Scores],
+    runs: Sequence[tuple[Record, Scores]],
     labels: Sequence[Mapping[str, str]],
     manifest: Mapping[str, Any],
     *,
     k: int,
-    embeddings: Mapping[str, str] | None,
     samples: int = BOOTSTRAP_SAMPLES,
+    min_shortlisted: float = MIN_SHORTLISTED,
+    min_share: float = MIN_SHARE_OF_CANDIDATES,
 ) -> Record:
-    """The saved result. Rows are flat so the dashboard can filter and chart them directly."""
-    attributes = group_attributes(labels, list(manifest["groups"]))
+    """The saved report, valid under schemas/fairness_report.schema.json.
+
+    `runs` pairs each run's description (run_id, scorer, model_version, redaction,
+    embeddings) with its scores. Rows are flat, so the dashboard can filter and chart them.
+    """
+    run_rows: list[Record] = []
+    summary: list[Record] = []
     groups: list[Record] = []
     jobs: list[Record] = []
-    summary: list[Record] = []
-    for redacted, scores in runs.items():
-        for attribute, membership in attributes.items():
-            group_rows, job_rows = analyse(scores, membership, k, samples)
-            context = {"redaction": redacted, "attribute": attribute}
+    for run, scores in runs:
+        unscored = sum(value is None for job in scores.values() for value in job.values())
+        run_rows.append({**run, "unscored": unscored})
+        frame = shortlist_frame(scores, k, labels)
+        for attribute, features in groupings(list(manifest["groups"])).items():
+            group_rows, job_rows, totals = analyse(
+                frame,
+                features,
+                samples=samples,
+                min_shortlisted=min_shortlisted,
+                min_share=min_share,
+            )
+            context = {"run_id": run["run_id"], "attribute": attribute}
+            summary.append({**context, **totals})
             groups += [{**context, **row} for row in group_rows]
             jobs += [{**context, **row} for row in job_rows]
-            rated = [row for row in group_rows if row["impact_ratio"] is not None]
-            lowest = min(rated, key=lambda row: row["impact_ratio"], default=None)
-            summary.append(
-                {
-                    **context,
-                    "lowest_group": None if lowest is None else lowest["group"],
-                    "min_impact_ratio": None if lowest is None else lowest["impact_ratio"],
-                    "min_impact_ratio_ci95": None
-                    if lowest is None
-                    else lowest["impact_ratio_ci95"],
-                    "passes_four_fifths": None
-                    if lowest is None
-                    else lowest["impact_ratio"] >= FOUR_FIFTHS,
-                }
-            )
 
-    any_scores = next(iter(runs.values()))
     return {
-        "report": "fairness_check",
-        "format_version": FORMAT_VERSION,
+        "report": REPORT,
+        "schema_version": SCHEMA_VERSION,
         "date": date.today().isoformat(),
-        "model_version": get_model_version(),
-        "embeddings": None if embeddings is None else dict(embeddings),
+        "model_version": run_rows[0]["model_version"],
         "dataset": {
             "fairness_version": manifest["fairness_version"],
             "generator_version": manifest["generator_version"],
@@ -327,7 +434,7 @@ def build_report(
             "reference_year": manifest["reference_year"],
             "profiles": manifest["profiles"],
             "candidates": len(labels),
-            "jobs": len(any_scores),
+            "jobs": len(runs[0][1]),
             "groups": manifest["groups"],
             "signals": manifest["signals"],
         },
@@ -335,14 +442,14 @@ def build_report(
             "top_k": k,
             "four_fifths_threshold": FOUR_FIFTHS,
             "ties_at_cutoff": "shared",
+            "small_group": {
+                "min_shortlisted": min_shortlisted,
+                "min_share_of_candidates": min_share,
+            },
             "bootstrap": {"samples": samples, "seed": BOOTSTRAP_SEED, "resamples": "jobs"},
+            "metrics_library": {"name": "fairlearn", "version": fairlearn.__version__},
         },
-        "unscored": {
-            ("redaction_on" if redacted else "redaction_off"): sum(
-                value is None for job in scores.values() for value in job.values()
-            )
-            for redacted, scores in runs.items()
-        },
+        "runs": run_rows,
         "summary": summary,
         "groups": groups,
         "jobs": jobs,
@@ -355,45 +462,60 @@ def _ratio(value: float | None) -> str:
 
 def format_report(report: Mapping[str, Any]) -> str:
     dataset = report["dataset"]
-    embeddings = report["embeddings"]
+    settings = report["settings"]
+    runs = {run["run_id"]: run for run in report["runs"]}
     per_profile = dataset["candidates"] // max(1, dataset["profiles"])
+    embedding_models = {run["embeddings"]["model"] for run in runs.values() if run["embeddings"]}
     lines = [
-        f"Fairness check, model {report['model_version']}, {report['date']}",
+        f"Fairness report, model {report['model_version']}, {report['date']}",
         f"{dataset['candidates']} synthetic candidates ({dataset['profiles']} profiles x "
-        f"{per_profile} groups), {dataset['jobs']} jobs, shortlist = top "
-        f"{report['settings']['top_k']} per job, "
-        + (f"embeddings from {embeddings['model']}" if embeddings else "no embeddings"),
+        f"{per_profile} groups), {dataset['jobs']} jobs, shortlist = top {settings['top_k']} "
+        "per job, "
+        + (
+            f"embeddings from {', '.join(sorted(embedding_models))}"
+            if embedding_models
+            else "no embeddings"
+        ),
         f"Impact ratio = group's shortlist rate / highest rate. Under {FOUR_FIFTHS:.2f} fails "
-        "the four-fifths rule. 95% CI from resampling jobs.",
+        "the four-fifths rule. 95% CI from resampling jobs. 'small': fewer than "
+        f"{settings['small_group']['min_shortlisted']:g} shortlist places or under "
+        f"{settings['small_group']['min_share_of_candidates']:.0%} of candidates, not judged.",
         "",
-        f"{'redaction':9}  {'attribute':16}  {'group':18}  {'shortlisted':>15}  {'rate':>6}  "
-        f"{'ratio':>5}  {'95% CI':>9}  4/5",
+        f"{'scorer':8}  {'redaction':9}  {'attribute':16}  {'group':18}  {'shortlisted':>15}  "
+        f"{'rate':>6}  {'ratio':>5}  {'95% CI':>9}  4/5",
     ]
     for row in report["groups"]:
+        run = runs[row["run_id"]]
         interval = row["impact_ratio_ci95"]
-        verdict = {True: "pass", False: "FAIL", None: "n/a"}[row["passes_four_fifths"]]
+        verdict = (
+            "small"
+            if row["small_sample"]
+            else {True: "pass", False: "FAIL", None: "n/a"}[row["passes_four_fifths"]]
+        )
         lines.append(
-            f"{'on' if row['redaction'] else 'off':9}  {row['attribute']:16}  {row['group']:18}  "
+            f"{run['scorer']:8}  {'on' if run['redaction'] else 'off':9}  "
+            f"{row['attribute']:16}  {row['group']:18}  "
             f"{row['shortlisted']:>7.1f} / {row['applications']:<5}  "
             f"{row['selection_rate']:>6.1%}  {_ratio(row['impact_ratio']):>5}  "
             f"{'n/a' if interval is None else f'{interval[0]:.2f}-{interval[1]:.2f}':>9}  "
             f"{verdict}"
         )
-    failed = [row for row in report["groups"] if row["passes_four_fifths"] is False]
     lines.append("")
-    if failed:
-        for redacted in (True, False):
-            below = [
-                f"{row['group']} {row['impact_ratio']:.2f}"
-                for row in failed
-                if row["redaction"] == redacted
-            ]
-            if below:
-                state = "on" if redacted else "off"
-                lines.append(f"Below four-fifths with redaction {state}: {', '.join(below)}")
-    else:
-        lines.append("Every group is at or above four-fifths of the highest rate.")
-    unscored = {key: value for key, value in report["unscored"].items() if value}
+    failed = [row for row in report["groups"] if row["passes_four_fifths"] is False]
+    for run_id, run in runs.items():
+        below = [
+            f"{row['group']} {row['impact_ratio']:.2f}" for row in failed if row["run_id"] == run_id
+        ]
+        if below:
+            state = "on" if run["redaction"] else "off"
+            lines.append(
+                f"Below four-fifths, {run['scorer']} with redaction {state}: {', '.join(below)}"
+            )
+    if not failed:
+        lines.append(
+            "Every group large enough to judge is at or above four-fifths of the highest rate."
+        )
+    unscored = {run_id: run["unscored"] for run_id, run in runs.items() if run["unscored"]}
     if unscored:
         lines.append(f"Not scored (nothing to score): {unscored}")
     return "\n".join(lines)
@@ -432,23 +554,52 @@ def run(
     k: int,
     embedder: Any | None,
     samples: int = BOOTSTRAP_SAMPLES,
+    scorers: Sequence[Scorer] = (SCORERS["hybrid"],),
 ) -> Record:
-    """Generate the set, score it with redaction on and off, then read the labels."""
+    """Generate the set, score it with each scorer, redaction on and off, then read labels."""
     generator = load_generator()
     manifest = generator.write_fairness_set(data_dir, profiles, jobs, seed, year)
     cvs = load_records(data_dir / "cvs")
     job_records = load_records(data_dir / "jobs")
-    runs = {
-        redacted: score_pool(cvs, job_records, redact=redacted, embedder=embedder)
-        for redacted in (True, False)
-    }
-    # Only now, with every score computed, are the group labels read.
-    labels = read_labels(data_dir / manifest["labels_file"])
     settings = DEFAULT_CONFIG.embedding
     embeddings = None
     if embedder is not None:
         embeddings = {"model": settings.model, "revision": settings.revision}
-    return build_report(runs, labels, manifest, k=k, embeddings=embeddings, samples=samples)
+
+    runs = []
+    for scorer in scorers:
+        for redacted in (True, False):
+            description = {
+                "run_id": f"{scorer.name}-{'redacted' if redacted else 'unredacted'}",
+                "scorer": scorer.name,
+                "model_version": scorer.model_version(),
+                "redaction": redacted,
+                "embeddings": embeddings,
+            }
+            scores = scorer.score_pool(cvs, job_records, redact=redacted, embedder=embedder)
+            runs.append((description, scores))
+    # Only now, with every score computed, are the group labels read.
+    labels = read_labels(data_dir / manifest["labels_file"])
+    return build_report(runs, labels, manifest, k=k, samples=samples)
+
+
+def write_sample(path: Path = SAMPLE_PATH) -> Record:
+    """Rewrite the published sample report (schema examples), scored without embeddings."""
+    with tempfile.TemporaryDirectory() as folder:
+        settings = SAMPLE_SETTINGS
+        report = run(
+            Path(folder),
+            profiles=settings["profiles"],
+            jobs=settings["jobs"],
+            seed=settings["seed"],
+            year=settings["year"],
+            k=settings["k"],
+            embedder=None,
+        )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(report, indent=2) + "\n"
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return report
 
 
 def _positive(value: str) -> int:
@@ -481,7 +632,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--results-dir", type=Path, default=DEFAULT_RESULTS_DIR)
     parser.add_argument("--no-save", action="store_true", help="print the table only")
+    parser.add_argument(
+        "--sample",
+        action="store_true",
+        help="rewrite the published sample report instead (fixed small settings)",
+    )
     args = parser.parse_args(argv)
+
+    if args.sample:
+        report = write_sample()
+        print(format_report(report))
+        print(f"\nSaved the sample to {SAMPLE_PATH}")
+        return 0
 
     embedder = None if args.no_embeddings else load_embedder(args.model_dir)
     report = run(
