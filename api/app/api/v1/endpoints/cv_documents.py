@@ -3,6 +3,7 @@
 import hashlib
 import uuid
 from pathlib import PureWindowsPath
+from typing import Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile, status
@@ -59,9 +60,14 @@ def _enqueue_extraction(db: Session, queue: JobQueue, document: CvDocument) -> N
         db.refresh(document)
 
 
-def _get_candidate_or_404(db: Session, candidate_id: uuid.UUID) -> Candidate:
+def _get_candidate_or_404(
+    db: Session, candidate_id: uuid.UUID, *, lock: Literal["share", "update"] | None = None
+) -> Candidate:
     """Load a candidate through the tenant-scoped session; other orgs' candidates look missing."""
-    candidate = db.query(Candidate).filter(Candidate.id == candidate_id).first()
+    query = db.query(Candidate).filter(Candidate.id == candidate_id)
+    if lock is not None:
+        query = query.with_for_update(read=lock == "share")
+    candidate = query.first()
     if candidate is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -70,9 +76,15 @@ def _get_candidate_or_404(db: Session, candidate_id: uuid.UUID) -> Candidate:
     return candidate
 
 
-def _get_document_or_404(db: Session, candidate_id: uuid.UUID, cv_id: uuid.UUID) -> CvDocument:
+def _get_document_or_404(
+    db: Session,
+    candidate_id: uuid.UUID,
+    cv_id: uuid.UUID,
+    *,
+    lock_candidate: Literal["share", "update"] | None = None,
+) -> CvDocument:
     """Load one of the candidate's CV documents through the tenant-scoped session."""
-    _get_candidate_or_404(db, candidate_id)
+    _get_candidate_or_404(db, candidate_id, lock=lock_candidate)
     document = (
         db.query(CvDocument)
         .filter(CvDocument.id == cv_id, CvDocument.candidate_id == candidate_id)
@@ -112,7 +124,7 @@ def upload_cv(
 
     The file is judged by its content, not its name or declared type.
     """
-    candidate = _get_candidate_or_404(db, id)
+    candidate = _get_candidate_or_404(db, id, lock="update")
 
     data = file.file.read(settings.MAX_CV_SIZE_BYTES + 1)
     if len(data) > settings.MAX_CV_SIZE_BYTES:
@@ -225,7 +237,7 @@ def retry_cv_extraction(
     A document still waiting or in progress is queued again as it is, which recovers
     one whose job was lost. A document that already has its text returns 409.
     """
-    document = _get_document_or_404(db, id, cv_id)
+    document = _get_document_or_404(db, id, cv_id, lock_candidate="update")
     if document.status not in _RETRYABLE:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -276,7 +288,7 @@ def download_cv(
 
     This endpoint is the only way to read a CV file, and each download is audited.
     """
-    document = _get_document_or_404(db, id, cv_id)
+    document = _get_document_or_404(db, id, cv_id, lock_candidate="share")
     try:
         data = storage.read(document.storage_key)
     except StorageError:
@@ -296,15 +308,14 @@ def download_cv(
         details={"candidate_id": str(document.candidate_id)},
         request=request,
     )
+    quoted_filename = quote(document.original_filename)
     db.commit()
 
     return Response(
         content=data,
         media_type=_PDF_CONTENT_TYPE,
         headers={
-            "Content-Disposition": (
-                f"attachment; filename*=UTF-8''{quote(document.original_filename)}"
-            ),
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quoted_filename}",
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "private, no-store",
         },

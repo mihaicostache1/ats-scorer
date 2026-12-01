@@ -107,6 +107,26 @@ def test_alembic_migration_lifecycle() -> None:
     with engine.connect() as conn:
         assert conn.scalar(text("SELECT embedding_ready FROM candidates")) is True
 
+    command.downgrade(alembic_cfg, "014_candidate_deletions")
+    with engine.begin() as conn:
+        conn.execute(
+            text("""
+                INSERT INTO candidate_deletions
+                    (id, org_id, candidate_id, status, storage_keys, attempts)
+                SELECT gen_random_uuid(), id, gen_random_uuid(), 'failed', '["legacy/cv.pdf"]', 3
+                FROM organizations WHERE slug = 'migration-test'
+            """)
+        )
+    command.upgrade(alembic_cfg, "head")
+    with engine.connect() as conn:
+        receipt = conn.execute(
+            text("""
+                SELECT status, storage_keys, attempts, next_attempt_at <= now()
+                FROM candidate_deletions
+            """)
+        ).one()
+        assert receipt == ("retrying", ["legacy/cv.pdf"], 3, True)
+
     # Verify downgrade again to test clean rollback
     command.downgrade(alembic_cfg, "base")
 

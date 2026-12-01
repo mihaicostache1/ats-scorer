@@ -4,14 +4,12 @@ Everything here is pure (bytes in, text out) so it can run in a worker thread an
 tested without a database or a queue.
 """
 
-import io
 import re
+import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 
 import pymupdf
-import pytesseract
-from PIL import Image
 
 from app.core.config import settings
 
@@ -77,20 +75,20 @@ class _Block:
 
 
 def tesseract_ocr(png: bytes) -> str:
-    """Run Tesseract on a rendered page."""
-    if settings.TESSERACT_CMD:
-        pytesseract.pytesseract.tesseract_cmd = settings.TESSERACT_CMD
+    """Send the rendered CV page through pipes so it never becomes a temporary file."""
     try:
-        with Image.open(io.BytesIO(png)) as image:
-            text: str = pytesseract.image_to_string(
-                image, lang=settings.OCR_LANGUAGE, timeout=settings.OCR_PAGE_TIMEOUT_SECONDS
-            )
-    except pytesseract.TesseractNotFoundError as exc:
-        raise OcrUnavailableError("Tesseract is not installed") from exc
-    except (pytesseract.TesseractError, RuntimeError) as exc:
-        # pytesseract raises RuntimeError when the page timeout is reached.
-        raise OcrUnavailableError(f"Tesseract failed: {exc}") from exc
-    return text
+        result = subprocess.run(
+            [settings.TESSERACT_CMD or "tesseract", "stdin", "stdout", "-l", settings.OCR_LANGUAGE],
+            input=png,
+            capture_output=True,
+            check=True,
+            timeout=settings.OCR_PAGE_TIMEOUT_SECONDS or None,
+        )
+    except FileNotFoundError:
+        raise OcrUnavailableError("Tesseract is not installed") from None
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        raise OcrUnavailableError("Tesseract could not read the page") from None
+    return result.stdout.decode("utf-8", errors="replace")
 
 
 def _find_gutter(blocks: list[_Block], width: float, height: float) -> float | None:
