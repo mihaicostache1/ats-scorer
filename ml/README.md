@@ -5,7 +5,7 @@
 | `ats_scoring/` | The scoring package the backend imports. Installed with `pip install -e ml/` |
 | `tests/` | Unit tests for `ats_scoring` |
 | `benchmarks/` | Speed measurement for the scorer and the skill normalizer |
-| `evaluation/` | Hand-rated candidate/job pairs and evaluation results ([how it works](../docs/ml/evaluation.md)) |
+| `evaluation/` | Hand-rated candidate/job pairs and evaluation results ([how it works](../docs/ml/evaluation.md)), and the fairness report, shortlist rates by group with Fairlearn, `fairness_check.py` ([how it works](../docs/ml/fairness-check.md)) |
 | `synthetic/` | Script that generates the synthetic CV and job dataset ([README](synthetic/README.md)) |
 | `embedding_spike/` | Experiments behind the embedding-model decision ([README](embedding_spike/README.md)) |
 
@@ -23,6 +23,7 @@ From the repository root:
 pip install -e ml/                  # the package (scoring needs nothing more)
 pip install -e "ml/[dev]"           # plus pytest, ruff and jsonschema
 pip install -e "ml/[embeddings]"    # to compute embeddings: sentence-transformers and PyTorch, about 2 GB
+pip install -e "ml/[fairness]"      # the fairness report: Fairlearn and the synthetic generator
 ```
 
 ### Use
