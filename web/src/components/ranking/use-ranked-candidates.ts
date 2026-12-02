@@ -4,6 +4,7 @@ import * as React from "react";
 import { getRankedCandidates } from "@/api";
 import type { components } from "@/api/generated/schema";
 import { NETWORK_ERROR_MESSAGE, parseApiFailure } from "@/lib/api-error";
+import { EMPTY_FILTERS, toApiQuery, type RankedFilters } from "./ranked-filters";
 
 export type RankedCandidatesResponse = components["schemas"]["RankedCandidatesResponse"];
 export type RankedCandidate = components["schemas"]["RankedCandidate"];
@@ -16,8 +17,8 @@ export interface RankedQuery {
   rankedPage: number;
   reviewPage: number;
   unrankedPage: number;
-  /** Only applications in this stage (F-16 stage tabs). */
-  stageId?: string;
+  /** Stage filter (F-16) plus score, skill, experience filters and sort (F-17). */
+  filters?: RankedFilters;
 }
 
 export type RankedState =
@@ -32,8 +33,10 @@ export function useRankedCandidates({
   rankedPage,
   reviewPage,
   unrankedPage,
-  stageId,
+  filters = EMPTY_FILTERS,
 }: RankedQuery) {
+  // A stable key, so a new object with the same filters doesn't refetch.
+  const query = JSON.stringify(toApiQuery(filters));
   const [state, setState] = React.useState<RankedState>({ phase: "loading" });
   const [attempt, setAttempt] = React.useState(0);
   const latest = React.useRef(0);
@@ -48,7 +51,7 @@ export function useRankedCandidates({
           review_page: reviewPage,
           unranked_page: unrankedPage,
           per_page: RANKED_PAGE_SIZE,
-          ...(stageId ? { stage_id: stageId } : {}),
+          ...(JSON.parse(query) as ReturnType<typeof toApiQuery>),
         });
         next = data
           ? { phase: "success", data, refreshing: false }
@@ -70,7 +73,7 @@ export function useRankedCandidates({
       );
     });
     void run();
-  }, [jobId, rankedPage, reviewPage, unrankedPage, stageId, attempt]);
+  }, [jobId, rankedPage, reviewPage, unrankedPage, query, attempt]);
 
   const refetch = React.useCallback(() => setAttempt((n) => n + 1), []);
 

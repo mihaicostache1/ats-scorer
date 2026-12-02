@@ -29,7 +29,17 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton, SkeletonTableRow } from "@/components/ui/skeleton";
 import { formatDate } from "@/lib/format";
 import { staggerStyle } from "@/lib/motion";
-import { buildUrl, parseOneOf, parsePositiveInt } from "@/lib/url-state";
+import { buildUrl, parsePositiveInt } from "@/lib/url-state";
+import { RankedFiltersBar, type FilterChange } from "./ranked-filters-bar";
+import {
+  DEFAULT_SORT,
+  filterParams,
+  hasActiveFilters,
+  hasFitFilter,
+  parseRankedFilters,
+  sameFilters,
+  type RankedSort,
+} from "./ranked-filters";
 import { cn } from "@/lib/utils";
 import {
   RANKED_PAGE_SIZE,
@@ -39,8 +49,19 @@ import {
   type RankedGroup,
 } from "./use-ranked-candidates";
 
-/** URL query param for the stage filter (F-16). */
-const STAGE_PARAM = "stage";
+const RANKED_DESCRIPTION: Record<RankedSort, string> = {
+  score_desc:
+    "Sorted by score for this job, highest first. The order within a band matters as much as the band.",
+  score_asc: "Sorted by score for this job, lowest first.",
+  newest: "Sorted by application date, newest first. Scores are shown as stored.",
+  oldest: "Sorted by application date, oldest first. Scores are shown as stored.",
+};
+
+/** Drops empty values, for rebuilding search params from `filterParams`. */
+const cleanParams = (params: Record<string, string | undefined>) =>
+  Object.fromEntries(
+    Object.entries(params).filter((entry): entry is [string, string] => entry[1] !== undefined)
+  );
 
 /** URL query param for each group's page (the same names the API uses). */
 const PAGE_PARAM = {
@@ -322,18 +343,26 @@ function explainCol({ onExplain }: RowActions): Column {
   };
 }
 
-function rankedColumns(page: number, actions: RowActions): Column[] {
+/**
+ * `showRank` is off when the list isn't sorted by score from the top (F-17): a row's position is
+ * then not its rank. The score itself is always shown as stored.
+ */
+function rankedColumns(page: number, actions: RowActions, showRank = true): Column[] {
   return [
-    {
-      key: "rank",
-      header: "#",
-      className: "w-12",
-      cell: (_, i) => (
-        <span className="text-muted-foreground font-mono text-[13px] tabular-nums">
-          #{(page - 1) * RANKED_PAGE_SIZE + i + 1}
-        </span>
-      ),
-    },
+    ...(showRank
+      ? [
+          {
+            key: "rank",
+            header: "#",
+            className: "w-12",
+            cell: (_: RankedCandidate, i: number) => (
+              <span className="text-muted-foreground font-mono text-[13px] tabular-nums">
+                #{(page - 1) * RANKED_PAGE_SIZE + i + 1}
+              </span>
+            ),
+          },
+        ]
+      : []),
     {
       key: "candidate",
       header: "Candidate",
@@ -437,22 +466,27 @@ export function RankedCandidates({ jobId }: { jobId: string }) {
     () => (stagesState.phase === "success" ? stagesState.data : []),
     [stagesState]
   );
-  const stageParam = searchParams.get(STAGE_PARAM) ?? undefined;
-  const stageFilter =
-    stagesState.phase === "success"
-      ? parseOneOf(
-          stageParam ?? null,
-          stages.map((stage) => stage.id)
-        )
-      : stageParam;
   const stageCounts = useStageCounts(jobId, stages);
+
+  // F-17: stage, score, skill, experience and sort, all from the URL. Values the job doesn't offer
+  // are dropped once its stages and skills are known.
+  const skills =
+    jobState.phase === "success"
+      ? (jobState.job.required_skills ?? [])
+      : jobState.phase === "error"
+        ? []
+        : null;
+  const stageIds = stagesState.phase === "loading" ? null : stages.map((stage) => stage.id);
+  const filters = parseRankedFilters(searchParams, { skills, stageIds });
+  const asWritten = parseRankedFilters(searchParams, { skills: null, stageIds: null });
+  const stageFilter = filters.stage;
 
   const { state, refetch } = useRankedCandidates({
     jobId,
     rankedPage: pages.ranked,
     reviewPage: pages.needs_manual_review,
     unrankedPage: pages.unranked,
-    stageId: stageFilter,
+    filters,
   });
 
   const { overrides, pending, move, announcer } = useStageMove({
@@ -464,15 +498,31 @@ export function RankedCandidates({ jobId }: { jobId: string }) {
     onFailed: ({ from, to }) => stageCounts.adjust(to.id, from.id),
   });
 
+  // Every URL this page builds carries the filters; a filter change also resets the pages.
+  const filterKey = JSON.stringify(filterParams(filters));
   const go = React.useCallback(
     (
-      next: Partial<Record<RankedGroup, number>> & { stage?: string | null },
+      next: Partial<Record<RankedGroup, number>> & { filters?: FilterChange },
       mode: "push" | "replace" = "push"
     ) => {
+      const current = JSON.parse(filterKey) as Record<string, string | undefined>;
       const merged = { ...pages, ...next };
-      const stage = next.stage === undefined ? stageFilter : (next.stage ?? undefined);
+      if (next.filters) {
+        merged.ranked = 1;
+        merged.needs_manual_review = 1;
+        merged.unranked = 1;
+      }
+      const nextFilters = next.filters
+        ? filterParams({
+            ...parseRankedFilters(new URLSearchParams(cleanParams(current)), {
+              skills: null,
+              stageIds: null,
+            }),
+            ...next.filters,
+          })
+        : current;
       const url = buildUrl(pathname, {
-        [STAGE_PARAM]: stage,
+        ...nextFilters,
         [PAGE_PARAM.ranked]: merged.ranked > 1 ? merged.ranked : undefined,
         [PAGE_PARAM.needs_manual_review]:
           merged.needs_manual_review > 1 ? merged.needs_manual_review : undefined,
@@ -482,15 +532,22 @@ export function RankedCandidates({ jobId }: { jobId: string }) {
       else router.push(url, { scroll: false });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `pages` is derived from these three.
-    [pathname, router, stageFilter, pages.ranked, pages.needs_manual_review, pages.unranked]
+    [pathname, router, filterKey, pages.ranked, pages.needs_manual_review, pages.unranked]
+  );
+  const changeFilters = React.useCallback(
+    (change: FilterChange, mode: "push" | "replace") => go({ filters: change }, mode),
+    [go]
+  );
+  const clearAll = React.useCallback(
+    () => router.push(pathname, { scroll: false }),
+    [router, pathname]
   );
 
-  // An unknown `?stage=` (another job's, or a typo) is dropped once the stages are known.
+  // A stage or skill the job doesn't have (another job's, or a typo) is dropped from the URL.
+  const needsFix = skills !== null && stageIds !== null && !sameFilters(asWritten, filters);
   React.useEffect(() => {
-    if (stagesState.phase === "success" && stageParam && stageFilter === undefined) {
-      go({ stage: null }, "replace");
-    }
-  }, [stagesState.phase, stageParam, stageFilter, go]);
+    if (needsFix) go({}, "replace");
+  }, [needsFix, go]);
 
   const actions: RowActions = {
     onExplain: setExplaining,
@@ -601,35 +658,58 @@ export function RankedCandidates({ jobId }: { jobId: string }) {
     ranked.ranked.pagination.total_items +
     ranked.needs_manual_review.pagination.total_items +
     ranked.unranked.pagination.total_items;
+  const filtering = hasActiveFilters({ ...filters, sort: DEFAULT_SORT });
+  const onlyStage = stageFilter !== undefined && !hasFitFilter(filters);
+  // All of the job's candidates, whatever the filters: the stage counts add up to it.
+  const jobTotal = stageCounts.counts
+    ? Object.values(stageCounts.counts).reduce((sum, n) => sum + n, 0)
+    : null;
 
   return (
     <div className="space-y-6">
       {header}
       <AdvisoryPanel note={ranked.advisory_note} />
 
-      {stages.length > 0 && (total > 0 || stageFilter) && (
+      {stages.length > 0 && (total > 0 || filtering) && (
         <StageTabs
           stages={stages}
           counts={stageCounts.counts}
           failed={stageCounts.failed}
           selected={stageFilter}
-          onSelect={(stage) =>
-            go({ stage: stage ?? null, ranked: 1, needs_manual_review: 1, unranked: 1 })
-          }
+          onSelect={(stage) => changeFilters({ stage }, "push")}
         />
       )}
 
-      {total === 0 && stageFilter ? (
+      {(total > 0 || filtering) && (
+        <RankedFiltersBar
+          filters={filters}
+          skills={skills}
+          shown={total}
+          total={jobTotal}
+          onChange={changeFilters}
+          onClearAll={clearAll}
+        />
+      )}
+
+      {total === 0 && filtering ? (
         <EmptyState
           icon={Users}
-          title={`No candidates in ${stages.find((s) => s.id === stageFilter)?.name ?? "this stage"}`}
-          description="Choose another stage, or show every stage."
+          title={
+            onlyStage
+              ? `No candidates in ${stages.find((s) => s.id === stageFilter)?.name ?? "this stage"}`
+              : "No candidates match these filters"
+          }
+          description={
+            onlyStage
+              ? "Choose another stage, or show every stage."
+              : "Try a lower minimum score or fewer filters. Filters never change a score."
+          }
           action={
             <Button
               variant="outline"
-              onClick={() => go({ stage: null, ranked: 1, needs_manual_review: 1, unranked: 1 })}
+              onClick={onlyStage ? () => changeFilters({ stage: undefined }, "push") : clearAll}
             >
-              Show all stages
+              {onlyStage ? "Show all stages" : "Clear all filters"}
             </Button>
           }
         />
@@ -653,9 +733,13 @@ export function RankedCandidates({ jobId }: { jobId: string }) {
           <GroupSection
             group="ranked"
             title="Ranked"
-            description="Sorted by score for this job, highest first. The order within a band matters as much as the band."
+            description={RANKED_DESCRIPTION[filters.sort]}
             data={ranked}
-            columns={rankedColumns(ranked.ranked.pagination.page, actions)}
+            columns={rankedColumns(
+              ranked.ranked.pagination.page,
+              actions,
+              filters.sort === DEFAULT_SORT
+            )}
             noun={["ranked candidate", "ranked candidates"]}
             empty="No candidates have a score for this job yet."
             refreshing={refreshing}
