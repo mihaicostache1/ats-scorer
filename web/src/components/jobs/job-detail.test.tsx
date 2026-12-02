@@ -178,3 +178,16 @@ describe("JobDetail candidate scores (F-18)", () => {
     ).toHaveTextContent("Scores up to date · last computed");
   });
 });
+
+describe("JobDetail for a viewer (F-19)", () => {
+  it("offers the read-only shortlist and no write controls", async () => {
+    session.can.mockReturnValue(false);
+    render(<JobDetail id={open.id} />);
+    expect(await screen.findByRole("link", { name: "Shortlist" })).toHaveAttribute(
+      "href",
+      `/jobs/${open.id}/shortlist`
+    );
+    expect(screen.queryByRole("link", { name: /edit|ranked/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /publish|close|archive|reopen/i })).toBeNull();
+  });
+});
