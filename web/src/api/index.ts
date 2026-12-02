@@ -113,6 +113,19 @@ export function getRankedCandidates(
   return apiClient.GET("/jobs/{id}/ranked-candidates", { params: { path: { id }, query } });
 }
 
+export function getJobShortlist(
+  id: string,
+  query?: operations["getJobShortlist"]["parameters"]["query"]
+) {
+  return apiClient.GET("/jobs/{id}/shortlist", { params: { path: { id }, query } });
+}
+
+export function compareJobApplications(id: string, applicationIds: string[]) {
+  return apiClient.GET("/jobs/{id}/compare", {
+    params: { path: { id }, query: { application_ids: applicationIds } },
+  });
+}
+
 // ─── Candidates ───────────────────────────────────────────────────────────────
 
 export function listCandidates(params?: {
@@ -131,6 +144,12 @@ export function createCandidate(body: components["schemas"]["CreateCandidateRequ
 
 export function getCandidate(id: string) {
   return apiClient.GET("/candidates/{id}", { params: { path: { id } } });
+}
+
+export function listSimilarCandidates(id: string, limit?: number) {
+  return apiClient.GET("/candidates/{id}/similar", {
+    params: { path: { id }, query: { limit } },
+  });
 }
 
 export function updateCandidate(id: string, body: components["schemas"]["UpdateCandidateRequest"]) {

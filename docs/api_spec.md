@@ -308,6 +308,25 @@ or an older model puts a previous numeric result in `rescoring` with its origina
 and timestamp. Manual review rows have null score and band. Score, skill, and experience filters
 require a current score. Reads never recompute an outcome. See the [OpenAPI draft](openapi.yaml).
 
+#### `GET /api/v1/jobs/{id}/shortlist`
+
+Returns the same three groups as the ranking endpoint, limited to applications in Shortlisted
+(`screening`), Interview, Offer or Hired. Viewers can open score details for these applications.
+The `page` and `per_page` parameters apply to each group.
+
+The same viewer policy applies to application lists, application details, history, scores, candidate
+profiles and CV reads. A candidate is visible when at least one of their applications is shortlisted.
+Each application must independently meet the stage requirement, even if the candidate is shortlisted
+for another job. Out-of-scope records return `404`.
+
+#### `GET /api/v1/jobs/{id}/compare`
+
+Pass `application_ids` two or three times with distinct application UUIDs from this job.
+The response preserves the order of the IDs and returns recognized skill labels from redacted CV data,
+total experience in years, and the stored numeric score breakdown. It omits free text, identities and
+raw skill phrases. Viewers can compare applications in their shortlist. Any unavailable application
+causes the request to return `404`.
+
 ### 2.3 Candidates & CV Upload
 
 #### `POST /api/v1/candidates`
@@ -373,7 +392,8 @@ candidate email uniqueness constraint with a nonunique index. A downgrade refuse
 while an organization has repeated emails; it never deletes or merges records to restore uniqueness.
 
 #### `GET /api/v1/candidates`
-Lists the organization's candidates in the standard pagination envelope. Any role can read.
+Lists the organization's candidates in the standard pagination envelope. Viewers see candidates
+with at least one shortlisted application.
 
 | Query param | Values | Default |
 | --- | --- | --- |
@@ -384,7 +404,16 @@ Lists the organization's candidates in the standard pagination envelope. Any rol
 | `sort_order` | `asc`, `desc` | `desc` |
 
 #### `GET /api/v1/candidates/{id}`
-Returns one candidate. Any role can read. A candidate in another organization returns `404`.
+Returns one accessible candidate. A candidate outside the caller's organization or viewer scope
+returns `404`.
+
+#### `GET /api/v1/candidates/{id}/similar`
+
+Admins and recruiters can find the nearest candidates in their organization using pgvector cosine
+similarity on current-model embeddings. The response includes `candidate_id`, `full_name`,
+`similarity` from −1 to 1, and `shared_skills` with common canonical skill labels. The source
+candidate is excluded. `limit` defaults to 10 and accepts 1–50. A source without a usable current
+embedding returns an empty list.
 
 #### `POST /api/v1/candidates/{id}/cv`
 Uploads a PDF CV for an existing candidate and queues it for processing. Requires the `admin` or `recruiter` role. A candidate can have several CVs.
@@ -456,16 +485,16 @@ When `status` is `failed`, `error_code` and `error_message` say why:
 | `queue_unavailable` | The file was saved but could not be queued |
 
 #### `GET /api/v1/candidates/{id}/cv`
-Lists the candidate's CV documents, newest first. Any role can read.
+Lists the candidate's CV documents, newest first, subject to the same visibility as the candidate.
 
 #### `GET /api/v1/candidates/{id}/cv/{cv_id}`
-Returns one CV document; poll it to follow the processing `status`. Any role can read.
+Returns one accessible CV document. Poll it to follow the processing `status`.
 
 #### `POST /api/v1/candidates/{id}/cv/{cv_id}/retry`
 Queues a document for text extraction again. Requires the `admin` or `recruiter` role. No request body. A `failed` document is reset to `queued` with `attempts` 0 and its error cleared. A document that is still `queued` or `extracting` is queued again unchanged, which recovers one whose job was lost. Any other status returns `409`. Returns the document (`200 OK`).
 
 #### `GET /api/v1/candidates/{id}/cv/{cv_id}/download`
-Returns the PDF (`Content-Type: application/pdf`, sent as an attachment). Any role in the organization that owns the candidate can download; everyone else gets `404`. This endpoint is the only way to read a CV file: files are not served from any public path. Uploads, downloads and retries of a failed document are recorded as audit events (`upload_cv`, `download_cv`, `retry_cv`).
+Returns the PDF (`Content-Type: application/pdf`, sent as an attachment) for an accessible candidate. A candidate outside the caller's organization or viewer scope returns `404`. Uploads, downloads and retries of a failed document are recorded as audit events (`upload_cv`, `download_cv`, `retry_cv`).
 
 #### `PATCH /api/v1/candidates/{id}`
 Partially updates a candidate's `full_name`, `email`, `phone`, `location` or `consent_given_at`; fields left out are unchanged. `phone`, `location` and `consent_given_at` can be cleared with `null`. Requires the `admin` or `recruiter` role. Returns the full candidate (`200 OK`).
@@ -595,7 +624,7 @@ Admins can permanently remove a candidate and their applications, stage history,
 - `204 No Content` means the database and file deletion are complete.
 - `404 Not Found` means the candidate has already been fully deleted or is outside the caller's organization.
 
-Candidate-related audit events use the candidate UUID as a pseudonym. They retain staff request metadata and operational details such as changed field names, replacing related application and CV target IDs with the pseudonym and removing candidate values from event details. The deletion entry records the admin, their IP address and user agent, and counts of deleted applications and files scheduled for cleanup. Consent history is detached from the candidate with its existing email hash retained and its notes, IP address and user agent cleared.
+Candidate-related audit events retain opaque IDs and operational details such as changed field names. They log those details at the time of the operation, so a deletion adds a new event while preserving existing rows. The deletion entry records the admin, their IP address and user agent, and counts of deleted applications and files scheduled for cleanup. Consent history is detached from the candidate with its existing email hash retained and its notes, IP address and user agent cleared.
 
 #### `GET /api/v1/candidates/{id}/deletion`
 
@@ -634,10 +663,12 @@ Links a candidate to a job. The application starts in the job's first stage (`Ap
 ```
 
 #### `GET /api/v1/applications`
-Lists applications, newest first, in the standard pagination envelope. Any role can read. Optional filters: `job_id`, `candidate_id`, `stage_id`, `status` (`active`, `hired`, `rejected`, `withdrawn`), plus `page` and `per_page`.
+Lists accessible applications, newest first, in the standard pagination envelope. Viewers see
+shortlisted applications. Filters include `job_id`, `candidate_id`, `stage_id`, and `status`
+(`active`, `hired`, `rejected`, `withdrawn`), plus `page` and `per_page`.
 
 #### `GET /api/v1/applications/{id}`
-Returns one application. Any role can read.
+Returns one application within the caller's organization and viewer scope.
 
 #### `GET /api/v1/applications/rejection-reasons`
 
@@ -681,7 +712,8 @@ Omitting the filter includes both values. This flag records the candidate's asse
 preference for recruiter review. Scoring and score availability follow the existing workflow.
 
 #### `GET /api/v1/applications/{id}/history`
-Returns every stage the application entered, oldest first. Any role can read. The first entry is the initial placement and has `from_stage_id: null`.
+Returns every stage an accessible application entered, oldest first. The first entry is the initial
+placement and has `from_stage_id: null`.
 
 **Response (`200 OK`)**:
 ```json
@@ -719,7 +751,21 @@ Creating an application records a `create_application` audit event. A stage move
 
 #### `GET /api/v1/analytics/decision-events`
 
-Admins can export their organization's decision events as paginated JSON. Results are newest first and accept `page` and `per_page` (default 100, maximum 100). The export includes event, job, application and stage IDs, the timestamp, the reason code, and the score snapshot. Free-text notes and legacy reasons are excluded.
+Admins can export their organization's decision events as paginated JSON. Results are newest first and accept `page` and `per_page` (default 100, maximum 100). The export includes pseudonyms for event, job, application and stage IDs, plus the timestamp, catalog reason code and score snapshot. The same stage has the same pseudonym in both stage fields. Pseudonyms remain stable within an organization until `SECRET_KEY` rotates. The export excludes candidate and recruiter identities, names, notes and legacy free-text reasons.
+
+Every successful request, including an empty page, records an `export_decision_events` audit event with the requesting admin, organization, page, page size and number of events returned. Responses carry `Cache-Control: no-store`.
+
+#### `GET /api/v1/fairness-reports` and `GET /api/v1/fairness-reports/latest`
+
+Admins can read reports imported for their organization. The list returns `items` and `pagination` and accepts `page` and `per_page` (default 20, maximum 100). The latest endpoint returns one report or `404` when the organization has none. Both order by the date in the source report, then by import timestamp and ID. Each item includes `id`, `model_version`, `report_date`, `created_at` (when it was imported) and the original JSON in `report`.
+
+Apply the database migrations, then run this command from `api/` with an existing organization UUID and one or more files generated by the ML lead's synthetic fairness check.
+
+```bash
+python -m scripts.import_fairness_reports --org-id <org-uuid> ../ml/evaluation/results/*_fairness*.json
+```
+
+The command validates every file against the [L-24 schema](../ml/ats_scoring/schemas/fairness_report.schema.json) before importing the batch. Re-importing identical JSON for the same organization skips the duplicate. V1 stores aggregate metrics from synthetic cohorts. It has no demographic fields on candidate records or decision exports.
 
 #### `GET /api/v1/applications/{id}/score`
 
@@ -734,3 +780,69 @@ until B-18 publishes an `application_scores` outcome. Legacy stage-history snaps
 Admins and recruiters can read any application in their organization. A viewer can read score
 details for applications in screening, interview, offer, or hired stages. Out-of-scope applications
 return `404`. See the [OpenAPI draft](openapi.yaml) for the complete response schema.
+
+## Audit log (B-26)
+
+`GET /api/v1/audit/events` lists audit events for the current organization. The endpoint
+requires an admin session and returns `items`, `total`, `page`, and `size`. The default
+page is 1 and the default size is 50, with a maximum size of 100. `total` counts only
+matching rows. Results are ordered newest first, with descending event ID for ties.
+
+| Filter | Matches |
+|---|---|
+| `actor_id` | The acting user's UUID (`user_id` in the response) |
+| `action` | An exact action such as `move_application_stage` or `download_cv` |
+| `entity` | An exact target type such as `application`, `candidate`, or `cv_document` |
+| `from_date` | Inclusive start as a UTC calendar day or a timestamp with timezone |
+| `to_date` | Inclusive end as a UTC calendar day or a timestamp with timezone |
+
+Combine filters to narrow the results. A calendar date in `to_date` includes the entire
+day. A reversed range returns `422`.
+
+`GET /api/v1/audit/events/export` accepts the same filters and downloads all matching
+rows as `audit-events.csv`. The UTF-8 CSV contains a header, and the `details` column
+contains JSON. Each successful export adds an `export_audit_events` row with its event
+count, including an empty export. The CSV represents the records available before that
+export's audit entry. Both endpoints return `Cache-Control: no-store`.
+
+Audit events cover stage changes, candidate deletions, candidate and decision exports,
+retention policy changes and extensions, role changes, and CV downloads. The runtime
+database role can read and append audit rows. Migration `017_append_only_audit` revokes
+mutation privileges and removes cascading foreign keys so timestamps and actor and
+organization identifiers survive deletion of related records.
+
+## Request limits and CV storage quota (B-28)
+
+The API uses `REDIS_URL` to share request budgets and login cooldowns across instances.
+Each operation has an IP budget and a user budget. Login uses the normalized email
+address for its user budget, including for unknown accounts. Authenticated operations
+use the signed-in user's UUID.
+
+| Operation | Endpoints under `/api/v1` | Default per IP | Default per user | Environment overrides (IP / user) |
+|---|---|---:|---:|---|
+| Login | `POST /auth/login` | 10/minute | 10/minute | `LOGIN_RATE_LIMIT` / `LOGIN_USER_RATE_LIMIT` |
+| Upload | `POST /candidates/{id}/cv` | 30/minute | 15/minute | `UPLOAD_IP_RATE_LIMIT` / `UPLOAD_USER_RATE_LIMIT` |
+| Export | `GET /candidates/{id}/export`, `/analytics/decision-events`, `/audit/events/export` | 30/minute | 15/minute | `EXPORT_IP_RATE_LIMIT` / `EXPORT_USER_RATE_LIMIT` |
+| Delete | `DELETE /candidates/{id}`, `POST /candidates/retention/delete` | 30/minute | 15/minute | `DELETE_IP_RATE_LIMIT` / `DELETE_USER_RATE_LIMIT` |
+
+Each budget window starts on its first admitted request. A request costs one slot per
+budget, including a page of decision events or a bulk deletion request. A blocked request
+returns `429 Too Many Requests` with `Retry-After` in whole seconds. If Redis is temporarily
+unavailable, the protected routes return `503`.
+
+After five failed attempts for the same login email, the next request is subject to a
+30-second cooldown across IP addresses. Each additional failure after a cooldown doubles
+the delay up to 15 minutes. A successful login or a gap of 30 minutes between failures
+clears the failure history. Configure this behavior with `LOGIN_FAILURE_THRESHOLD`,
+`LOGIN_BACKOFF_INITIAL_SECONDS`, `LOGIN_BACKOFF_MAX_SECONDS`, and `LOGIN_FAILURE_WINDOW_SECONDS`.
+
+The IP comes from the connection address supplied by the ASGI server. Deployments behind
+a reverse proxy should configure Uvicorn's `FORWARDED_ALLOW_IPS` with the addresses of
+trusted proxies so the API sees the client IP.
+
+The default CV quota is 1 GiB per organization (`ORG_CV_STORAGE_QUOTA_BYTES`). A database
+operator can set `organizations.cv_storage_quota_bytes` to override the default for one
+organization. `NULL` uses the deployment default and `0` disables CV uploads for that
+organization. Registered PDFs and managed legacy files count toward the quota. Files
+scheduled for deletion count while they remain in storage. An upload that would exceed
+the quota returns `413` before saving the file. The per-file size limit also returns `413`.

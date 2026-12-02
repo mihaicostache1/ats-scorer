@@ -21,8 +21,9 @@ config = context.config
 if config.config_file_name:
     fileConfig(config.config_file_name)
 
-# Overwrite sqlalchemy.url with application settings DATABASE_URL
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+# ConfigParser requires literal percent signs in URLs to be escaped.
+database_url = settings.DATABASE_MIGRATION_URL or settings.DATABASE_URL
+config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 
 target_metadata = Base.metadata
 

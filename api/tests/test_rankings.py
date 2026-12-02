@@ -9,7 +9,7 @@ from time import perf_counter
 from typing import Any
 
 import yaml
-from ats_scoring import MODEL_VERSION
+from ats_scoring import EMBEDDING_MODEL_VERSION, MODEL_VERSION
 from ats_scoring.schema import load_score_explanation_example
 from httpx import AsyncClient
 from sqlalchemy import insert, select
@@ -387,6 +387,215 @@ async def test_score_detail_and_ranking_respect_org_and_viewer_scope(
     old = (await async_client.get(detail(stale))).json()
     assert (old["status"], old["score"], old["model_version"]) == ("rescoring", 55, "older-model")
     assert (await async_client.get(detail(uuid.uuid4()))).status_code == 404
+
+
+async def test_shortlist_scope_applies_to_candidate_and_application_ids(
+    async_client: AsyncClient,
+    committed_db: Session,
+    create_user: Callable[..., User],
+    login_as: Callable[[User], None],
+) -> None:
+    recruiter = create_user("recruiter")
+    viewer = create_user("viewer", org_id=recruiter.org_id)
+    outsider = create_user("viewer")
+    job = _job(committed_db, recruiter)
+    other_job = _job(committed_db, recruiter)
+    allowed = {
+        _application(committed_db, job, f"Candidate in {stage}", stage=stage)
+        for stage in ("screening", "interview", "offer", "hired")
+    }
+    shortlisted = committed_db.get(Application, next(iter(allowed)))
+    hidden = committed_db.get(Application, _application(committed_db, job, "Hidden Candidate"))
+    assert shortlisted is not None and hidden is not None
+    rejected = _application(committed_db, job, "Rejected Candidate", stage="rejected")
+    # A shortlisted candidate's other application stays hidden if it is still Applied.
+    other = Application(
+        org_id=job.org_id,
+        job_id=other_job.id,
+        candidate_id=shortlisted.candidate_id,
+        stage_id=_stage(committed_db, other_job, "applied"),
+    )
+    hidden.candidate.email = shortlisted.candidate.email
+    committed_db.add(other)
+    committed_db.commit()
+
+    shortlist = f"/api/v1/jobs/{job.id}/shortlist"
+    login_as(outsider)
+    assert (await async_client.get(shortlist)).status_code == 404
+    login_as(viewer)
+    response = await async_client.get(shortlist)
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    assert set(_ids(response.json(), "unranked")) == {str(app_id) for app_id in allowed}
+    page = (await async_client.get(shortlist, params={"per_page": 2})).json()["unranked"]
+    assert len(page["items"]) == 2 and page["pagination"]["total_items"] == 4
+    assert (await async_client.get(f"/api/v1/jobs/{other_job.id}/shortlist")).json()["unranked"][
+        "items"
+    ] == []
+
+    listing = (await async_client.get("/api/v1/applications")).json()
+    assert {item["id"] for item in listing["items"]} == {str(app_id) for app_id in allowed}
+    candidates = (await async_client.get("/api/v1/candidates")).json()
+    assert candidates["pagination"]["total_items"] == len(allowed)
+    candidate_base = f"/api/v1/candidates/{hidden.candidate_id}"
+    document = committed_db.scalars(
+        select(CvDocument).where(CvDocument.candidate_id == hidden.candidate_id)
+    ).one()
+    for path in (candidate_base, f"{candidate_base}/cv", f"{candidate_base}/cv/{document.id}"):
+        assert (await async_client.get(path)).status_code == 404, path
+    assert (
+        await async_client.get(f"{candidate_base}/cv/{document.id}/download")
+    ).status_code == 404
+    for application_id in (hidden.id, rejected, other.id):
+        prefix = f"/api/v1/applications/{application_id}"
+        for suffix in ("", "/history", "/score"):
+            assert (await async_client.get(f"{prefix}{suffix}")).status_code == 404
+    detail = await async_client.get(f"/api/v1/candidates/{shortlisted.candidate_id}")
+    assert detail.status_code == 200
+    assert detail.json()["possible_duplicates"] == []
+    assert str(hidden.candidate_id) not in detail.text
+
+    login_as(recruiter)
+    assert set(_ids((await async_client.get(shortlist)).json(), "unranked")) == {
+        str(app_id) for app_id in allowed
+    }
+    assert (await async_client.get(candidate_base)).status_code == 200
+
+
+async def test_comparison_preserves_order_and_returns_only_redacted_qualifications(
+    async_client: AsyncClient,
+    committed_db: Session,
+    create_user: Callable[..., User],
+    login_as: Callable[[User], None],
+) -> None:
+    recruiter = create_user("recruiter")
+    viewer = create_user("viewer", org_id=recruiter.org_id)
+    job = _job(committed_db, recruiter)
+    first = _application(committed_db, job, "Zelda Candidate", stage="screening")
+    second = _application(committed_db, job, "Second Candidate", stage="offer")
+    third = _application(committed_db, job, "Third Candidate", stage="interview")
+    hidden = _application(committed_db, job, "Applied Candidate")
+    different_job = _application(
+        committed_db, _job(committed_db, recruiter), "Other", stage="hired"
+    )
+    application = committed_db.get(Application, first)
+    assert application is not None
+    candidate = application.candidate
+    candidate.parsed_data_original = {"contact": {"name": "Old Surname"}}
+    candidate.embedding_name_aliases = ["Previous Alias"]
+    candidate.raw_text = "raw CV sentinel"
+    candidate.parsed_data = {
+        "contact": {"name": "Zelda Candidate", "email": "private@example.org"},
+        "skills": [
+            {"raw": "Postgres", "normalized": "private@example.org"},
+            {"raw": "Python", "normalized": "Zelda Candidate"},
+            "Old Surname",
+            "Previous Alias",
+            "unknown secret qualification",
+            "private@example.org",
+        ],
+        "summary": "private summary sentinel",
+        "experience_years": 4.5,
+    }
+    score = _outcome(committed_db, job, first, score=86, candidate=candidate)
+    score["explanation"]["components"][0]["statement"] = "private explanation sentinel"
+    score["explanation"]["matched_skills"][0]["cv_phrase"] = "private phrase sentinel"
+    committed_db.execute(insert(ApplicationScore), [score])
+    committed_db.commit()
+
+    url = f"/api/v1/jobs/{job.id}/compare"
+
+    def params(*ids: uuid.UUID) -> list[tuple[str, str]]:
+        return [("application_ids", str(value)) for value in ids]
+
+    login_as(viewer)
+    comparison = await async_client.get(url, params=params(second, first, third))
+    assert comparison.status_code == 200, comparison.text
+    assert comparison.headers["cache-control"] == "no-store"
+    assert [row["application_id"] for row in comparison.json()["items"]] == [
+        str(second),
+        str(first),
+        str(third),
+    ]
+    pending, scored, _ = comparison.json()["items"]
+    assert pending["status"] == "pending" and pending["components"] == []
+    assert scored["skills"] == ["PostgreSQL", "Python"]
+    assert scored["experience_years"] == 4.5 and scored["score"] == 86
+    assert len(scored["components"]) == 5
+    assert set(scored["components"][0]) == {"name", "score", "weight", "contribution"}
+    for sentinel in (
+        "Zelda Candidate",
+        "Old Surname",
+        "Previous Alias",
+        "unknown secret",
+        "private@example.org",
+        "sentinel",
+        "cv_phrase",
+        "statement",
+    ):
+        assert sentinel not in comparison.text
+    assert (await async_client.get(url, params=params(second, first))).status_code == 200
+    for ids in ((first,), (first, first), (first, second, third, hidden)):
+        assert (await async_client.get(url, params=params(*ids))).status_code == 422
+    for inaccessible in (hidden, different_job, uuid.uuid4()):
+        assert (await async_client.get(url, params=params(first, inaccessible))).status_code == 404
+    login_as(recruiter)
+    assert (await async_client.get(url, params=params(first, hidden))).status_code == 200
+
+
+async def test_similarity_uses_current_org_local_vectors_and_shared_skills(
+    async_client: AsyncClient,
+    committed_db: Session,
+    create_user: Callable[..., User],
+    login_as: Callable[[User], None],
+) -> None:
+    recruiter = create_user("recruiter")
+    foreign = create_user("recruiter")
+    viewer = create_user("viewer", org_id=recruiter.org_id)
+
+    def candidate(
+        user: User, vector: list[float] | None, skills: list[str], version: str | None
+    ) -> Candidate:
+        row = Candidate(
+            id=uuid.uuid4(),
+            org_id=user.org_id,
+            full_name="Candidate name",
+            email=f"{uuid.uuid4()}@example.org",
+            parsed_data={"skills": skills},
+            embedding=vector + [0.0] * 382 if vector is not None else None,
+            embedding_model_version=version,
+        )
+        committed_db.add(row)
+        return row
+
+    version = EMBEDDING_MODEL_VERSION
+    source = candidate(
+        recruiter, [1.0, 0.0], ["Python", "Postgres", "private@example.org"], version
+    )
+    closest = candidate(
+        recruiter, [0.95, 0.3], ["Py", "PostgreSQL", "private@example.org"], version
+    )
+    other = candidate(recruiter, [0.6, 0.8], ["Terraform"], version)
+    candidate(recruiter, [1.0, 0.0], ["Python"], "old-model")
+    candidate(recruiter, [0.0, 0.0], ["Python"], version)
+    missing = candidate(recruiter, None, [], None)
+    candidate(foreign, [1.0, 0.0], ["Python"], version)
+    committed_db.commit()
+
+    url = f"/api/v1/candidates/{source.id}/similar"
+    login_as(viewer)
+    assert (await async_client.get(url)).status_code == 403
+    login_as(foreign)
+    assert (await async_client.get(url)).status_code == 404
+    login_as(recruiter)
+    response = await async_client.get(url)
+    assert response.status_code == 200, response.text
+    assert response.headers["cache-control"] == "no-store"
+    one, two = response.json()
+    assert [one["candidate_id"], two["candidate_id"]] == [str(closest.id), str(other.id)]
+    assert 0 < two["similarity"] < one["similarity"] <= 1
+    assert one["shared_skills"] == ["PostgreSQL", "Python"] and two["shared_skills"] == []
+    assert (await async_client.get(url, params={"limit": 1})).json() == [one]
+    assert (await async_client.get(f"/api/v1/candidates/{missing.id}/similar")).json() == []
 
 
 async def test_reading_all_1000_stored_ranks(

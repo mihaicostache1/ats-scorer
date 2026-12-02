@@ -13,6 +13,7 @@ from app.core.dependencies import (
     get_current_user,
     get_tenant_db,
 )
+from app.core.rate_limit import RATE_LIMIT_RESPONSES, limit_delete, limit_export
 from app.models.candidate import Candidate
 from app.models.user import User
 from app.schemas.candidate import (
@@ -23,6 +24,7 @@ from app.schemas.candidate import (
     DeletionStatus,
     PaginatedCandidatesResponse,
     ParsedProfileResponse,
+    SimilarCandidate,
     UpdateCandidateRequest,
 )
 from app.schemas.candidate_export import CandidateExport
@@ -31,6 +33,7 @@ from app.schemas.pagination import PaginationMeta
 from app.services.audit_service import log_audit_event
 from app.services.candidate_deletion import get_candidate_deletion, request_candidate_deletion
 from app.services.candidate_export import build_candidate_export
+from app.services.candidate_similarity import find_similar_candidates
 from app.services.duplicate_detection import DuplicateDetector
 from app.services.embedding_inputs import (
     invalidate_embedding,
@@ -159,6 +162,20 @@ def get_candidate(
     return _candidate_response(candidate, DuplicateDetector(db, candidate.org_id))
 
 
+@router.get(
+    "/{id}/similar",
+    summary="Find similar candidates in this organization",
+    operation_id="listSimilarCandidates",
+)
+def list_similar_candidates(
+    id: uuid.UUID,
+    limit: int = Query(10, ge=1, le=50),
+    db: Session = Depends(get_tenant_db),
+    _current_user: User = Depends(get_current_recruiter_or_admin),
+) -> list[SimilarCandidate]:
+    return find_similar_candidates(db, _get_candidate_or_404(db, id), limit)
+
+
 @router.patch(
     "/{id}",
     response_model=CandidateResponse,
@@ -226,7 +243,10 @@ def update_parsed_profile(
     "/{id}",
     status_code=status.HTTP_202_ACCEPTED,
     response_model=CandidateDeletionResponse,
-    responses={204: {"description": "Candidate data and files have been removed."}},
+    responses={
+        204: {"description": "Candidate data and files have been removed."},
+        **RATE_LIMIT_RESPONSES,
+    },
     summary="Permanently delete a candidate",
 )
 def delete_candidate(
@@ -234,7 +254,7 @@ def delete_candidate(
     request: Request,
     response: Response,
     db: Session = Depends(get_tenant_db),
-    current_user: User = Depends(get_current_admin),
+    current_user: User = Depends(limit_delete),
 ) -> CandidateDeletionResponse | Response:
     """Remove candidate records and schedule any remaining file cleanup. Admin only."""
     receipt = request_candidate_deletion(
@@ -253,13 +273,14 @@ def delete_candidate(
     "/{id}/export",
     summary="Export a candidate's records as JSON",
     operation_id="exportCandidate",
+    responses=RATE_LIMIT_RESPONSES,
 )
 def export_candidate(
     id: uuid.UUID,
     request: Request,
     response: Response,
     db: Session = Depends(get_tenant_db),
-    current_user: User = Depends(get_current_admin),
+    current_user: User = Depends(limit_export),
 ) -> CandidateExport:
     bundle = build_candidate_export(db, current_user.org_id, id)
     log_audit_event(

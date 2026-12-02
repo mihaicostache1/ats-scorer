@@ -37,7 +37,8 @@ export interface paths {
     /**
      * User Login
      * @description Authenticate user credentials. The access and refresh tokens are set as httpOnly
-     *     cookies and are never returned in the body. Rate limited per IP.
+     *     cookies and are never returned in the body. Login has per-IP and per-account budgets
+     *     and a cooldown for repeated failed attempts.
      */
     post: operations["login"];
     delete?: never;
@@ -414,6 +415,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/jobs/{id}/shortlist": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List a job's shortlisted candidates
+     * @description Returns the ranked, review and unranked groups for screening, interview, offer and hired applications.
+     */
+    get: operations["getJobShortlist"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/jobs/{id}/compare": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Compare two or three applications for a job
+     * @description Returns redacted qualifications and numeric score components in request order. Viewers can compare shortlisted applications.
+     */
+    get: operations["compareJobApplications"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/candidates": {
     parameters: {
       query?: never;
@@ -510,7 +551,7 @@ export interface paths {
     };
     /**
      * Get Candidate Details
-     * @description Retrieve a candidate profile.
+     * @description Retrieve a candidate profile. Viewers can read candidates with a shortlisted application in their organization.
      */
     get: operations["getCandidate"];
     put?: never;
@@ -543,6 +584,26 @@ export interface paths {
      * @description Admin only. Exports stored profile and application history within the organization.
      */
     get: operations["exportCandidate"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/candidates/{id}/similar": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Find similar candidates in the organization
+     * @description Admin or recruiter only. Returns nearest candidates with current embeddings, or an empty list when the source has no current usable embedding.
+     */
+    get: operations["listSimilarCandidates"];
     put?: never;
     post?: never;
     delete?: never;
@@ -850,9 +911,90 @@ export interface paths {
     };
     /**
      * Export Decision Events
-     * @description Paginated, newest-first export for admins in the current organization.
+     * @description Paginated, newest-first export for admins in the current organization. IDs are
+     *     organization-scoped pseudonyms. Each successful request writes an audit event.
      */
     get: operations["exportDecisionEvents"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/fairness-reports": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Fairness Reports
+     * @description List the current organization's imported L-24 reports, newest report date first. Admin only.
+     */
+    get: operations["listFairnessReports"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/fairness-reports/latest": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get the Latest Fairness Report
+     * @description Return the current organization's latest imported L-24 report. Admin only.
+     */
+    get: operations["getLatestFairnessReport"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/audit/events": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Audit Events
+     * @description Admin-only list for the current organization, newest first.
+     */
+    get: operations["listAuditEvents"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/audit/events/export": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Export Audit Events as CSV
+     * @description Admin-only download of all matching events. Each successful download is audited.
+     */
+    get: operations["exportAuditEvents"];
     put?: never;
     post?: never;
     delete?: never;
@@ -865,6 +1007,31 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    AuditEventResponse: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      org_id: string;
+      /** Format: uuid */
+      user_id: string | null;
+      action: string;
+      target_entity: string;
+      /** Format: uuid */
+      target_id: string | null;
+      details: {
+        [key: string]: unknown;
+      };
+      ip_address: string | null;
+      user_agent: string | null;
+      /** Format: date-time */
+      created_at: string;
+    };
+    PaginatedAuditEvents: {
+      items: components["schemas"]["AuditEventResponse"][];
+      total: number;
+      page: number;
+      size: number;
+    };
     ErrorDetail: {
       field?: string;
       issue?: string;
@@ -1804,6 +1971,26 @@ export interface components {
       items: components["schemas"]["DecisionEventExport"][];
       pagination: components["schemas"]["PaginationMeta"];
     };
+    FairnessReportResponse: {
+      /** Format: uuid */
+      id: string;
+      model_version: string;
+      /** Format: date */
+      report_date: string;
+      /**
+       * Format: date-time
+       * @description When the report was first imported for this organization.
+       */
+      created_at: string;
+      /** @description The original L-24 report JSON with aggregate metrics from synthetic data. */
+      report: {
+        [key: string]: unknown;
+      };
+    };
+    PaginatedFairnessReports: {
+      items: components["schemas"]["FairnessReportResponse"][];
+      pagination: components["schemas"]["PaginationMeta"];
+    };
     ScoreSummary: {
       /** @enum {string} */
       status: "scored" | "needs_manual_review" | "pending" | "rescoring";
@@ -1845,6 +2032,44 @@ export interface components {
       ranked: components["schemas"]["RankedCandidatesPage"];
       needs_manual_review: components["schemas"]["RankedCandidatesPage"];
       unranked: components["schemas"]["RankedCandidatesPage"];
+      advisory_note: string;
+    };
+    SimilarCandidate: {
+      /** Format: uuid */
+      candidate_id: string;
+      full_name: string;
+      similarity: number;
+      shared_skills: string[];
+    };
+    CompareScoreComponent: {
+      /** @enum {string} */
+      name:
+        | "skill_overlap"
+        | "embedding_similarity"
+        | "experience_fit"
+        | "title_similarity"
+        | "text_similarity";
+      score: number | null;
+      weight: number;
+      contribution: number;
+    };
+    ComparedApplication: {
+      /** Format: uuid */
+      application_id: string;
+      skills: string[];
+      experience_years: number | null;
+      /** @enum {string} */
+      status: "scored" | "needs_manual_review" | "pending" | "rescoring";
+      score: number | null;
+      /** @enum {string|null} */
+      band: "strong" | "moderate" | "weak" | null;
+      model_version: string | null;
+      /** Format: date-time */
+      computed_at: string | null;
+      components: components["schemas"]["CompareScoreComponent"][];
+    };
+    ApplicationComparison: {
+      items: components["schemas"]["ComparedApplication"][];
       advisory_note: string;
     };
     ScoreResponse: components["schemas"]["ScoreSummary"] & {
@@ -1944,6 +2169,26 @@ export interface components {
     };
   };
   responses: {
+    /** @description An IP or account budget is exhausted, or the login account is in cooldown. */
+    "429RateLimited": {
+      headers: {
+        /** @description Whole seconds until this request can be retried. */
+        "Retry-After"?: number;
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["DetailError"];
+      };
+    };
+    /** @description The rate-limit store is temporarily unavailable. */
+    "503RateLimitUnavailable": {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["DetailError"];
+      };
+    };
     /** @description Authentication credentials missing or invalid */
     "401Unauthorized": {
       headers: {
@@ -2026,6 +2271,15 @@ export interface components {
     };
   };
   parameters: {
+    /** @description UUID of the staff user who performed the action. */
+    AuditActor: string;
+    AuditAction: string;
+    /** @description Exact target entity, such as application or cv_document. */
+    AuditEntity: string;
+    /** @description Inclusive lower bound. Calendar dates start at midnight UTC. */
+    AuditFromDate: string;
+    /** @description Inclusive upper bound. Calendar dates include the whole UTC day. */
+    AuditToDate: string;
     UUIDPathParam: string;
     CvIdPathParam: string;
   };
@@ -2117,15 +2371,8 @@ export interface operations {
           "application/json": components["schemas"]["DetailError"];
         };
       };
-      /** @description Too many login attempts */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DetailError"];
-        };
-      };
+      429: components["responses"]["429RateLimited"];
+      503: components["responses"]["503RateLimitUnavailable"];
     };
   };
   refreshSession: {
@@ -2886,6 +3133,66 @@ export interface operations {
       };
     };
   };
+  getJobShortlist: {
+    parameters: {
+      query?: {
+        page?: number;
+        per_page?: number;
+      };
+      header?: never;
+      path: {
+        id: components["parameters"]["UUIDPathParam"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The job shortlist, grouped by scoring status */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RankedCandidatesResponse"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      404: components["responses"]["404NotFound"];
+    };
+  };
+  compareJobApplications: {
+    parameters: {
+      query: {
+        application_ids: string[];
+      };
+      header?: never;
+      path: {
+        id: components["parameters"]["UUIDPathParam"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redacted qualifications and score breakdowns */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApplicationComparison"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      404: components["responses"]["404NotFound"];
+      /** @description Supply two or three distinct application UUIDs */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   listCandidates: {
     parameters: {
       query?: {
@@ -2998,6 +3305,8 @@ export interface operations {
         };
         content?: never;
       };
+      429: components["responses"]["429RateLimited"];
+      503: components["responses"]["503RateLimitUnavailable"];
     };
   };
   bulkExtendCandidateRetention: {
@@ -3090,6 +3399,8 @@ export interface operations {
       401: components["responses"]["401Unauthorized"];
       403: components["responses"]["403Forbidden"];
       404: components["responses"]["404NotFound"];
+      429: components["responses"]["429RateLimited"];
+      503: components["responses"]["503RateLimitUnavailable"];
     };
   };
   updateCandidate: {
@@ -3141,6 +3452,35 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CandidateExport"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      404: components["responses"]["404NotFound"];
+      429: components["responses"]["429RateLimited"];
+      503: components["responses"]["503RateLimitUnavailable"];
+    };
+  };
+  listSimilarCandidates: {
+    parameters: {
+      query?: {
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        id: components["parameters"]["UUIDPathParam"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Nearest candidates in descending cosine similarity */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SimilarCandidate"][];
         };
       };
       401: components["responses"]["401Unauthorized"];
@@ -3290,13 +3630,13 @@ export interface operations {
       401: components["responses"]["401Unauthorized"];
       403: components["responses"]["403Forbidden"];
       404: components["responses"]["404NotFound"];
-      /** @description The file is larger than 10 MB */
+      /** @description The file exceeds the per-file size limit or the organization's remaining CV storage quota. */
       413: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ErrorEnvelope"];
+          "application/json": components["schemas"]["DetailError"];
         };
       };
       /** @description The file content is not a PDF */
@@ -3308,6 +3648,8 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      429: components["responses"]["429RateLimited"];
+      503: components["responses"]["503RateLimitUnavailable"];
     };
   };
   getCandidateCvDocument: {
@@ -3686,6 +4028,7 @@ export interface operations {
       /** @description Structured decision events with pagination */
       200: {
         headers: {
+          "Cache-Control"?: "no-store";
           [name: string]: unknown;
         };
         content: {
@@ -3694,6 +4037,140 @@ export interface operations {
       };
       401: components["responses"]["401Unauthorized"];
       403: components["responses"]["403Forbidden"];
+      429: components["responses"]["429RateLimited"];
+      503: components["responses"]["503RateLimitUnavailable"];
+    };
+  };
+  listFairnessReports: {
+    parameters: {
+      query?: {
+        page?: number;
+        per_page?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of imported fairness reports. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PaginatedFairnessReports"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+    };
+  };
+  getLatestFairnessReport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The newest report by report date. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FairnessReportResponse"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      404: components["responses"]["404NotFound"];
+    };
+  };
+  listAuditEvents: {
+    parameters: {
+      query?: {
+        /** @description UUID of the staff user who performed the action. */
+        actor_id?: components["parameters"]["AuditActor"];
+        action?: components["parameters"]["AuditAction"];
+        /** @description Exact target entity, such as application or cv_document. */
+        entity?: components["parameters"]["AuditEntity"];
+        /** @description Inclusive lower bound. Calendar dates start at midnight UTC. */
+        from_date?: components["parameters"]["AuditFromDate"];
+        /** @description Inclusive upper bound. Calendar dates include the whole UTC day. */
+        to_date?: components["parameters"]["AuditToDate"];
+        page?: number;
+        size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of matching audit events and the filtered total. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PaginatedAuditEvents"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      /** @description Invalid filter, date range, or pagination parameter. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  exportAuditEvents: {
+    parameters: {
+      query?: {
+        /** @description UUID of the staff user who performed the action. */
+        actor_id?: components["parameters"]["AuditActor"];
+        action?: components["parameters"]["AuditAction"];
+        /** @description Exact target entity, such as application or cv_document. */
+        entity?: components["parameters"]["AuditEntity"];
+        /** @description Inclusive lower bound. Calendar dates start at midnight UTC. */
+        from_date?: components["parameters"]["AuditFromDate"];
+        /** @description Inclusive upper bound. Calendar dates include the whole UTC day. */
+        to_date?: components["parameters"]["AuditToDate"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description UTF-8 CSV attachment with the same fields as the list items. */
+      200: {
+        headers: {
+          "Content-Disposition"?: string;
+          "Cache-Control"?: "no-store";
+          [name: string]: unknown;
+        };
+        content: {
+          "text/csv": string;
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      /** @description Invalid filter or date range. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      429: components["responses"]["429RateLimited"];
+      503: components["responses"]["503RateLimitUnavailable"];
     };
   };
 }

@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Briefcase, Info, Pencil } from "lucide-react";
+import { Briefcase, Info, ListOrdered, Pencil } from "lucide-react";
 
 import { Can } from "@/components/auth/can";
 import { EmptyState } from "@/components/common/empty-state";
@@ -11,6 +11,8 @@ import { ErrorState } from "@/components/common/error-state";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { PageHeader } from "@/components/layout/page-header";
 import { buttonVariants } from "@/components/ui/button";
+import { ScoringStatus } from "@/components/scoring/scoring-status";
+import { useJobScoring } from "@/components/scoring/use-job-scoring";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate, formatEmploymentType, STATUS_BADGE } from "./job-meta";
 import { JobPipeline } from "./job-pipeline";
@@ -78,6 +80,22 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
+/** F-18: whether this job's candidate scores are current; follows a rescore until it finishes. */
+function JobScores({ job }: { job: JobResponse }) {
+  const scoring = useJobScoring(job);
+  return (
+    <div className="border-border border-t px-5 py-3">
+      <p className="text-muted-foreground mb-2 text-[13px]">Candidate scores</p>
+      <ScoringStatus
+        status={scoring.status}
+        computedAt={scoring.computedAt}
+        lost={scoring.lost}
+        className="w-full"
+      />
+    </div>
+  );
+}
+
 function JobDetailView({
   job,
   onChanged,
@@ -107,18 +125,26 @@ function JobDetailView({
           </>
         }
         actions={
-          <Can action="job:write">
-            {job.status !== "archived" && (
-              <Link
-                href={`/jobs/${job.id}/edit`}
-                className={buttonVariants({ variant: "outline" })}
-              >
-                <Pencil aria-hidden="true" />
-                Edit
+          <>
+            <Can action="candidate:read">
+              <Link href={`/jobs/${job.id}/candidates`} className={buttonVariants()}>
+                <ListOrdered aria-hidden="true" />
+                Ranked candidates
               </Link>
-            )}
-            <JobStatusActions job={job} onChanged={onChanged} />
-          </Can>
+            </Can>
+            <Can action="job:write">
+              {job.status !== "archived" && (
+                <Link
+                  href={`/jobs/${job.id}/edit`}
+                  className={buttonVariants({ variant: "outline" })}
+                >
+                  <Pencil aria-hidden="true" />
+                  Edit
+                </Link>
+              )}
+              <JobStatusActions job={job} onChanged={onChanged} />
+            </Can>
+          </>
         }
       />
 
@@ -185,6 +211,7 @@ function JobDetailView({
               <Fact label="Created">{formatDate(job.created_at)}</Fact>
               <Fact label="Last updated">{formatDate(job.updated_at)}</Fact>
             </dl>
+            <JobScores job={job} />
           </section>
           <JobPipeline jobId={job.id} />
         </div>

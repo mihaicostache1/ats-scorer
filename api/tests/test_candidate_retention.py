@@ -204,6 +204,11 @@ async def test_bulk_actions_validate_then_use_b21_cleanup(
     assert set(committed_db.scalars(select(Candidate.id))) == {active.id, foreign.id}
     assert committed_db.query(CandidateRetentionExtension).count() == 0
     assert committed_db.query(AuditEvent).filter_by(action="delete_candidate").count() == 2
+    extensions = committed_db.scalars(
+        select(AuditEvent).where(AuditEvent.action == "extend_candidate_retention")
+    ).all()
+    assert {str(event.target_id) for event in extensions} == set(extension["candidate_ids"])
+    assert all(event.user_id == admin.id and event.org_id == admin.org_id for event in extensions)
     assert basis not in str([row.details for row in committed_db.scalars(select(AuditEvent))])
     assert cv_storage.exists("legacy/private.pdf")
     ctx = {"sessions": sessionmaker(bind=committed_db.get_bind()), "storage": cv_storage}

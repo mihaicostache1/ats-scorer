@@ -371,30 +371,75 @@ async def test_move_application_stage(
     assert [e.user_id for e in events] == [recruiter.id, recruiter.id, admin.id]
     assert events[2].details == {
         "job_id": job["id"],
+        "candidate_id": application["candidate_id"],
         "from_stage_id": stages["Shortlisted"],
         "to_stage_id": stages["Rejected"],
-        "from": "Shortlisted",
-        "to": "Rejected",
         "has_reason": True,
     }
     assert events[1].details["has_reason"] is False
-    assert [(e.details["from"], e.details["to"]) for e in events[1:]] == [
-        ("Applied", "Shortlisted"),
-        ("Shortlisted", "Rejected"),
+    assert [(e.details["from_stage_id"], e.details["to_stage_id"]) for e in events[1:]] == [
+        (stages["Applied"], stages["Shortlisted"]),
+        (stages["Shortlisted"], stages["Rejected"]),
     ]
+    raw_decisions = committed_db.scalars(
+        select(DecisionEvent).order_by(DecisionEvent.occurred_at)
+    ).all()
+    raw_decisions[0].reason_code = note  # Treat unknown stored codes as private text.
+    committed_db.commit()
+
     decisions = await async_client.get(DECISION_EXPORT_URL, params={"per_page": 1})
     assert decisions.status_code == 200
+    assert decisions.headers["Cache-Control"] == "no-store"
     assert decisions.json()["pagination"]["total_items"] == 2
     (decision,) = decisions.json()["items"]
-    assert decision["application_id"] == application["id"]
+    assert set(decision) == {
+        "id",
+        "application_id",
+        "job_id",
+        "from_stage_id",
+        "to_stage_id",
+        "reason_code",
+        "score",
+        "rank",
+        "model_version",
+        "occurred_at",
+    }
+    raw_ids = [admin.org_id, admin.id, recruiter.id, *(e.id for e in raw_decisions)]
+    raw_values = [*map(str, raw_ids), application["id"], job["id"], *stages.values()]
+    assert all(value not in decisions.text for value in raw_values)
+    assert all(text not in decisions.text for text in (note, "Alex", *stages.keys()))
     assert decision["reason_code"] == reason
     assert decision["occurred_at"] == history[-1]["moved_at"]
-    assert "note" not in decision and "reason" not in decision and note not in decisions.text
 
-    login_as(create_user("admin"))
+    second = await async_client.get(DECISION_EXPORT_URL, params={"page": 2, "per_page": 1})
+    assert second.status_code == 200
+    (previous,) = second.json()["items"]
+    assert previous["application_id"] == decision["application_id"]
+    assert previous["job_id"] == decision["job_id"]
+    assert previous["to_stage_id"] == decision["from_stage_id"]
+    assert previous["id"] != decision["id"]
+    assert previous["reason_code"] is None
+    assert note not in second.text
+
+    other_admin = create_user("admin")
+    login_as(other_admin)
     export = await async_client.get(DECISION_EXPORT_URL)
     assert export.status_code == 200
     assert export.json()["items"] == []
+    assert export.json()["pagination"]["total_items"] == 0
+
+    audits = committed_db.scalars(
+        select(AuditEvent).where(AuditEvent.action == "export_decision_events")
+    ).all()
+    assert len(audits) == 3
+    assert {(audit.org_id, audit.user_id) for audit in audits} == {
+        (admin.org_id, admin.id),
+        (other_admin.org_id, other_admin.id),
+    }
+    assert sorted(
+        (audit.details["page"], audit.details["per_page"], audit.details["event_count"])
+        for audit in audits
+    ) == [(1, 1, 1), (1, 100, 0), (2, 1, 1)]
 
     login_as(admin)
     assert (
@@ -518,11 +563,8 @@ async def test_stage_move_keeps_the_score_shown_at_the_time(
     export = await async_client.get(DECISION_EXPORT_URL)
     assert export.status_code == 200
     unscored, rescoring, recorded, *_ = export.json()["items"]
-    assert [event["to_stage_id"] for event in (unscored, rescoring, recorded)] == [
-        stages["Hired"],
-        stages["Interview"],
-        stages["Shortlisted"],
-    ]
+    assert unscored["from_stage_id"] == rescoring["to_stage_id"]
+    assert rescoring["from_stage_id"] == recorded["to_stage_id"]
     assert (recorded["score"], recorded["rank"], recorded["model_version"]) == (
         float(current.score),
         2,
@@ -667,7 +709,7 @@ async def test_viewer_cannot_create_or_move_applications(
     create_user: Callable[..., User],
     login_as: Callable[[User], None],
 ) -> None:
-    """Viewers can read applications, stages and history but cannot create or move."""
+    """Viewers can read shortlisted applications and history but cannot create or move."""
     recruiter = create_user("recruiter")
     viewer = create_user("viewer", org_id=recruiter.org_id)
 
@@ -677,11 +719,17 @@ async def test_viewer_cannot_create_or_move_applications(
     other = await _create_candidate(async_client, "Sam")
     application = await _apply(async_client, job, candidate)
     application_url = f"{APPLICATIONS_URL}/{application['id']}"
+    stages = await _stages(async_client, job)
+    shortlisted = await async_client.post(
+        f"{application_url}/stage", json={"stage_id": stages["Shortlisted"]}
+    )
+    assert shortlisted.status_code == 200
+    application = shortlisted.json()
 
     login_as(viewer)
-    stages = await _stages(async_client, job)
+    assert await _stages(async_client, job) == stages
     assert (await async_client.get(application_url)).json() == application
-    assert len((await async_client.get(f"{application_url}/history")).json()) == 1
+    assert len((await async_client.get(f"{application_url}/history")).json()) == 2
     listing = (await async_client.get(APPLICATIONS_URL)).json()
     assert [item["id"] for item in listing["items"]] == [application["id"]]
 
@@ -694,7 +742,8 @@ async def test_viewer_cannot_create_or_move_applications(
     assert [r.status_code for r in writes] == [403] * len(writes)
 
     assert (await async_client.get(application_url)).json() == application
-    assert len((await async_client.get(f"{application_url}/history")).json()) == 1
+    assert len((await async_client.get(f"{application_url}/history")).json()) == 2
     assert [e.action for e in _application_events(committed_db, application["id"])] == [
-        "create_application"
+        "create_application",
+        "move_application_stage",
     ]

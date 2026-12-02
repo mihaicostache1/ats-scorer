@@ -82,7 +82,7 @@ def seed_db():
                 department=job_data.get("department"),
                 location=job_data.get("location"),
                 employment_type=job_data.get("employment_type", "full_time"),
-                status="published",
+                status="open",
                 description=job_data.get("description", ""),
                 required_skills=job_data.get("required_skills", []),
                 preferred_skills=job_data.get("preferred_skills", []),

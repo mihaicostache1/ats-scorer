@@ -8,9 +8,11 @@ from typing import Any
 from ats_scoring import MODEL_VERSION
 from ats_scoring.explanation import TEMPLATES
 from ats_scoring.skills import normalize_skill
+from fastapi import HTTPException
 from sqlalchemy import Select, and_, or_, select
 from sqlalchemy.orm import Session, load_only
 
+from app.core.shortlist import shortlisted_application
 from app.models.application import Application
 from app.models.application_score import ApplicationScore
 from app.models.candidate import Candidate
@@ -22,6 +24,8 @@ from app.schemas.cv_document import CvStatus
 from app.schemas.job import SortOrder
 from app.schemas.pagination import PaginationMeta
 from app.schemas.ranking import (
+    ApplicationComparison,
+    ComparedApplication,
     RankedCandidate,
     RankedCandidatesPage,
     RankedCandidatesResponse,
@@ -29,6 +33,7 @@ from app.schemas.ranking import (
     ScoreResponse,
     ScoreStatus,
 )
+from app.services.candidate_qualifications import redacted_qualifications
 from app.services.scoring_inputs import (
     PROCESSING_CV_STATUSES,
     candidate_inputs,
@@ -37,7 +42,6 @@ from app.services.scoring_inputs import (
 )
 
 _REVIEW = (CvStatus.NEEDS_REVIEW.value, CvStatus.FAILED.value)
-_VIEWER_STAGES = ("screening", "interview", "offer", "hired")
 
 
 def _outcomes(org_id: uuid.UUID, *columns: Any) -> Select[Any]:
@@ -134,13 +138,11 @@ def _summary(row: Any, status: ScoreStatus) -> dict[str, Any]:
 
 
 def get_score_detail(
-    db: Session, org_id: uuid.UUID, application_id: uuid.UUID, *, viewer: bool
+    db: Session, org_id: uuid.UUID, application_id: uuid.UUID
 ) -> ScoreResponse | None:
     query = _outcomes(org_id, ApplicationScore.id, ApplicationScore.explanation).where(
         Application.id == application_id
     )
-    if viewer:
-        query = query.where(PipelineStage.stage_type.in_(_VIEWER_STAGES))
     row = db.execute(query).one_or_none()
     if row is None:
         return None
@@ -154,6 +156,40 @@ def get_score_detail(
             "explanation": row.explanation if visible else None,
         }
     )
+
+
+def compare_job_applications(
+    db: Session, job: Job, application_ids: list[uuid.UUID]
+) -> ApplicationComparison:
+    rows = db.execute(
+        _outcomes(job.org_id, ApplicationScore.explanation).where(
+            Application.job_id == job.id, Application.id.in_(application_ids)
+        )
+    ).all()
+    if len(rows) != len(application_ids):
+        raise HTTPException(404, "An application was not found for this job.")
+
+    by_id = {row.application_id: row for row in rows}
+    job_hash = scoring_digest(*job_inputs(rows[0].Job))
+    items = []
+    for application_id in application_ids:
+        row = by_id[application_id]
+        skills, years = redacted_qualifications(row.Candidate)
+        summary = _summary(row, _score_status(row, job_hash))
+        explanation = row.explanation if summary["score"] is not None else None
+        items.append(
+            ComparedApplication.model_validate(
+                {
+                    **summary,
+                    "application_id": application_id,
+                    "skills": skills,
+                    "experience_years": years,
+                    # The schema keeps only the component code and numeric values.
+                    "components": explanation.get("components", []) if explanation else [],
+                }
+            )
+        )
+    return ApplicationComparison(items=items, advisory_note=TEMPLATES["advisory"])
 
 
 def _score_order(
@@ -219,6 +255,7 @@ def list_ranked_candidates(
     group_pages: dict[str, int],
     per_page: int,
     human_only_assessment: bool | None = None,
+    shortlist_only: bool = False,
 ) -> RankedCandidatesResponse:
     query = _outcomes(
         job.org_id,
@@ -238,6 +275,8 @@ def list_ranked_candidates(
         query = query.where(Application.stage_id == stage_id)
     if human_only_assessment is not None:
         query = query.where(Application.human_only_assessment == human_only_assessment)
+    if shortlist_only:
+        query = query.where(shortlisted_application())
 
     # Source inputs and scores come from one snapshot before grouping and pagination.
     groups: dict[str, list[dict[str, Any]]] = {

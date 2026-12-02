@@ -1,18 +1,17 @@
 """FastAPI Application Main Entry Point."""
 
+from asyncio import to_thread
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from slowapi import Limiter, _rate_limit_exceeded_handler
-from slowapi.errors import RateLimitExceeded
-from slowapi.util import get_remote_address
 
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.logging import is_candidate_data_path, logger
+from app.db.session import require_application_role
 
 
 @asynccontextmanager
@@ -21,6 +20,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     logger.info(
         f"Starting {settings.PROJECT_NAME} v{settings.VERSION} in {settings.ENVIRONMENT} mode"
     )
+    await to_thread(require_application_role)
     yield
     logger.info(f"Stopping {settings.PROJECT_NAME}")
 
@@ -34,11 +34,6 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Attach SlowAPI rate-limiter (used on POST /auth/login)
-_limiter = Limiter(key_func=get_remote_address)
-app.state.limiter = _limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore[arg-type]
-
 # CORS Middleware Setup
 if settings.CORS_ORIGINS:
     app.add_middleware(
@@ -47,6 +42,7 @@ if settings.CORS_ORIGINS:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["Retry-After"],
     )
 
 

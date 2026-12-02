@@ -3,6 +3,7 @@
 Run it with:  arq app.worker.WorkerSettings
 """
 
+from asyncio import to_thread
 from datetime import UTC
 from typing import Any
 
@@ -10,6 +11,7 @@ from arq import cron, func
 
 from app.core.config import settings
 from app.core.logging import logger
+from app.db.session import require_application_role
 from app.services.candidate_deletion import purge_candidate_files
 from app.services.cv_extraction import extract_cv_text
 from app.services.embedding_pipeline import embed_pending
@@ -20,6 +22,7 @@ from app.services.scoring_pipeline import score_job
 
 
 async def on_startup(ctx: dict[str, Any]) -> None:
+    await to_thread(require_application_role)
     logger.info("Worker started in %s mode", settings.ENVIRONMENT)
 
 

@@ -1,10 +1,6 @@
 import { http, HttpResponse, type HttpResponseResolver } from "msw";
-import {
-  mockApplications,
-  mockScoreAdvisory,
-  mockScores,
-  mockStageHistory,
-} from "../fixtures/applications";
+import { applicationsStore, isShortlisted } from "../application-store";
+import { mockScoreAdvisory, mockScores, mockStageHistory } from "../fixtures/applications";
 import { MOCK_ORG_ID, MOCK_USER_ID } from "../fixtures/auth";
 import { mockCandidates } from "../fixtures/candidates";
 import { mockJobs, mockPipelineStages } from "../fixtures/jobs";
@@ -18,7 +14,6 @@ type ApplicationResponse = components["schemas"]["ApplicationResponse"];
 type StageHistoryResponse = components["schemas"]["StageHistoryResponse"];
 type ScoreResponse = components["schemas"]["ScoreResponse"];
 type RankedCandidate = components["schemas"]["RankedCandidate"];
-const viewerStages = ["screening", "interview", "offer", "hired"];
 const rejectionReasons: components["schemas"]["RejectionReason"][] = [
   { code: "required_qualifications", label: "Required qualifications not met" },
   { code: "relevant_experience", label: "Insufficient relevant experience" },
@@ -33,6 +28,7 @@ const scoringJobFields = [
   "preferred_skills",
   "min_experience_years",
 ] as const;
+const uuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
 function scoreOutcome(application: ApplicationResponse): ScoreResponse {
   const cv = latestMockCv(application.candidate_id);
@@ -64,6 +60,11 @@ function scoreOutcome(application: ApplicationResponse): ScoreResponse {
   return outdated ? { ...saved, status: "rescoring" } : saved;
 }
 
+function scoreSummary(outcome: ScoreResponse) {
+  const { application_id, status, score, band, model_version, computed_at } = outcome;
+  return { application_id, status, score, band, model_version, computed_at };
+}
+
 // Common aliases used by the scorer for the demo jobs.
 const skillAliases: Record<string, string> = {
   js: "javascript",
@@ -93,6 +94,13 @@ function normalizeSkill(name: string) {
   return skillAliases[cleaned] ?? cleaned;
 }
 
+// Keep mock comparison terms in a fixed catalog so edited CV text cannot appear here.
+const comparisonSkills = new Map(
+  mockJobs
+    .flatMap((job) => [...job.required_skills, ...job.preferred_skills])
+    .map((skill) => [normalizeSkill(skill), skill])
+);
+
 function rankedPage(items: RankedCandidate[], url: URL, pageParam: string) {
   const groupUrl = new URL(url);
   const groupPage = url.searchParams.get(pageParam);
@@ -116,7 +124,7 @@ function validateRankingQuery(query: URLSearchParams): Response | undefined {
     min_score: (value) => isNonnegativeNumber(value) && Number(value) <= 100,
     min_experience_years: isNonnegativeNumber,
     required_skill: (value) => value.length >= 1 && value.length <= 255,
-    stage_id: (value) => /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(value),
+    stage_id: (value) => uuidPattern.test(value),
     sort_by: (value) => value === "score" || value === "applied_at",
     sort_order: (value) => value === "asc" || value === "desc",
   };
@@ -145,7 +153,6 @@ function isNonnegativeNumber(value: string) {
 }
 
 /** In-memory stores — mutations persist for the browser session. */
-let applicationsStore: ApplicationResponse[] = [...mockApplications];
 const historyStore: Record<string, StageHistoryResponse[]> = structuredClone(mockStageHistory);
 
 const moveApplicationStage: HttpResponseResolver<{ id: string }> = async ({
@@ -201,9 +208,10 @@ const moveApplicationStage: HttpResponseResolver<{ id: string }> = async ({
   return HttpResponse.json(applicationsStore[idx]);
 };
 
-export const applicationHandlers = [
-  http.get(`${BASE}/jobs/:id/ranked-candidates`, ({ params, request, cookies }) => {
-    if (sessionAccount(cookies)?.user.role === "viewer") {
+const rankApplications =
+  (shortlistOnly: boolean): HttpResponseResolver<{ id: string }> =>
+  ({ params, request, cookies }) => {
+    if (!shortlistOnly && sessionAccount(cookies)?.user.role === "viewer") {
       return detailResponse(403, "Not enough privileges");
     }
     const job = getMockJob(params.id);
@@ -230,10 +238,13 @@ export const applicationHandlers = [
     for (const application of applicationsStore) {
       if (application.job_id !== job.id || (stage && application.stage_id !== stage)) continue;
       if (humanOnly !== null && application.human_only_assessment !== (humanOnly === "true")) continue;
+      if (shortlistOnly && !isShortlisted(application)) continue;
       const candidate = getMockCandidate(application.candidate_id);
       const pipelineStage = mockPipelineStages.find((entry) => entry.id === application.stage_id);
       if (!candidate || !pipelineStage) continue;
-      const { id: _id, explanation, ...summary } = scoreOutcome(application);
+      const outcome = scoreOutcome(application);
+      const { explanation } = outcome;
+      const summary = scoreSummary(outcome);
       const years = explanation?.experience.candidate_years ?? null;
       if (hasFitFilter && summary.status !== "scored") continue;
       if (minScore !== null && (summary.score === null || summary.score < Number(minScore)))
@@ -287,16 +298,74 @@ export const applicationHandlers = [
       advisory_note: mockScoreAdvisory,
     };
     return HttpResponse.json(response);
+  };
+
+export const applicationHandlers = [
+  http.get(`${BASE}/jobs/:id/ranked-candidates`, rankApplications(false)),
+  http.get(`${BASE}/jobs/:id/shortlist`, rankApplications(true)),
+  http.get(`${BASE}/jobs/:id/compare`, ({ params, request, cookies }) => {
+    const ids = new URL(request.url).searchParams.getAll("application_ids");
+    if (
+      ids.length < 2 ||
+      ids.length > 3 ||
+      new Set(ids).size !== ids.length ||
+      !ids.every((id) => uuidPattern.test(id))
+    ) {
+      return detailResponse(422, "Supply two or three distinct application UUIDs.");
+    }
+    const job = getMockJob(params.id);
+    if (!job) return notFound("Job", params.id);
+    const viewer = sessionAccount(cookies)?.user.role === "viewer";
+    const items: components["schemas"]["ComparedApplication"][] = [];
+    for (const id of ids) {
+      const application = applicationsStore.find(
+        (item) => item.id === id && item.job_id === job.id
+      );
+      if (!application || (viewer && !isShortlisted(application))) {
+        return detailResponse(404, "An application was not found for this job.");
+      }
+      const candidate = getMockCandidate(application.candidate_id);
+      if (!candidate) return detailResponse(404, "An application was not found for this job.");
+      const outcome = scoreOutcome(application);
+      const { explanation } = outcome;
+      const years = candidate.parsed_data.experience_years;
+      const skills = Array.isArray(candidate.parsed_data.skills)
+        ? candidate.parsed_data.skills
+        : [];
+      const approved = skills.flatMap((entry: unknown) => {
+        const raw = typeof entry === "object" && entry && "raw" in entry ? entry.raw : entry;
+        const label =
+          typeof raw === "string" ? comparisonSkills.get(normalizeSkill(raw)) : undefined;
+        return label ? [label] : [];
+      });
+      items.push({
+        ...scoreSummary(outcome),
+        skills: [...new Set(approved)].sort((a, b) => a.localeCompare(b)),
+        experience_years:
+          typeof years === "number" && Number.isFinite(years) && years >= 0 ? years : null,
+        components: (explanation?.components ?? []).map(
+          ({ name, score, weight, contribution }) => ({
+            name,
+            score,
+            weight,
+            contribution,
+          })
+        ),
+      });
+    }
+    return HttpResponse.json({ items, advisory_note: mockScoreAdvisory });
   }),
 
   /**
    * GET /applications
    * Supports ?job_id=, ?candidate_id=, ?stage_id=, ?status= and pagination, newest first.
    */
-  http.get(`${BASE}/applications`, ({ request }) => {
+  http.get(`${BASE}/applications`, ({ request, cookies }) => {
     const url = new URL(request.url);
+    const viewer = sessionAccount(cookies)?.user.role === "viewer";
     const filters = ["job_id", "candidate_id", "stage_id", "status"] as const;
     const filtered = applicationsStore
+      .filter((item) => !viewer || isShortlisted(item))
       .filter((a) =>
         filters.every((f) => {
           const wanted = url.searchParams.get(f);
@@ -347,7 +416,7 @@ export const applicationHandlers = [
       applied_at: now,
       updated_at: now,
     };
-    applicationsStore = [newApp, ...applicationsStore];
+    applicationsStore.unshift(newApp);
     historyStore[newApp.id] = [
       {
         id: crypto.randomUUID(),
@@ -408,16 +477,9 @@ export const applicationHandlers = [
   /**
    * GET /applications/:id/score — retrieve the current score outcome.
    */
-  http.get(`${BASE}/applications/:id/score`, ({ params, cookies }) => {
+  http.get(`${BASE}/applications/:id/score`, ({ params }) => {
     const application = applicationsStore.find((entry) => entry.id === params.id);
     if (!application) return notFound("Application", params.id);
-    const stage = mockPipelineStages.find((entry) => entry.id === application.stage_id);
-    if (
-      sessionAccount(cookies)?.user.role === "viewer" &&
-      !viewerStages.includes(stage?.stage_type ?? "")
-    ) {
-      return notFound("Application", params.id);
-    }
     return HttpResponse.json(scoreOutcome(application));
   }),
 ];

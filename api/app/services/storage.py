@@ -5,8 +5,10 @@ way to read a file is through an endpoint that checks the caller's organization.
 """
 
 import secrets
+import stat
 import uuid
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Protocol
 
 from app.core.config import settings
@@ -31,6 +33,9 @@ class Storage(Protocol):
     def exists(self, key: str) -> bool:
         """Return whether ``key`` is stored."""
 
+    def size(self, key: str) -> int:
+        """Return the number of bytes for a file in this store, or 0 if it is absent."""
+
 
 class LocalDiskStorage:
     """Stores files under one root directory on the local disk."""
@@ -48,7 +53,14 @@ class LocalDiskStorage:
     def save(self, key: str, data: bytes) -> None:
         path = self._path(key)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
+        file = NamedTemporaryFile(dir=path.parent, delete=False)
+        staging = Path(file.name)
+        try:
+            with file:
+                file.write(data)
+            staging.replace(path)
+        finally:
+            staging.unlink(missing_ok=True)
 
     def read(self, key: str) -> bytes:
         path = self._path(key)
@@ -61,6 +73,14 @@ class LocalDiskStorage:
 
     def exists(self, key: str) -> bool:
         return self._path(key).is_file()
+
+    def size(self, key: str) -> int:
+        try:
+            info = self._path(key).stat()
+        except (FileNotFoundError, StorageError):
+            # A legacy path outside this storage root contributes no managed bytes.
+            return 0
+        return info.st_size if stat.S_ISREG(info.st_mode) else 0
 
 
 def new_cv_storage_key(org_id: uuid.UUID) -> str:

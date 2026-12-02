@@ -2,12 +2,12 @@
 
 from collections.abc import Generator
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import settings
 
-# Create synchronous engine for FastAPI endpoints & migrations
+# Create the synchronous engine for the API, worker, and operational scripts.
 engine = create_engine(
     settings.DATABASE_URL,
     pool_pre_ping=True,
@@ -21,6 +21,13 @@ SessionLocal = sessionmaker(
     autoflush=False,
     bind=engine,
 )
+
+
+def require_application_role() -> None:
+    """Keep the runtime on the restricted login even if an owner URL is configured."""
+    with engine.connect() as connection:
+        if connection.scalar(text("SELECT session_user")) != "ats_app":
+            raise RuntimeError("DATABASE_URL must authenticate as the ats_app database role")
 
 
 def get_db() -> Generator[Session, None, None]:
