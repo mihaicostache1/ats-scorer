@@ -6,11 +6,13 @@ services:
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-ats}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ats}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:-ats-app}
       POSTGRES_DB: ${POSTGRES_DB:-ats}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./api/scripts/init_app_role.sh:/docker-entrypoint-initdb.d/init_app_role.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ats} -d ${POSTGRES_DB:-ats}"]
       interval: 5s
@@ -40,7 +42,8 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - DATABASE_URL=postgresql+psycopg://ats:ats@postgres:5432/ats
+      - DATABASE_URL=postgresql+psycopg://ats_app:${POSTGRES_APP_PASSWORD:-ats-app}@postgres:5432/${POSTGRES_DB:-ats}
+      - DATABASE_MIGRATION_URL=postgresql+psycopg://${POSTGRES_USER:-ats}:${POSTGRES_PASSWORD:-ats}@postgres:5432/${POSTGRES_DB:-ats}
       - REDIS_URL=redis://redis:6379/0
       - ENVIRONMENT=development
       - LOG_LEVEL=INFO
@@ -69,7 +72,7 @@ services:
     restart: unless-stopped
     command: ["arq", "app.worker.WorkerSettings"]
     environment:
-      - DATABASE_URL=postgresql+psycopg://ats:ats@postgres:5432/ats
+      - DATABASE_URL=postgresql+psycopg://ats_app:${POSTGRES_APP_PASSWORD:-ats-app}@postgres:5432/${POSTGRES_DB:-ats}
       - REDIS_URL=redis://redis:6379/0
       - ENVIRONMENT=development
       - LOG_LEVEL=INFO

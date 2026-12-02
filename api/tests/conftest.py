@@ -25,6 +25,12 @@ from app.services.storage import LocalDiskStorage, get_storage
 
 
 @pytest.fixture(autouse=True)
+def use_test_migration_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Migration tests must use the same disposable database as the fixture DDL.
+    monkeypatch.setattr(settings, "DATABASE_MIGRATION_URL", settings.DATABASE_URL)
+
+
+@pytest.fixture(autouse=True)
 def reset_login_rate_limit() -> Generator[None, None, None]:
     """Keep each test's login attempts independent while retaining real rate-limit behavior."""
     from app.api.v1.endpoints.auth import limiter

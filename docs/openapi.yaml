@@ -1701,7 +1701,9 @@ paths:
   /analytics/decision-events:
     get:
       summary: Export Decision Events
-      description: Paginated, newest-first export for admins in the current organization.
+      description: |
+        Paginated, newest-first export for admins in the current organization. IDs are
+        organization-scoped pseudonyms. Each successful request writes an audit event.
       operationId: exportDecisionEvents
       security:
         - CookieAuth: []
@@ -1722,6 +1724,11 @@ paths:
       responses:
         '200':
           description: Structured decision events with pagination
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
           content:
             application/json:
               schema:
@@ -1730,6 +1737,124 @@ paths:
           $ref: '#/components/responses/401Unauthorized'
         '403':
           $ref: '#/components/responses/403Forbidden'
+
+  /fairness-reports:
+    get:
+      summary: List Fairness Reports
+      description: List the current organization's imported L-24 reports, newest report date first. Admin only.
+      operationId: listFairnessReports
+      security:
+        - CookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: A page of imported fairness reports.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedFairnessReports'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+
+  /fairness-reports/latest:
+    get:
+      summary: Get the Latest Fairness Report
+      description: Return the current organization's latest imported L-24 report. Admin only.
+      operationId: getLatestFairnessReport
+      security:
+        - CookieAuth: []
+      responses:
+        '200':
+          description: The newest report by report date.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FairnessReportResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+  /audit/events:
+    get:
+      summary: List Audit Events
+      description: Admin-only list for the current organization, newest first.
+      operationId: listAuditEvents
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AuditActor'
+        - $ref: '#/components/parameters/AuditAction'
+        - $ref: '#/components/parameters/AuditEntity'
+        - $ref: '#/components/parameters/AuditFromDate'
+        - $ref: '#/components/parameters/AuditToDate'
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200':
+          description: A page of matching audit events and the filtered total.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAuditEvents'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '422':
+          description: Invalid filter, date range, or pagination parameter.
+
+  /audit/events/export:
+    get:
+      summary: Export Audit Events as CSV
+      description: Admin-only download of all matching events. Each successful download is audited.
+      operationId: exportAuditEvents
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AuditActor'
+        - $ref: '#/components/parameters/AuditAction'
+        - $ref: '#/components/parameters/AuditEntity'
+        - $ref: '#/components/parameters/AuditFromDate'
+        - $ref: '#/components/parameters/AuditToDate'
+      responses:
+        '200':
+          description: UTF-8 CSV attachment with the same fields as the list items.
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            text/csv:
+              schema: { type: string }
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '422':
+          description: Invalid filter or date range.
 
 components:
   securitySchemes:
@@ -1740,6 +1865,37 @@ components:
       description: httpOnly access-token cookie set by /auth/login and /auth/register.
 
   parameters:
+    AuditActor:
+      name: actor_id
+      in: query
+      description: UUID of the staff user who performed the action.
+      schema: { type: string, format: uuid }
+    AuditAction:
+      name: action
+      in: query
+      schema: { type: string, minLength: 1, maxLength: 100 }
+    AuditEntity:
+      name: entity
+      in: query
+      description: Exact target entity, such as application or cv_document.
+      schema: { type: string, minLength: 1, maxLength: 50 }
+    AuditFromDate:
+      name: from_date
+      in: query
+      description: Inclusive lower bound. Calendar dates start at midnight UTC.
+      schema:
+        anyOf:
+          - { type: string, format: date }
+          - { type: string, format: date-time }
+    AuditToDate:
+      name: to_date
+      in: query
+      description: Inclusive upper bound. Calendar dates include the whole UTC day.
+      schema:
+        anyOf:
+          - { type: string, format: date }
+          - { type: string, format: date-time }
+
     UUIDPathParam:
       name: id
       in: path
@@ -1757,6 +1913,33 @@ components:
         format: uuid
 
   schemas:
+    AuditEventResponse:
+      type: object
+      required: [id, org_id, user_id, action, target_entity, target_id, details, ip_address, user_agent, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        org_id: { type: string, format: uuid }
+        user_id: { type: [string, 'null'], format: uuid }
+        action: { type: string }
+        target_entity: { type: string }
+        target_id: { type: [string, 'null'], format: uuid }
+        details: { type: object, additionalProperties: true }
+        ip_address: { type: [string, 'null'] }
+        user_agent: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+
+    PaginatedAuditEvents:
+      type: object
+      required: [items, total, page, size]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEventResponse'
+        total: { type: integer, minimum: 0 }
+        page: { type: integer, minimum: 1 }
+        size: { type: integer, minimum: 1, maximum: 100 }
+
     ErrorDetail:
       type: object
       properties:
@@ -3397,6 +3580,38 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DecisionEventExport'
+        pagination:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    FairnessReportResponse:
+      type: object
+      required: [id, model_version, report_date, created_at, report]
+      properties:
+        id:
+          type: string
+          format: uuid
+        model_version:
+          type: string
+        report_date:
+          type: string
+          format: date
+        created_at:
+          type: string
+          format: date-time
+          description: When the report was first imported for this organization.
+        report:
+          type: object
+          additionalProperties: true
+          description: The original L-24 report JSON with aggregate metrics from synthetic data.
+
+    PaginatedFairnessReports:
+      type: object
+      required: [items, pagination]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FairnessReportResponse'
         pagination:
           $ref: '#/components/schemas/PaginationMeta'
 

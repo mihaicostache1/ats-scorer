@@ -24,7 +24,9 @@ services:
         value: "true"
       - key: SECRET_KEY
         generateValue: true
-      - key: DATABASE_URL # Supabase session-pooler URL, see docs/staging-deploy.md
+      - key: DATABASE_URL # Supabase session-pooler URL for ats_app
+        sync: false
+      - key: DATABASE_MIGRATION_URL # Supabase session-pooler URL for the migration owner
         sync: false
       - key: CORS_ORIGINS # JSON list, e.g. ["https://ats-web.example.com"]
         sync: false

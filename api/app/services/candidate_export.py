@@ -96,7 +96,7 @@ def build_candidate_export(
             .order_by(DecisionEvent.occurred_at, DecisionEvent.id)
         ):
             applications[event.application_id].decision_events.append(
-                DecisionEventExport.model_validate(event)
+                DecisionEventExport.model_validate(event, from_attributes=True)
             )
 
     documents = db.scalars(
