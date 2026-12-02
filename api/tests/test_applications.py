@@ -598,7 +598,7 @@ async def test_viewer_cannot_create_or_move_applications(
     create_user: Callable[..., User],
     login_as: Callable[[User], None],
 ) -> None:
-    """Viewers can read applications, stages and history but cannot create or move."""
+    """Viewers can read shortlisted applications and history but cannot create or move."""
     recruiter = create_user("recruiter")
     viewer = create_user("viewer", org_id=recruiter.org_id)
 
@@ -608,11 +608,17 @@ async def test_viewer_cannot_create_or_move_applications(
     other = await _create_candidate(async_client, "Sam")
     application = await _apply(async_client, job, candidate)
     application_url = f"{APPLICATIONS_URL}/{application['id']}"
+    stages = await _stages(async_client, job)
+    shortlisted = await async_client.post(
+        f"{application_url}/stage", json={"stage_id": stages["Shortlisted"]}
+    )
+    assert shortlisted.status_code == 200
+    application = shortlisted.json()
 
     login_as(viewer)
-    stages = await _stages(async_client, job)
+    assert await _stages(async_client, job) == stages
     assert (await async_client.get(application_url)).json() == application
-    assert len((await async_client.get(f"{application_url}/history")).json()) == 1
+    assert len((await async_client.get(f"{application_url}/history")).json()) == 2
     listing = (await async_client.get(APPLICATIONS_URL)).json()
     assert [item["id"] for item in listing["items"]] == [application["id"]]
 
@@ -625,7 +631,8 @@ async def test_viewer_cannot_create_or_move_applications(
     assert [r.status_code for r in writes] == [403] * len(writes)
 
     assert (await async_client.get(application_url)).json() == application
-    assert len((await async_client.get(f"{application_url}/history")).json()) == 1
+    assert len((await async_client.get(f"{application_url}/history")).json()) == 2
     assert [e.action for e in _application_events(committed_db, application["id"])] == [
-        "create_application"
+        "create_application",
+        "move_application_stage",
     ]

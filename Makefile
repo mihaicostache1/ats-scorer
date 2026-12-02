@@ -1,6 +1,6 @@
 PYTHON ?= python
 
-.PHONY: seed seed-applications backfill-embeddings
+.PHONY: seed seed-applications backfill-embeddings rescore
 seed:
 	@echo "Generating synthetic data (if not already present)..."
 	cd ml/synthetic && python -m venv .venv
@@ -19,3 +19,6 @@ seed-applications:
 
 backfill-embeddings:
 	cd api && $(PYTHON) -m scripts.backfill_embeddings
+
+rescore:
+	cd api && $(PYTHON) -m scripts.rescore

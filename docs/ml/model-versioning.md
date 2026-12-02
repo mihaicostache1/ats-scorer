@@ -1,6 +1,6 @@
 # Model versioning and rescoring policy (L-21)
 
-**Status:** Model versioning is implemented in `ats_scoring.versioning`. B-18 provides the job scoring task and application score history. The automatic rescoring policy is proposed (see [To agree](#to-agree)). Owner: ML/DevOps lead.
+**Status:** Model versioning is implemented in `ats_scoring.versioning`. B-18 provides the job scoring task and application score history. B-22 implements the triggers described under [Backend implementation](#backend-implementation). The remaining rollout policy is proposed. Owner: ML/DevOps lead.
 
 Every score is stored with the `model_version` that produced it. This page defines that string, when it changes, when scores are recomputed, and how old scores are kept.
 
@@ -97,6 +97,18 @@ extracted are skipped until parsing finishes. Any existing outcome remains curre
 `computed_at` with `clock_timestamp()` at insertion. The queue payload must include the scorer
 version. A worker with a different version defers the task by 30 seconds, with up to five attempts.
 Invalid explanations fail the job and log its job and application IDs.
+
+B-22 schedules rescoring when a job's scoring fields change or when B-14 changes a profile's
+scoring inputs. The worker polls durable requests coalesced by job and debounced for five seconds.
+With a local embedding model configured, work that needs fresh embeddings waits up to one minute.
+The worker can then score with the available inputs and will score again when a new vector arrives.
+Applications whose latest CV is processing stay pending on the request. Ready applications
+can be scored in the meantime, and previous results remain visible and versioned through B-18.
+
+Run `make rescore` from the repository root after deploying the new scoring model. The command
+schedules open jobs for the installed `MODEL_VERSION`. When the embedding model changes, finish
+`make backfill-embeddings` before scheduling the rescore. A worker on the requested scorer version
+processes the requests. Job list and detail responses expose the scoring status and latest outcome time.
 
 ## To agree
 

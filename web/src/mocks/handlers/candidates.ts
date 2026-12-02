@@ -1,4 +1,5 @@
 import { http, HttpResponse } from "msw";
+import { isShortlistedCandidate } from "../application-store";
 import { mockCandidates, mockCvDocuments } from "../fixtures/candidates";
 import { MOCK_ORG_ID, MOCK_USER_ID } from "../fixtures/auth";
 import {
@@ -79,15 +80,24 @@ export function latestMockCv(id: string) {
     .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))[0];
 }
 
-function withDuplicates(candidate: CandidateResponse): CandidateResponse {
-  return { ...candidate, possible_duplicates: possibleDuplicates(candidate, candidatesStore) };
+function visibleCandidates(viewer: boolean) {
+  return viewer
+    ? candidatesStore.filter((item) => isShortlistedCandidate(item.id))
+    : candidatesStore;
 }
 
-function withCvDuplicates(document: CvDocumentResponse): CvDocumentResponse {
-  const candidate = candidatesStore.find((item) => item.id === document.candidate_id);
+function withDuplicates(candidate: CandidateResponse, pool = candidatesStore): CandidateResponse {
+  return { ...candidate, possible_duplicates: possibleDuplicates(candidate, pool) };
+}
+
+function withCvDuplicates(
+  document: CvDocumentResponse,
+  pool = candidatesStore
+): CvDocumentResponse {
+  const candidate = pool.find((item) => item.id === document.candidate_id);
   return {
     ...document,
-    possible_duplicates: candidate ? possibleDuplicates(candidate, candidatesStore) : [],
+    possible_duplicates: candidate ? possibleDuplicates(candidate, pool) : [],
   };
 }
 
@@ -160,21 +170,22 @@ export const candidateHandlers = [
    * GET /candidates
    * Supports ?search= (full name / email), sorting and pagination.
    */
-  http.get(`${BASE}/candidates`, async ({ request }) => {
+  http.get(`${BASE}/candidates`, async ({ request, cookies }) => {
     await wait(300); // realistic latency so loading states are visible
     const url = new URL(request.url);
     const search = url.searchParams.get("search")?.toLowerCase() ?? "";
+    const pool = visibleCandidates(sessionAccount(cookies)?.user.role === "viewer");
     const filtered = search
-      ? candidatesStore.filter(
+      ? pool.filter(
           (c) =>
             c.full_name.toLowerCase().includes(search) || c.email.toLowerCase().includes(search)
         )
-      : candidatesStore;
+      : pool;
 
     const page = paginate(sortItems(filtered, url, "created_at"), url);
     const response: components["schemas"]["PaginatedCandidatesResponse"] = {
       ...page,
-      items: page.items.map(withDuplicates),
+      items: page.items.map((candidate) => withDuplicates(candidate, pool)),
     };
     return HttpResponse.json(response);
   }),
@@ -207,11 +218,22 @@ export const candidateHandlers = [
   /**
    * GET /candidates/:id
    */
-  http.get(`${BASE}/candidates/:id`, async ({ params }) => {
+  http.get(`${BASE}/candidates/:id`, async ({ params, cookies }) => {
     await wait(200);
-    const candidate = candidatesStore.find((c) => c.id === params.id);
+    const pool = visibleCandidates(sessionAccount(cookies)?.user.role === "viewer");
+    const candidate = pool.find((c) => c.id === params.id);
     return candidate
-      ? HttpResponse.json(withDuplicates(candidate))
+      ? HttpResponse.json(withDuplicates(candidate, pool))
+      : notFound("Candidate", params.id);
+  }),
+
+  http.get(`${BASE}/candidates/:id/similar`, ({ params, cookies }) => {
+    if (sessionAccount(cookies)?.user.role === "viewer") {
+      return detailResponse(403, "Not enough privileges");
+    }
+    // Fixture candidates have no stored embeddings.
+    return candidatesStore.some((item) => item.id === params.id)
+      ? HttpResponse.json([])
       : notFound("Candidate", params.id);
   }),
 
@@ -387,13 +409,14 @@ export const candidateHandlers = [
   /**
    * GET /candidates/:id/cv — CV documents, newest first. Does not move any CV along.
    */
-  http.get(`${BASE}/candidates/:id/cv`, async ({ params }) => {
+  http.get(`${BASE}/candidates/:id/cv`, async ({ params, cookies }) => {
     await wait(300);
     if (!candidatesStore.some((c) => c.id === params.id)) return notFound("Candidate", params.id);
     const docs = cvStore
       .filter((d) => d.candidate_id === params.id)
       .sort((a, b) => b.created_at.localeCompare(a.created_at));
-    return HttpResponse.json(docs.map(withCvDuplicates));
+    const pool = visibleCandidates(sessionAccount(cookies)?.user.role === "viewer");
+    return HttpResponse.json(docs.map((document) => withCvDuplicates(document, pool)));
   }),
 
   /**
@@ -458,13 +481,14 @@ export const candidateHandlers = [
    * GET /candidates/:id/cv/:cvId — the status poll. Each call moves the CV one step through its
    * scenario, until the scenario has nothing left.
    */
-  http.get(`${BASE}/candidates/:id/cv/:cvId`, async ({ params }) => {
+  http.get(`${BASE}/candidates/:id/cv/:cvId`, async ({ params, cookies }) => {
     await wait(150);
     const doc = cvStore.find((d) => d.id === params.cvId && d.candidate_id === params.id);
     if (!doc) return notFound("CV document", params.cvId);
 
+    const pool = visibleCandidates(sessionAccount(cookies)?.user.role === "viewer");
     const runtime = runtimes.get(doc.id);
-    if (!runtime) return HttpResponse.json(withCvDuplicates(doc));
+    if (!runtime) return HttpResponse.json(withCvDuplicates(doc, pool));
 
     runtime.pollsSeen += 1;
     const failure = runtime.scenario.pollFailure;
@@ -478,9 +502,9 @@ export const candidateHandlers = [
       const next = apply(doc, runtime.steps[runtime.step]);
       runtime.step += 1;
       save(next);
-      return HttpResponse.json(withCvDuplicates(next));
+      return HttpResponse.json(withCvDuplicates(next, pool));
     }
-    return HttpResponse.json(withCvDuplicates(doc));
+    return HttpResponse.json(withCvDuplicates(doc, pool));
   }),
 
   /**
