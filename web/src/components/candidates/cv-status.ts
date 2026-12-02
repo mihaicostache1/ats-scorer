@@ -17,11 +17,10 @@ export const CV_STATUS_BADGE: Record<CvStatus, { label: string; variant: BadgePr
   };
 
 /**
- * Statuses that end polling. `extracted` is included because nothing moves a CV past it until the
- * parser (B-13) exists; once it does, remove `extracted` from this list.
+ * Statuses that end polling. `extracted` is not one: the parser (B-13) takes the CV on to `parsed`
+ * or `needs_review`, which is when the profile and any possible duplicates (B-16) are known.
  */
 export const TERMINAL_STATUSES = [
-  "extracted",
   "parsed",
   "needs_review",
   "failed",
