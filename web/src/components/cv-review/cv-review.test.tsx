@@ -137,12 +137,12 @@ describe("the split screen", () => {
     await renderReview();
     await user.type(screen.getByLabelText("Name"), " Jr");
     await user.click(screen.getByRole("button", { name: "Save corrections" }));
-    const warning = within(await screen.findByRole("region", { name: "Possible duplicates" }));
+    const warning = within(await screen.findByRole("region", { name: /^Possible duplicates?$/ }));
     expect(warning.getByRole("link", { name: match.full_name })).toHaveAttribute(
       "href",
       `/candidates/${match.id}`
     );
-    expect(warning.getByText("Phone")).toBeInTheDocument();
+    expect(warning.getByText("Same phone")).toBeInTheDocument();
   });
 });
 

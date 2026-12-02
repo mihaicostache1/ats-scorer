@@ -19,6 +19,7 @@ import { readParsedSummary } from "./parsed-cv";
 import { ParsedSummary } from "./parsed-summary";
 import { PossibleDuplicates, type PossibleDuplicate } from "./possible-duplicates";
 import { ProfileSection } from "./profile-section";
+import { SimilarCandidates } from "./similar-candidates";
 import { unwrap, useResource } from "./use-resource";
 import type { CandidateResponse } from "./use-candidates";
 
@@ -164,12 +165,14 @@ export function CandidateProfile({ id }: { id: string }) {
       </div>
 
       <PossibleDuplicates
+        candidateId={candidate.id}
         matches={latest?.id === id ? latest.matches : candidate.possible_duplicates}
       />
       <div className="grid gap-8 lg:grid-cols-12">
         <div className="min-w-0 space-y-8 lg:col-span-8">
           <CandidateApplications candidateId={candidate.id} candidateName={candidate.full_name} />
           <ParsedSummary data={candidate.parsed_data} />
+          <SimilarCandidates candidateId={candidate.id} />
         </div>
         <div className="min-w-0 space-y-8 lg:col-span-4">
           <ContactCard candidate={candidate} />

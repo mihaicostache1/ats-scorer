@@ -53,7 +53,10 @@ export function useCvUploads({
       if (result.ok) {
         remove(key);
         onUploaded(result.data);
-        announce(`${file.name} uploaded. ${describeCvStatus(result.data)}`);
+        const warning = result.data.possible_duplicates?.length
+          ? " Possible duplicates found."
+          : "";
+        announce(`${file.name} uploaded. ${describeCvStatus(result.data)}${warning}`);
       } else if (result.aborted) {
         remove(key);
       } else {

@@ -44,6 +44,7 @@ vi.mock("@/api", () => ({
   getApplicationScore,
   updateApplicationStage,
   listRejectionReasons,
+  listSimilarCandidates: vi.fn(async () => ({ data: [], response: { status: 200 } })),
 }));
 vi.mock("@/components/ui/toast", () => ({ toast }));
 vi.mock("@/providers/session-provider", () => ({ useSession: () => ({ can: () => true }) }));
@@ -153,15 +154,17 @@ describe("CandidateProfile", () => {
     );
     render(<CandidateProfile id={alex.id} />);
     await screen.findByText("Waiting to be processed…");
-    expect(screen.queryByRole("region", { name: "Possible duplicates" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: /^Possible duplicates?$/ })
+    ).not.toBeInTheDocument();
     const warning = within(
-      await screen.findByRole("region", { name: "Possible duplicates" }, { timeout: 3000 })
+      await screen.findByRole("region", { name: /^Possible duplicates?$/ }, { timeout: 3000 })
     );
     expect(warning.getByRole("link", { name: match.full_name })).toHaveAttribute(
       "href",
       `/candidates/${match.id}`
     );
-    expect(warning.getByText("Email · Similar name")).toBeInTheDocument();
+    expect(warning.getByText("Same email")).toBeInTheDocument();
   });
 
   it("shows contact info, applications with stages, CVs with parse status and the parsed summary", async () => {
