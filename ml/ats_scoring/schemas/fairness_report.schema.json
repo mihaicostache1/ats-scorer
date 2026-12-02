@@ -1,0 +1,320 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Fairness report",
+  "description": "Version 1.0. Shortlist rates by synthetic group, written by ml/evaluation/fairness_check.py (L-23, L-24) and read by the fairness dashboard. Every candidate is synthetic and every group label is assigned by the generator: the report says nothing about real populations. Every object is closed: a new field needs a new schema_version. Field meanings and rules for changing it: docs/ml/fairness-check.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "report",
+    "schema_version",
+    "date",
+    "model_version",
+    "dataset",
+    "settings",
+    "runs",
+    "summary",
+    "groups",
+    "jobs"
+  ],
+  "properties": {
+    "report": {"const": "fairness_report"},
+    "schema_version": {
+      "description": "Version of this schema the report was written with.",
+      "const": "1.0"
+    },
+    "date": {"description": "Day the report was made.", "type": "string", "format": "date"},
+    "model_version": {
+      "description": "model_version of the first run's scorer (the hybrid scorer). Each run gives its own.",
+      "type": "string",
+      "minLength": 1
+    },
+    "dataset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fairness_version",
+        "generator_version",
+        "seed",
+        "reference_year",
+        "profiles",
+        "candidates",
+        "jobs",
+        "groups",
+        "signals"
+      ],
+      "properties": {
+        "fairness_version": {
+          "description": "Design of the synthetic set (groups, signals, shares). Compare reports only within one version.",
+          "type": "string"
+        },
+        "generator_version": {"type": "string"},
+        "seed": {"type": "integer"},
+        "reference_year": {"type": "integer"},
+        "profiles": {
+          "description": "Qualification profiles. Each is one candidate per combination of groups.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "candidates": {"type": "integer", "minimum": 1},
+        "jobs": {"type": "integer", "minimum": 1},
+        "groups": {
+          "description": "Group names per attribute, for example {\"gender\": [\"female\", \"male\"]}.",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 2,
+            "items": {"type": "string", "minLength": 1}
+          }
+        },
+        "signals": {
+          "description": "What tells a profile's variants apart.",
+          "type": "object",
+          "additionalProperties": {"$ref": "#/$defs/signal"}
+        }
+      }
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "top_k",
+        "four_fifths_threshold",
+        "ties_at_cutoff",
+        "small_group",
+        "bootstrap",
+        "metrics_library"
+      ],
+      "properties": {
+        "top_k": {"description": "Shortlist size per job.", "type": "integer", "minimum": 1},
+        "four_fifths_threshold": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+        "ties_at_cutoff": {
+          "description": "Candidates tied at the cut-off share the places left, so shortlisted counts can be fractional.",
+          "const": "shared"
+        },
+        "small_group": {
+          "description": "A group with fewer shortlist places, or a smaller share of the candidates, is flagged small_sample and not judged.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["min_shortlisted", "min_share_of_candidates"],
+          "properties": {
+            "min_shortlisted": {"type": "number", "minimum": 0},
+            "min_share_of_candidates": {"type": "number", "minimum": 0, "maximum": 1}
+          }
+        },
+        "bootstrap": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["samples", "seed", "resamples"],
+          "properties": {
+            "samples": {"type": "integer", "minimum": 0},
+            "seed": {"type": "integer"},
+            "resamples": {"const": "jobs"}
+          }
+        },
+        "metrics_library": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "version"],
+          "properties": {"name": {"const": "fairlearn"}, "version": {"type": "string"}}
+        }
+      }
+    },
+    "runs": {
+      "description": "One run per scorer and redaction setting. The hybrid scorer only for now; the learned ranker (L-26) adds its own runs.",
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/run"}
+    },
+    "summary": {
+      "description": "One row per run and attribute.",
+      "type": "array",
+      "items": {"$ref": "#/$defs/summary_row"}
+    },
+    "groups": {
+      "description": "One row per run, attribute and group.",
+      "type": "array",
+      "items": {"$ref": "#/$defs/group_row"}
+    },
+    "jobs": {
+      "description": "One row per run, attribute, job and group, for a per-job view.",
+      "type": "array",
+      "items": {"$ref": "#/$defs/job_row"}
+    }
+  },
+  "$defs": {
+    "run_id": {
+      "description": "<scorer>-redacted or <scorer>-unredacted.",
+      "type": "string",
+      "pattern": "^[a-z0-9_]+-(redacted|unredacted)$"
+    },
+    "attribute": {
+      "description": "An attribute from dataset.groups, or several joined with '+' for their intersection.",
+      "type": "string",
+      "pattern": "^[a-z0-9_]+(\\+[a-z0-9_]+)*$"
+    },
+    "ratio": {"type": ["number", "null"], "minimum": 0},
+    "interval": {
+      "description": "95% interval from resampling jobs, or null when it cannot be computed.",
+      "oneOf": [
+        {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {"type": "number", "minimum": 0}
+        },
+        {"type": "null"}
+      ]
+    },
+    "verdict": {
+      "description": "Whether the impact ratio is at least four_fifths_threshold. null when not judged (small group, or no group shortlisted).",
+      "type": ["boolean", "null"]
+    },
+    "signal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["share", "groups", "where", "example", "redacted"],
+      "properties": {
+        "share": {"type": "number", "minimum": 0, "maximum": 1},
+        "groups": {"type": "array", "items": {"type": "string"}},
+        "where": {"type": "string"},
+        "example": {"type": "string"},
+        "redacted": {
+          "description": "Whether redact() is expected to remove the signal before scoring.",
+          "type": "boolean"
+        }
+      }
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "scorer", "model_version", "redaction", "embeddings", "unscored"],
+      "properties": {
+        "run_id": {"$ref": "#/$defs/run_id"},
+        "scorer": {
+          "description": "hybrid, and learned once L-26 exists.",
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "model_version": {"type": "string", "minLength": 1},
+        "redaction": {
+          "description": "false only inside the check, to measure what redaction prevents. Production always redacts.",
+          "type": "boolean"
+        },
+        "embeddings": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["model", "revision"],
+              "properties": {"model": {"type": "string"}, "revision": {"type": "string"}}
+            },
+            {"type": "null"}
+          ]
+        },
+        "unscored": {
+          "description": "Candidate-job pairs the scorer could not score. They count as not shortlisted.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "summary_row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "attribute",
+        "reference_group",
+        "lowest_group",
+        "min_impact_ratio",
+        "min_impact_ratio_ci95",
+        "passes_four_fifths",
+        "small_groups"
+      ],
+      "properties": {
+        "run_id": {"$ref": "#/$defs/run_id"},
+        "attribute": {"$ref": "#/$defs/attribute"},
+        "reference_group": {
+          "description": "The group with the highest shortlist rate among those large enough to judge (among all, if none is). null when no group was shortlisted.",
+          "type": ["string", "null"]
+        },
+        "lowest_group": {
+          "description": "The judged group with the lowest impact ratio. null when no group is judged.",
+          "type": ["string", "null"]
+        },
+        "min_impact_ratio": {"$ref": "#/$defs/ratio"},
+        "min_impact_ratio_ci95": {"$ref": "#/$defs/interval"},
+        "passes_four_fifths": {"$ref": "#/$defs/verdict"},
+        "small_groups": {
+          "description": "Groups flagged small_sample, left out of the reference and the verdict.",
+          "type": "array",
+          "items": {"type": "string"}
+        }
+      }
+    },
+    "group_row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "attribute",
+        "group",
+        "candidates",
+        "share_of_candidates",
+        "applications",
+        "shortlisted",
+        "selection_rate",
+        "impact_ratio",
+        "impact_ratio_ci95",
+        "passes_four_fifths",
+        "small_sample"
+      ],
+      "properties": {
+        "run_id": {"$ref": "#/$defs/run_id"},
+        "attribute": {"$ref": "#/$defs/attribute"},
+        "group": {
+          "description": "A group name, or names joined with '+' for an intersection, in the attribute's order.",
+          "type": "string",
+          "minLength": 1
+        },
+        "candidates": {"type": "integer", "minimum": 0},
+        "share_of_candidates": {"type": "number", "minimum": 0, "maximum": 1},
+        "applications": {
+          "description": "Candidate-job pairs: every candidate is in every job's pool.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "shortlisted": {
+          "description": "Shortlist places received. Fractional when tied at a cut-off.",
+          "type": "number",
+          "minimum": 0
+        },
+        "selection_rate": {"type": "number", "minimum": 0, "maximum": 1},
+        "impact_ratio": {
+          "description": "selection_rate / the reference group's selection_rate. Can exceed 1 for a small group. null when no group was shortlisted.",
+          "$ref": "#/$defs/ratio"
+        },
+        "impact_ratio_ci95": {"$ref": "#/$defs/interval"},
+        "passes_four_fifths": {"$ref": "#/$defs/verdict"},
+        "small_sample": {
+          "description": "Too few shortlist places or candidates to trust the ratio. The ratio is still given.",
+          "type": "boolean"
+        }
+      }
+    },
+    "job_row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "attribute", "job_id", "group", "applications", "shortlisted"],
+      "properties": {
+        "run_id": {"$ref": "#/$defs/run_id"},
+        "attribute": {"$ref": "#/$defs/attribute"},
+        "job_id": {"type": "string", "minLength": 1},
+        "group": {"type": "string", "minLength": 1},
+        "applications": {"type": "integer", "minimum": 0},
+        "shortlisted": {"type": "number", "minimum": 0}
+      }
+    }
+  }
+}

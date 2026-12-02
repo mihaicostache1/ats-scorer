@@ -21,7 +21,8 @@ python generate.py
 | `--jobs` | 20 | Number of job descriptions |
 | `--pairs-per-job` | 15 | Candidates to rate for each job |
 | `--year` | 2026 | Year treated as "now" for work-history dates |
-| `--out` | `output` | Output folder (git-ignored) |
+| `--out` | `output` | Output folder (git-ignored). `output/fairness` with `--fairness` |
+| `--fairness` | off | Write the [fairness set](#fairness-set-l-23) instead (L-23) |
 
 ## What you get
 
@@ -95,6 +96,24 @@ The template lists 15 candidates per job (300 pairs with the defaults). About tw
 
 Ratings belong to one dataset version. Record the `seed` and `generator_version` from `manifest.json` next to your ratings, and re-rate if either changes.
 
+## Fairness set (L-23)
+
+```bash
+python generate.py --fairness            # 100 profiles x 4 groups, 20 jobs, in output/fairness/
+```
+
+For the shortlist-rate check by group. Each of the first `--cvs` CVs (same seed) becomes a qualification profile and is written once per synthetic group, female and male, each under 40 and 40 and over. All variants of a profile have the same skills, work history, degrees and years of experience. Only their identity signals differ: name, pronouns, birth date and graduation years, a gendered title, and an affinity group. JSON only, no PDFs.
+
+```
+output/fairness/
+  manifest.json     seed, versions, the group names and the signals (no group membership)
+  groups.csv        candidate_id, profile, gender, age_band: the ONLY file with group labels
+  cvs/F0001.json    same fields as the L-5 ground truth, without layout and pdf_file
+  jobs/J01.json     the same jobs as the L-5 dataset
+```
+
+IDs are assigned after shuffling, so they reveal neither group nor profile. `FAIRNESS_VERSION` versions the design separately from `GENERATOR_VERSION`, and the default L-5 output does not change. The check that uses this set, and what it can and cannot show: [docs/ml/fairness-check.md](../../docs/ml/fairness-check.md).
+
 ## Reproducibility
 
 - The same seed, arguments and package versions produce the same files. Check it by running twice and comparing the two `manifest.json` files, which contain a SHA-256 hash of every PDF.
@@ -114,4 +133,4 @@ Ratings belong to one dataset version. Record the `seed` and `generator_version`
 
 - Real CVs are messier than these: scans, photos, multi-page tables, other languages. Good results here are a lower bar, not proof that the parser works on real documents.
 - All text is English.
-- The CVs contain no demographic information beyond the optional noise fields, so this dataset cannot be used for a bias audit by itself.
+- The L-5 CVs contain no demographic information beyond the optional noise fields, so they cannot be used for a bias audit by themselves. The fairness set adds synthetic groups for a check of the scorer, which still says nothing about real populations (see [Fairness set](#fairness-set-l-23)).

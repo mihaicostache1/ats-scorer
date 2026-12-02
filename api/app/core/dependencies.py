@@ -8,8 +8,11 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.security import decode_access_token
+from app.core.shortlist import shortlisted_application, shortlisted_candidate
 from app.db.base_class import Base
 from app.db.session import get_db
+from app.models.application import Application
+from app.models.candidate import Candidate
 from app.models.user import User
 
 
@@ -67,7 +70,7 @@ def get_tenant_db(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Session:
-    """Return a database session automatically scoped to the current user's organization."""
+    """Scope reads to the user's organization and, for viewers, to the shortlist."""
     from sqlalchemy import event
     from sqlalchemy.orm import ORMExecuteState, with_loader_criteria
 
@@ -80,6 +83,13 @@ def get_tenant_db(
         for mapper in Base.registry.mappers
         if hasattr(mapper.class_, "org_id")
     ]
+    if current_user.role not in ("admin", "recruiter"):
+        tenant_criteria.extend(
+            [
+                with_loader_criteria(Application, shortlisted_application(), include_aliases=True),
+                with_loader_criteria(Candidate, shortlisted_candidate(), include_aliases=True),
+            ]
+        )
 
     @event.listens_for(db, "do_orm_execute")
     def _add_tenant_filter(execute_state: ORMExecuteState) -> None:

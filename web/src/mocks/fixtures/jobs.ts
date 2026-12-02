@@ -2,8 +2,9 @@ import type { components } from "@/api/generated/schema";
 import { MOCK_ORG_ID } from "./auth";
 
 type JobResponse = components["schemas"]["JobResponse"];
+type JobFixture = Omit<JobResponse, "scoring_status" | "scores_computed_at">;
 
-const seedJobs: JobResponse[] = [
+const seedJobs: JobFixture[] = [
   {
     id: "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d",
     org_id: MOCK_ORG_ID,
@@ -304,7 +305,7 @@ const moreJobRows: JobRow[] = [
   ],
 ];
 
-const extraJobs: JobResponse[] = moreJobRows.map(
+const extraJobs: JobFixture[] = moreJobRows.map(
   (
     [title, department, location, employment_type, status, skills, min_experience_years, day],
     i
@@ -326,7 +327,11 @@ const extraJobs: JobResponse[] = moreJobRows.map(
 );
 
 /** 6 hand-written jobs + 19 generated ones = 25, so lists paginate at 10 per page. */
-export const mockJobs: JobResponse[] = [...seedJobs, ...extraJobs];
+export const mockJobs: JobResponse[] = [...seedJobs, ...extraJobs].map((job) => ({
+  ...job,
+  scoring_status: "idle",
+  scores_computed_at: null,
+}));
 
 /** Organization-default pipeline stages (job_id null), mirroring the API's DEFAULT_STAGES. */
 export const mockPipelineStages: components["schemas"]["PipelineStageResponse"][] = [

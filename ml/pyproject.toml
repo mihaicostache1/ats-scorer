@@ -22,10 +22,19 @@ dependencies = [
 embeddings = [
     "sentence-transformers>=3.0.0",
 ]
+# The fairness check (L-23, L-24): Fairlearn and the synthetic generator. Pinned, because the
+# published sample report records the Fairlearn version, and another Faker version gives
+# other names for the same seed (same pins as synthetic/requirements.txt).
+fairness = [
+    "fairlearn==0.15.0",
+    "Faker==40.41.0",
+    "reportlab==5.0.1",
+]
 dev = [
     "pytest>=8.0.0",
     "ruff>=0.3.0",
     "jsonschema>=4.20.0",
+    "ats-scoring[fairness]",
 ]
 
 [tool.setuptools]
@@ -40,6 +49,7 @@ ats_scoring = [
     "schemas/fixtures/valid/*.json",
     "schemas/fixtures/invalid/*.json",
     "schemas/examples/score_explanation/*.json",
+    "schemas/examples/fairness_report/*.json",
 ]
 
 [tool.ruff]
