@@ -13,6 +13,7 @@ from app.core.dependencies import (
     get_current_user,
     get_tenant_db,
 )
+from app.core.rate_limit import RATE_LIMIT_RESPONSES, limit_delete, limit_export
 from app.models.candidate import Candidate
 from app.models.user import User
 from app.schemas.candidate import (
@@ -242,7 +243,10 @@ def update_parsed_profile(
     "/{id}",
     status_code=status.HTTP_202_ACCEPTED,
     response_model=CandidateDeletionResponse,
-    responses={204: {"description": "Candidate data and files have been removed."}},
+    responses={
+        204: {"description": "Candidate data and files have been removed."},
+        **RATE_LIMIT_RESPONSES,
+    },
     summary="Permanently delete a candidate",
 )
 def delete_candidate(
@@ -250,10 +254,12 @@ def delete_candidate(
     request: Request,
     response: Response,
     db: Session = Depends(get_tenant_db),
-    current_user: User = Depends(get_current_admin),
+    current_user: User = Depends(limit_delete),
 ) -> CandidateDeletionResponse | Response:
     """Remove candidate records and schedule any remaining file cleanup. Admin only."""
-    receipt = request_candidate_deletion(db, current_user, id, request=request)
+    receipt = request_candidate_deletion(
+        db, current_user.org_id, id, actor_id=current_user.id, request=request
+    )
     if receipt is None:
         raise HTTPException(404, "Candidate was not found.")
     db.commit()
@@ -267,13 +273,14 @@ def delete_candidate(
     "/{id}/export",
     summary="Export a candidate's records as JSON",
     operation_id="exportCandidate",
+    responses=RATE_LIMIT_RESPONSES,
 )
 def export_candidate(
     id: uuid.UUID,
     request: Request,
     response: Response,
     db: Session = Depends(get_tenant_db),
-    current_user: User = Depends(get_current_admin),
+    current_user: User = Depends(limit_export),
 ) -> CandidateExport:
     bundle = build_candidate_export(db, current_user.org_id, id)
     log_audit_event(

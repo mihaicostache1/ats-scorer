@@ -58,6 +58,75 @@ async def _stages(client: AsyncClient, job: dict[str, Any]) -> dict[str, str]:
     return {stage["name"]: stage["id"] for stage in response.json()}
 
 
+async def test_human_only_request_is_recorded_audited_and_tenant_scoped(
+    async_client: AsyncClient,
+    committed_db: Session,
+    create_user: Callable[..., User],
+    login_as: Callable[[User], None],
+) -> None:
+    admin = create_user()
+    recruiter = create_user("recruiter", org_id=admin.org_id)
+    login_as(admin)
+    job = await _create_job(async_client)
+    candidate = await _create_candidate(async_client)
+    application = await _apply(async_client, job, candidate)
+    app_url = f"{APPLICATIONS_URL}/{application['id']}"
+    url = f"{app_url}/human-only-assessment"
+    assert application["human_only_assessment"] is False
+    assert application["human_only_recorded_by"] is None
+    assert application["human_only_recorded_at"] is None
+
+    async_client.cookies.clear()
+    assert (await async_client.patch(url, json={"human_only_assessment": True})).status_code == 401
+    login_as(create_user("viewer", org_id=admin.org_id))
+    assert (await async_client.patch(url, json={"human_only_assessment": True})).status_code == 403
+    login_as(create_user())
+    assert (await async_client.patch(url, json={"human_only_assessment": True})).status_code == 404
+
+    login_as(recruiter)
+    for payload in (
+        {},
+        {"human_only_assessment": "true"},
+        {
+            "human_only_assessment": True,
+            "human_only_recorded_by": str(admin.id),
+        },
+    ):
+        assert (await async_client.patch(url, json=payload)).status_code == 422
+    before = datetime.now(UTC)
+    response = await async_client.patch(url, json={"human_only_assessment": True})
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    recorded = response.json()
+    assert recorded["human_only_assessment"] is True
+    assert recorded["human_only_recorded_by"] == str(recruiter.id)
+    assert before <= datetime.fromisoformat(recorded["human_only_recorded_at"]) <= datetime.now(UTC)
+    assert (await async_client.get(app_url)).json() == recorded
+    listing = (await async_client.get(APPLICATIONS_URL, params={"job_id": job["id"]})).json()
+    assert listing["items"] == [recorded]
+
+    login_as(admin)
+    repeat = await async_client.patch(url, json={"human_only_assessment": True})
+    assert repeat.json() == recorded
+    exported = (await async_client.get(f"{CANDIDATES_URL}/{candidate['id']}/export")).json()
+    assert exported["applications"][0]["human_only_recorded_by"] == str(recruiter.id)
+    cleared = await async_client.patch(url, json={"human_only_assessment": False})
+    assert cleared.status_code == 200
+    assert cleared.json()["human_only_assessment"] is False
+    assert cleared.json()["human_only_recorded_by"] == str(admin.id)
+    assert cleared.json()["human_only_recorded_at"] >= recorded["human_only_recorded_at"]
+    events = committed_db.scalars(
+        select(AuditEvent)
+        .where(AuditEvent.action == "update_human_only_assessment")
+        .order_by(AuditEvent.created_at, AuditEvent.id)
+    ).all()
+    assert [event.user_id for event in events] == [recruiter.id, admin.id]
+    assert [event.details["human_only_assessment"] for event in events] == [True, False]
+    assert all(
+        event.org_id == admin.org_id and str(event.target_id) == application["id"]
+        for event in events
+    )
+
+
 def _application_events(db: Session, application_id: str) -> list[AuditEvent]:
     return (
         db.query(AuditEvent)
@@ -302,30 +371,75 @@ async def test_move_application_stage(
     assert [e.user_id for e in events] == [recruiter.id, recruiter.id, admin.id]
     assert events[2].details == {
         "job_id": job["id"],
+        "candidate_id": application["candidate_id"],
         "from_stage_id": stages["Shortlisted"],
         "to_stage_id": stages["Rejected"],
-        "from": "Shortlisted",
-        "to": "Rejected",
         "has_reason": True,
     }
     assert events[1].details["has_reason"] is False
-    assert [(e.details["from"], e.details["to"]) for e in events[1:]] == [
-        ("Applied", "Shortlisted"),
-        ("Shortlisted", "Rejected"),
+    assert [(e.details["from_stage_id"], e.details["to_stage_id"]) for e in events[1:]] == [
+        (stages["Applied"], stages["Shortlisted"]),
+        (stages["Shortlisted"], stages["Rejected"]),
     ]
+    raw_decisions = committed_db.scalars(
+        select(DecisionEvent).order_by(DecisionEvent.occurred_at)
+    ).all()
+    raw_decisions[0].reason_code = note  # Treat unknown stored codes as private text.
+    committed_db.commit()
+
     decisions = await async_client.get(DECISION_EXPORT_URL, params={"per_page": 1})
     assert decisions.status_code == 200
+    assert decisions.headers["Cache-Control"] == "no-store"
     assert decisions.json()["pagination"]["total_items"] == 2
     (decision,) = decisions.json()["items"]
-    assert decision["application_id"] == application["id"]
+    assert set(decision) == {
+        "id",
+        "application_id",
+        "job_id",
+        "from_stage_id",
+        "to_stage_id",
+        "reason_code",
+        "score",
+        "rank",
+        "model_version",
+        "occurred_at",
+    }
+    raw_ids = [admin.org_id, admin.id, recruiter.id, *(e.id for e in raw_decisions)]
+    raw_values = [*map(str, raw_ids), application["id"], job["id"], *stages.values()]
+    assert all(value not in decisions.text for value in raw_values)
+    assert all(text not in decisions.text for text in (note, "Alex", *stages.keys()))
     assert decision["reason_code"] == reason
     assert decision["occurred_at"] == history[-1]["moved_at"]
-    assert "note" not in decision and "reason" not in decision and note not in decisions.text
 
-    login_as(create_user("admin"))
+    second = await async_client.get(DECISION_EXPORT_URL, params={"page": 2, "per_page": 1})
+    assert second.status_code == 200
+    (previous,) = second.json()["items"]
+    assert previous["application_id"] == decision["application_id"]
+    assert previous["job_id"] == decision["job_id"]
+    assert previous["to_stage_id"] == decision["from_stage_id"]
+    assert previous["id"] != decision["id"]
+    assert previous["reason_code"] is None
+    assert note not in second.text
+
+    other_admin = create_user("admin")
+    login_as(other_admin)
     export = await async_client.get(DECISION_EXPORT_URL)
     assert export.status_code == 200
     assert export.json()["items"] == []
+    assert export.json()["pagination"]["total_items"] == 0
+
+    audits = committed_db.scalars(
+        select(AuditEvent).where(AuditEvent.action == "export_decision_events")
+    ).all()
+    assert len(audits) == 3
+    assert {(audit.org_id, audit.user_id) for audit in audits} == {
+        (admin.org_id, admin.id),
+        (other_admin.org_id, other_admin.id),
+    }
+    assert sorted(
+        (audit.details["page"], audit.details["per_page"], audit.details["event_count"])
+        for audit in audits
+    ) == [(1, 1, 1), (1, 100, 0), (2, 1, 1)]
 
     login_as(admin)
     assert (
@@ -449,11 +563,8 @@ async def test_stage_move_keeps_the_score_shown_at_the_time(
     export = await async_client.get(DECISION_EXPORT_URL)
     assert export.status_code == 200
     unscored, rescoring, recorded, *_ = export.json()["items"]
-    assert [event["to_stage_id"] for event in (unscored, rescoring, recorded)] == [
-        stages["Hired"],
-        stages["Interview"],
-        stages["Shortlisted"],
-    ]
+    assert unscored["from_stage_id"] == rescoring["to_stage_id"]
+    assert rescoring["from_stage_id"] == recorded["to_stage_id"]
     assert (recorded["score"], recorded["rank"], recorded["model_version"]) == (
         float(current.score),
         2,

@@ -1,11 +1,14 @@
 """Verify administrative export, expiry review and durable bulk erasure."""
 
+import asyncio
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
+import pytest
+from arq import Retry
 from httpx import AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.models.application import Application
@@ -14,13 +17,19 @@ from app.models.audit_event import AuditEvent
 from app.models.candidate import Candidate
 from app.models.candidate_retention_extension import CandidateRetentionExtension
 from app.models.job import Job
+from app.models.organization import Organization
 from app.models.pipeline_stage import PipelineStage
+from app.models.retention_purge_report import RetentionPurgeReport
 from app.models.score import Score
 from app.models.user import User
+from app.schemas.retention import RetentionDeadline
+from app.services import retention_purge
 from app.services.candidate_deletion import purge_candidate_files
 from app.services.storage import LocalDiskStorage
+from app.worker import WorkerSettings
 
 POLICY = "/api/v1/orgs/current/retention"
+LATEST_PURGE_REPORT = f"{POLICY}/purge-reports/latest"
 REVIEW = "/api/v1/candidates/retention"
 CANDIDATES = "/api/v1/candidates"
 
@@ -71,7 +80,10 @@ async def test_retention_uses_last_terminal_application_and_calendar_months(
     admin = create_user()
     outsider = create_user()
     login_as(admin)
-    assert (await async_client.get(POLICY)).json() == {"retention_months": 6}
+    assert (await async_client.get(POLICY)).json() == {
+        "retention_months": 6,
+        "auto_purge_enabled": False,
+    }
     old_date = datetime(2024, 8, 31, 12, 0, tzinfo=UTC)
     due_candidate = _candidate(committed_db, admin)
     _application(committed_db, due_candidate, closed_at=old_date)
@@ -114,7 +126,10 @@ async def test_retention_uses_last_terminal_application_and_calendar_months(
     assert audit.details == {"previous_months": 6, "retention_months": 0}
     assert audit.org_id == admin.org_id and audit.user_id == admin.id
     login_as(outsider)
-    assert (await async_client.get(POLICY)).json() == {"retention_months": 6}
+    assert (await async_client.get(POLICY)).json() == {
+        "retention_months": 6,
+        "auto_purge_enabled": False,
+    }
 
 
 async def test_bulk_actions_validate_then_use_b21_cleanup(
@@ -189,6 +204,11 @@ async def test_bulk_actions_validate_then_use_b21_cleanup(
     assert set(committed_db.scalars(select(Candidate.id))) == {active.id, foreign.id}
     assert committed_db.query(CandidateRetentionExtension).count() == 0
     assert committed_db.query(AuditEvent).filter_by(action="delete_candidate").count() == 2
+    extensions = committed_db.scalars(
+        select(AuditEvent).where(AuditEvent.action == "extend_candidate_retention")
+    ).all()
+    assert {str(event.target_id) for event in extensions} == set(extension["candidate_ids"])
+    assert all(event.user_id == admin.id and event.org_id == admin.org_id for event in extensions)
     assert basis not in str([row.details for row in committed_db.scalars(select(AuditEvent))])
     assert cv_storage.exists("legacy/private.pdf")
     ctx = {"sessions": sessionmaker(bind=committed_db.get_bind()), "storage": cv_storage}
@@ -294,3 +314,257 @@ async def test_export_contains_stored_history_and_is_admin_only(
     ).one()
     assert (event.target_id, event.org_id, event.user_id) == (candidate.id, admin.org_id, admin.id)
     assert event.details == {} and event.ip_address and event.user_agent
+
+
+def test_retention_purge_is_scheduled_daily_in_utc() -> None:
+    (job,) = [
+        job
+        for job in WorkerSettings.cron_jobs
+        if job.coroutine is retention_purge.run_retention_purge
+    ]
+    assert WorkerSettings.timezone is UTC
+    assert (job.hour, job.minute, job.second) == (2, 0, 0)
+    assert job.run_at_startup is False and job.max_tries == 5
+
+
+async def test_scheduled_purge_defaults_to_dry_run_and_reports_only_overdue_candidates(
+    async_client: AsyncClient,
+    committed_db: Session,
+    create_user: Callable[..., User],
+    login_as: Callable[[User], None],
+    cv_storage: LocalDiskStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert (await async_client.get(LATEST_PURGE_REPORT)).status_code == 401
+    admin, other_admin = create_user(), create_user()
+    login_as(admin)
+    assert (await async_client.get(LATEST_PURGE_REPORT)).status_code == 404
+    cutoff = datetime(2026, 12, 1, 2, tzinfo=UTC)
+    closed = datetime(2025, 1, 1, tzinfo=UTC)
+    overdue, extended, active, too_recent = (_candidate(committed_db, admin) for _ in range(4))
+    outsider = _candidate(committed_db, other_admin)
+    _candidate(committed_db, admin)  # No application exists to start the retention clock.
+    for candidate in (overdue, extended, active, outsider):
+        _application(committed_db, candidate, closed_at=closed)
+    _application(committed_db, too_recent, closed_at=cutoff - timedelta(days=1))
+    _application(committed_db, active)
+    overdue.cv_file_path = "legacy/purge-preview.pdf"
+    cv_storage.save(overdue.cv_file_path, b"sample CV")
+    committed_db.add(
+        CandidateRetentionExtension(
+            org_id=admin.org_id,
+            candidate_id=extended.id,
+            retain_until=cutoff + timedelta(seconds=1),
+            basis="Retention extended",
+            created_by=admin.id,
+        )
+    )
+    committed_db.commit()
+
+    def forbidden(*args: object, **kwargs: object) -> None:
+        pytest.fail("dry-run mode called the B-21 deletion service")
+
+    monkeypatch.setattr(retention_purge, "request_candidate_deletion", forbidden)
+    ctx = {
+        "sessions": sessionmaker(bind=committed_db.get_bind(), autoflush=False),
+        "enqueue_time": cutoff,
+    }
+    assert await retention_purge.run_retention_purge(ctx) == 2
+    assert await retention_purge.run_retention_purge(ctx) == 0
+    assert committed_db.query(Candidate).count() == 6
+    assert cv_storage.exists("legacy/purge-preview.pdf")
+
+    preview = await async_client.get(LATEST_PURGE_REPORT)
+    assert preview.status_code == 200 and preview.headers["cache-control"] == "no-store"
+    assert "Test Candidate" not in preview.text and "legacy/purge-preview.pdf" not in preview.text
+    report = preview.json()
+    assert report["dry_run"] is True and report["run_date"] == "2026-12-01"
+    assert datetime.fromisoformat(report["cutoff_at"]) == cutoff
+    (item,) = report["items"]
+    assert item["candidate_id"] == str(overdue.id)
+    assert item["outcome"] == "due" and item["deletion_receipt_id"] is None
+    assert datetime.fromisoformat(item["deletion_due_at"]) == datetime(2025, 7, 1, tzinfo=UTC)
+
+    login_as(other_admin)
+    other_report = (await async_client.get(LATEST_PURGE_REPORT)).json()
+    assert [row["candidate_id"] for row in other_report["items"]] == [str(outsider.id)]
+    login_as(create_user("recruiter", org_id=admin.org_id))
+    assert (await async_client.get(LATEST_PURGE_REPORT)).status_code == 403
+    summaries = committed_db.scalars(
+        select(AuditEvent).where(AuditEvent.action == "run_retention_purge")
+    ).all()
+    assert len(summaries) == 2
+    assert all(
+        event.user_id is None
+        and event.details
+        == {
+            "dry_run": True,
+            "due_count": 1,
+            "deleted_count": 0,
+            "skipped_count": 0,
+        }
+        for event in summaries
+    )
+    assert committed_db.query(AuditEvent).filter_by(action="delete_candidate").count() == 0
+
+
+async def test_scheduled_deletion_requires_admin_opt_in_and_uses_b21_receipts(
+    async_client: AsyncClient,
+    committed_db: Session,
+    create_user: Callable[..., User],
+    login_as: Callable[[User], None],
+    cv_storage: LocalDiskStorage,
+) -> None:
+    admin, outsider = create_user(), create_user()
+    login_as(create_user("recruiter", org_id=admin.org_id))
+    assert (await async_client.patch(POLICY, json={"auto_purge_enabled": True})).status_code == 403
+    login_as(admin)
+    assert (
+        await async_client.patch(POLICY, json={"auto_purge_enabled": "true"})
+    ).status_code == 422
+    enabled = await async_client.patch(POLICY, json={"auto_purge_enabled": True})
+    assert enabled.json() == {"retention_months": 6, "auto_purge_enabled": True}
+
+    old, foreign = _candidate(committed_db, admin), _candidate(committed_db, outsider)
+    cutoff = datetime(2026, 12, 1, 2, tzinfo=UTC)
+    for candidate in (old, foreign):
+        _application(committed_db, candidate, closed_at=datetime(2025, 1, 1, tzinfo=UTC))
+    old_id = old.id
+    old.cv_file_path = "legacy/purge-delete.pdf"
+    cv_storage.save(old.cv_file_path, b"sample CV")
+    committed_db.commit()
+    ctx = {
+        "sessions": sessionmaker(bind=committed_db.get_bind(), autoflush=False),
+        "enqueue_time": cutoff,
+    }
+    runs = await asyncio.gather(
+        retention_purge.run_retention_purge(ctx), retention_purge.run_retention_purge(ctx)
+    )
+    assert sum(runs) == 2 and committed_db.query(RetentionPurgeReport).count() == 2
+    assert set(committed_db.scalars(select(Candidate.id))) == {foreign.id}
+    report = (await async_client.get(LATEST_PURGE_REPORT)).json()
+    assert report["dry_run"] is False
+    (item,) = report["items"]
+    assert item["candidate_id"] == str(old_id) and item["outcome"] == "deleted"
+    receipt_url = f"{CANDIDATES}/{old_id}/deletion"
+    receipt = (await async_client.get(receipt_url)).json()
+    assert receipt["id"] == item["deletion_receipt_id"] and receipt["status"] == "pending"
+    event = committed_db.query(AuditEvent).filter_by(action="delete_candidate").one()
+    assert event.org_id == admin.org_id and event.target_id == old_id and event.user_id is None
+    opt_in = committed_db.query(AuditEvent).filter_by(action="change_retention_auto_purge").one()
+    assert opt_in.user_id == admin.id and opt_in.details == {"enabled": True}
+    assert cv_storage.exists("legacy/purge-delete.pdf")
+    assert await purge_candidate_files({**ctx, "storage": cv_storage}) == 1
+    assert not cv_storage.exists("legacy/purge-delete.pdf")
+    assert (await async_client.get(receipt_url)).json()["status"] == "completed"
+
+    assert (await async_client.patch(POLICY, json={"auto_purge_enabled": False})).json()[
+        "auto_purge_enabled"
+    ] is False
+    retained = _candidate(committed_db, admin)
+    _application(committed_db, retained, closed_at=datetime(2025, 1, 1, tzinfo=UTC))
+    assert (
+        await retention_purge.run_retention_purge(
+            {**ctx, "enqueue_time": cutoff + timedelta(days=1)}
+        )
+        == 2
+    )
+    latest = (await async_client.get(LATEST_PURGE_REPORT)).json()
+    assert latest["dry_run"] is True
+    assert [row["candidate_id"] for row in latest["items"]] == [str(retained.id)]
+
+
+async def test_failed_organization_rolls_back_midway_and_retry_preserves_other_reports(
+    async_client: AsyncClient,
+    committed_db: Session,
+    create_user: Callable[..., User],
+    login_as: Callable[[User], None],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    admin, other_admin = create_user(), create_user()
+    login_as(admin)
+    assert (await async_client.patch(POLICY, json={"auto_purge_enabled": True})).status_code == 200
+    old = [_candidate(committed_db, admin) for _ in range(2)]
+    for candidate in old:
+        _application(committed_db, candidate, closed_at=datetime(2025, 1, 1, tzinfo=UTC))
+    candidate_ids = {candidate.id for candidate in old}
+    ctx = {
+        "sessions": sessionmaker(bind=committed_db.get_bind(), autoflush=False),
+        "enqueue_time": datetime(2026, 12, 1, 2, tzinfo=UTC),
+    }
+    delete_candidate = retention_purge.request_candidate_deletion
+    attempted: list[uuid.UUID] = []
+
+    def error_after_second(
+        db: Session, org_id: uuid.UUID, candidate_id: uuid.UUID, *, actor_id: uuid.UUID | None
+    ):
+        receipt = delete_candidate(db, org_id, candidate_id, actor_id=actor_id)
+        db.flush()
+        attempted.append(candidate_id)
+        if len(attempted) == 2:
+            raise RuntimeError("Injected worker failure")
+        return receipt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(retention_purge, "request_candidate_deletion", error_after_second)
+        with pytest.raises(Retry):
+            await retention_purge.run_retention_purge(ctx)
+    assert set(attempted) == candidate_ids
+    assert set(committed_db.scalars(select(Candidate.id))) == candidate_ids
+    assert committed_db.query(AuditEvent).filter_by(action="delete_candidate").count() == 0
+    other_report = committed_db.query(RetentionPurgeReport).one()
+    assert other_report.org_id == other_admin.org_id
+    assert (await async_client.get(LATEST_PURGE_REPORT)).status_code == 404
+
+    assert await retention_purge.run_retention_purge(ctx) == 1
+    assert await retention_purge.run_retention_purge(ctx) == 0
+    assert committed_db.query(Candidate).count() == 0
+    assert committed_db.query(AuditEvent).filter_by(action="delete_candidate").count() == 2
+    summaries = committed_db.query(AuditEvent).filter_by(action="run_retention_purge").all()
+    assert len(summaries) == 2 and sum(event.details["deleted_count"] for event in summaries) == 2
+    assert committed_db.query(RetentionPurgeReport).count() == 2
+
+
+async def test_worker_rechecks_eligibility_after_listing_overdue_candidates(
+    async_client: AsyncClient,
+    committed_db: Session,
+    create_user: Callable[..., User],
+    login_as: Callable[[User], None],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    admin = create_user()
+    login_as(admin)
+    assert (await async_client.patch(POLICY, json={"auto_purge_enabled": True})).status_code == 200
+    candidate = _candidate(committed_db, admin)
+    _application(committed_db, candidate, closed_at=datetime(2025, 1, 1, tzinfo=UTC))
+    candidate_id = candidate.id
+    sessions = sessionmaker(bind=committed_db.get_bind(), autoflush=False)
+    list_overdue = retention_purge.list_overdue_candidates
+
+    def list_then_apply(
+        db: Session, org: Organization, cutoff: datetime
+    ) -> list[RetentionDeadline]:
+        overdue = list_overdue(db, org, cutoff)
+        with sessions() as writer:
+            writer.execute(text("SET LOCAL lock_timeout = '2s'"))
+            fresh = writer.get(Candidate, candidate_id)
+            assert fresh is not None
+            _application(writer, fresh)
+        return overdue
+
+    monkeypatch.setattr(retention_purge, "list_overdue_candidates", list_then_apply)
+    assert (
+        await retention_purge.run_retention_purge(
+            {
+                "sessions": sessions,
+                "enqueue_time": datetime(2026, 12, 1, 2, tzinfo=UTC),
+            }
+        )
+        == 1
+    )
+    assert committed_db.query(Candidate).count() == 1
+    assert committed_db.query(AuditEvent).filter_by(action="delete_candidate").count() == 0
+    report = (await async_client.get(LATEST_PURGE_REPORT)).json()
+    (item,) = report["items"]
+    assert item["candidate_id"] == str(candidate_id)
+    assert item["outcome"] == "skipped" and item["deletion_receipt_id"] is None
