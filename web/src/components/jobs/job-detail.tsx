@@ -11,6 +11,8 @@ import { ErrorState } from "@/components/common/error-state";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { PageHeader } from "@/components/layout/page-header";
 import { buttonVariants } from "@/components/ui/button";
+import { ScoringStatus } from "@/components/scoring/scoring-status";
+import { useJobScoring } from "@/components/scoring/use-job-scoring";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate, formatEmploymentType, STATUS_BADGE } from "./job-meta";
 import { JobPipeline } from "./job-pipeline";
@@ -74,6 +76,22 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
     <div className="flex items-baseline justify-between gap-4 py-2.5">
       <dt className="text-muted-foreground text-[13px]">{label}</dt>
       <dd className="text-foreground text-right text-[13px]">{children}</dd>
+    </div>
+  );
+}
+
+/** F-18: whether this job's candidate scores are current; follows a rescore until it finishes. */
+function JobScores({ job }: { job: JobResponse }) {
+  const scoring = useJobScoring(job);
+  return (
+    <div className="border-border border-t px-5 py-3">
+      <p className="text-muted-foreground mb-2 text-[13px]">Candidate scores</p>
+      <ScoringStatus
+        status={scoring.status}
+        computedAt={scoring.computedAt}
+        lost={scoring.lost}
+        className="w-full"
+      />
     </div>
   );
 }
@@ -193,6 +211,7 @@ function JobDetailView({
               <Fact label="Created">{formatDate(job.created_at)}</Fact>
               <Fact label="Last updated">{formatDate(job.updated_at)}</Fact>
             </dl>
+            <JobScores job={job} />
           </section>
           <JobPipeline jobId={job.id} />
         </div>

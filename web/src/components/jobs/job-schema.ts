@@ -75,6 +75,35 @@ const sameList = (a: string[], b: string[]) =>
  * Only the fields that changed. `department` and `location` become `null` when cleared (the API
  * accepts null for those two only); every other field is always sent as a value.
  */
+/** Fields whose change makes the API rescore the job's candidates (B-22 `JOB_SCORING_FIELDS`). */
+export const SCORING_FIELDS = [
+  "title",
+  "description",
+  "required_skills",
+  "preferred_skills",
+  "min_experience_years",
+] as const satisfies readonly (keyof UpdateJobRequest)[];
+
+/**
+ * The scoring fields this edit would change, judged on the values as they will be saved (trimmed,
+ * as the schema does), so typing a trailing space doesn't count as a change.
+ */
+export function rescoringChanges(
+  values: JobFormValues,
+  job: JobResponse
+): (typeof SCORING_FIELDS)[number][] {
+  const saved: JobFormValues = {
+    ...values,
+    title: values.title.trim(),
+    description: values.description.trim(),
+    min_experience_years: values.min_experience_years.trim(),
+    required_skills: values.required_skills.map((s) => s.trim()).filter(Boolean),
+    preferred_skills: values.preferred_skills.map((s) => s.trim()).filter(Boolean),
+  };
+  const changed = Object.keys(toUpdateRequest(saved, job));
+  return SCORING_FIELDS.filter((field) => changed.includes(field));
+}
+
 export function toUpdateRequest(values: JobFormValues, job: JobResponse): UpdateJobRequest {
   const body: UpdateJobRequest = {};
   if (values.title !== job.title) body.title = values.title;

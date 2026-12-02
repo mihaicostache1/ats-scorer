@@ -152,3 +152,29 @@ describe("JobDetail", () => {
     expect(push).not.toHaveBeenCalled();
   });
 });
+
+describe("JobDetail candidate scores (F-18)", () => {
+  it("shows that scores are being updated after a requirements change", async () => {
+    getJob.mockResolvedValue({
+      data: { ...open, scoring_status: "rescoring", scores_computed_at: "2026-11-30T14:32:00Z" },
+      response: { status: 200 },
+    });
+    render(<JobDetail id={open.id} />);
+    expect(await screen.findByText("Candidate scores")).toBeInTheDocument();
+    const status = screen.getAllByRole("status").find((el) => el.hasAttribute("data-status"))!;
+    expect(status).toHaveTextContent("Scores updating… Last computed");
+    expect(status.querySelector("time")).toHaveAttribute("dateTime", "2026-11-30T14:32:00Z");
+  });
+
+  it("shows when the current scores were computed", async () => {
+    getJob.mockResolvedValue({
+      data: { ...open, scoring_status: "ready", scores_computed_at: "2026-11-30T14:32:00Z" },
+      response: { status: 200 },
+    });
+    render(<JobDetail id={open.id} />);
+    await screen.findByText("Candidate scores");
+    expect(
+      screen.getAllByRole("status").find((el) => el.hasAttribute("data-status"))
+    ).toHaveTextContent("Scores up to date · last computed");
+  });
+});
