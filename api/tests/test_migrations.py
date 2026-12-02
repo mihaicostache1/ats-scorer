@@ -207,6 +207,8 @@ def test_alembic_migration_lifecycle() -> None:
                 FROM cv_documents WHERE status = 'parsed'
             """)
         )
+    # Existing organizations keep the configured default quota after upgrading from main.
+    command.upgrade(alembic_cfg, "018_merge_audit_rescoring")
     command.upgrade(alembic_cfg, "head")
     with engine.connect() as conn:
         receipt = conn.execute(
@@ -216,7 +218,9 @@ def test_alembic_migration_lifecycle() -> None:
             """)
         ).one()
         assert receipt == ("retrying", ["legacy/cv.pdf"], 3, True)
-        assert conn.scalar(text("SELECT retention_months FROM organizations")) == 6
+        assert conn.execute(
+            text("SELECT retention_months, cv_storage_quota_bytes FROM organizations")
+        ).one() == (6, None)
         candidate_id = conn.scalar(text("SELECT id FROM candidates"))
         assert dict(conn.execute(text("SELECT action, details FROM audit_events")).all()) == {
             "move_application_stage": {"candidate_id": str(candidate_id), "has_reason": True},
