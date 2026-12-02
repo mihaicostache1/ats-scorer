@@ -2,11 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-const { push, replace, getRankedCandidates, getJob, url } = vi.hoisted(() => ({
+const { push, replace, getRankedCandidates, getJob, getApplicationScore, url } = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
   getRankedCandidates: vi.fn(),
   getJob: vi.fn(),
+  getApplicationScore: vi.fn(),
   url: { search: "" },
 }));
 
@@ -15,10 +16,11 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/jobs/job-1/candidates",
   useSearchParams: () => new URLSearchParams(url.search),
 }));
-vi.mock("@/api", () => ({ getRankedCandidates, getJob }));
+vi.mock("@/api", () => ({ getRankedCandidates, getJob, getApplicationScore }));
 vi.mock("@/providers/session-provider", () => ({ useSession: () => ({ can: () => true }) }));
 
 import { BAND_HELP } from "@/components/scoring/bands";
+import { EXAMPLE_SCORE } from "@/components/scoring/score-fixture.test-utils";
 import { RankedCandidates } from "./ranked-candidates";
 
 const ADVISORY =
@@ -236,6 +238,41 @@ describe("RankedCandidates (F-14)", () => {
     expect(push).toHaveBeenCalledWith("/jobs/job-1/candidates?ranked_page=2&review_page=2", {
       scroll: false,
     });
+  });
+
+  it("opens the score explanation from a ranked row, by keyboard, and returns focus", async () => {
+    const ranked = response();
+    const alex = ranked.data.ranked.items[0] as { application_id: string; candidate_id: string };
+    getRankedCandidates.mockResolvedValue(ranked);
+    getApplicationScore.mockResolvedValue({ data: EXAMPLE_SCORE, response: { status: 200 } });
+    const user = userEvent.setup();
+    render(<RankedCandidates jobId="job-1" />);
+
+    const trigger = await screen.findByRole("button", { name: "Why this score: Alex Mercer" });
+    expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+    trigger.focus();
+    await user.keyboard("{Enter}");
+
+    const dialog = await screen.findByRole("dialog", { name: "Score explanation" });
+    expect(dialog).toHaveAccessibleDescription(/Alex Mercer · Senior Backend Engineer/);
+    expect(await within(dialog).findByRole("meter", { name: "Skills" })).toBeInTheDocument();
+    expect(getApplicationScore).toHaveBeenCalledWith(alex.application_id);
+    expect(within(dialog).getByRole("link", { name: "Open candidate profile" })).toHaveAttribute(
+      "href",
+      `/candidates/${alex.candidate_id}`
+    );
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it("offers no explanation for candidates without a score", async () => {
+    getRankedCandidates.mockResolvedValue(response());
+    render(<RankedCandidates jobId="job-1" />);
+    await screen.findByText("Alex Mercer");
+    expect(screen.queryByRole("button", { name: /Why this score: Riley Fox/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Why this score: Casey Reed/ })).toBeNull();
   });
 
   it("uses none of the words L-18 rules out near a score", async () => {

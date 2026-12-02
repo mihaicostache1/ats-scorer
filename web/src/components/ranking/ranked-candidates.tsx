@@ -16,6 +16,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { ScoreBand } from "@/components/scoring/band-badge";
 import { BAND_HELP } from "@/components/scoring/bands";
 import { scoreStatusLabel } from "@/components/scoring/score-breakdown";
+import { ScoreExplanationPanel } from "@/components/scoring/score-explanation-panel";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton, SkeletonTableRow } from "@/components/ui/skeleton";
@@ -285,7 +286,31 @@ const appliedCol: Column = {
   cell: (row) => formatDate(row.applied_at),
 };
 
-function rankedColumns(page: number): Column[] {
+type Explain = (row: RankedCandidate) => void;
+
+/** Opens the score explanation (F-15). Only rows with a score to explain get one. */
+function explainCol(onExplain: Explain): Column {
+  return {
+    key: "explain",
+    header: "",
+    className: "text-right",
+    cell: (row) =>
+      row.score !== null ? (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-label={`Why this score: ${row.full_name}`}
+          onClick={() => onExplain(row)}
+          className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "whitespace-nowrap")}
+        >
+          <Info aria-hidden="true" />
+          <span className="hidden sm:inline">Why this score</span>
+        </button>
+      ) : null,
+  };
+}
+
+function rankedColumns(page: number, onExplain: Explain): Column[] {
   return [
     {
       key: "rank",
@@ -323,6 +348,7 @@ function rankedColumns(page: number): Column[] {
           ? "—"
           : plural(Math.floor(row.experience_years * 10) / 10, "year", "years"),
     },
+    explainCol(onExplain),
   ];
 }
 
@@ -347,19 +373,23 @@ const reviewColumns: Column[] = [
   },
 ];
 
-const unrankedColumns: Column[] = [
-  { key: "candidate", header: "Candidate", cell: (row) => <CandidateCell row={row} /> },
-  {
-    key: "status",
-    header: "Score",
-    cell: (row) => (
-      <span className="text-muted-foreground text-xs">{scoreStatusLabel(row.status)}</span>
-    ),
-  },
-  stageCol,
-  parseCol,
-  appliedCol,
-];
+function unrankedColumns(onExplain: Explain): Column[] {
+  return [
+    { key: "candidate", header: "Candidate", cell: (row) => <CandidateCell row={row} /> },
+    {
+      key: "status",
+      header: "Score",
+      cell: (row) => (
+        <span className="text-muted-foreground text-xs">{scoreStatusLabel(row.status)}</span>
+      ),
+    },
+    stageCol,
+    parseCol,
+    appliedCol,
+    // Being rescored: the previous result can still be explained.
+    explainCol(onExplain),
+  ];
+}
 
 /**
  * F-14: a job's candidates ranked by score (B-19), with bands from L-18. Candidates whose CV
@@ -379,6 +409,8 @@ export function RankedCandidates({ jobId }: { jobId: string }) {
   };
 
   const { state: jobState } = useJob(jobId);
+  // The candidate whose score explanation (F-15) is open.
+  const [explaining, setExplaining] = React.useState<RankedCandidate | null>(null);
   const { state, refetch } = useRankedCandidates({
     jobId,
     rankedPage: pages.ranked,
@@ -508,7 +540,7 @@ export function RankedCandidates({ jobId }: { jobId: string }) {
             title="Ranked"
             description="Sorted by score for this job, highest first. The order within a band matters as much as the band."
             data={ranked}
-            columns={rankedColumns(ranked.ranked.pagination.page)}
+            columns={rankedColumns(ranked.ranked.pagination.page, setExplaining)}
             noun={["ranked candidate", "ranked candidates"]}
             empty="No candidates have a score for this job yet."
             refreshing={refreshing}
@@ -532,7 +564,7 @@ export function RankedCandidates({ jobId }: { jobId: string }) {
             title="Not scored yet"
             description="Their score is being worked out or refreshed after a change. They join the ranked list when it is ready."
             data={ranked}
-            columns={unrankedColumns}
+            columns={unrankedColumns(setExplaining)}
             noun={["candidate", "candidates"]}
             empty="Every candidate with a readable CV has a score."
             refreshing={refreshing}
@@ -544,6 +576,23 @@ export function RankedCandidates({ jobId }: { jobId: string }) {
       <p className="sr-only" aria-live="polite">
         {`${plural(total, "candidate", "candidates")}, ${ranked.needs_manual_review.pagination.total_items} needing manual review`}
       </p>
+
+      <ScoreExplanationPanel
+        applicationId={explaining?.application_id ?? null}
+        onClose={() => setExplaining(null)}
+        candidateName={explaining?.full_name}
+        jobTitle={jobTitle}
+        actions={
+          explaining && (
+            <Link
+              href={`/candidates/${explaining.candidate_id}`}
+              className={buttonVariants({ variant: "outline" })}
+            >
+              Open candidate profile
+            </Link>
+          )
+        }
+      />
     </div>
   );
 }

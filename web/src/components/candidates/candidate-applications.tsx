@@ -6,17 +6,19 @@ import { ChevronRight } from "lucide-react";
 
 import { getApplicationScore, getJob, getJobStages, listApplications } from "@/api";
 import type { components } from "@/api/generated/schema";
+import { Can } from "@/components/auth/can";
+import { ScoreBand } from "@/components/scoring/band-badge";
 import {
   hasScoreDetail,
-  ScoreBreakdown,
   scoreStatusLabel,
   ScoreValue,
   type ScoreResponse,
 } from "@/components/scoring/score-breakdown";
+import { ScoreExplanationPanel } from "@/components/scoring/score-explanation-panel";
 import { Badge, StatusDot, type BadgeProps } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
 import { staggerStyle } from "@/lib/motion";
-import { cn } from "@/lib/utils";
 import { ProfileSection, SectionBody, SectionEmpty } from "./profile-section";
 import { unwrap, useResource } from "./use-resource";
 
@@ -105,9 +107,15 @@ export async function loadApplicationRows(candidateId: string): Promise<Applicat
   });
 }
 
-function ApplicationItem({ row, index }: { row: ApplicationRow; index: number }) {
-  const [open, setOpen] = React.useState(false);
-  const panelId = React.useId();
+function ApplicationItem({
+  row,
+  index,
+  onExplain,
+}: {
+  row: ApplicationRow;
+  index: number;
+  onExplain: (row: ApplicationRow) => void;
+}) {
   const status = STATUS_BADGE[row.status];
   return (
     <li style={staggerStyle(index)} className="animate-row-in py-4 first:pt-0 last:pb-0">
@@ -144,7 +152,11 @@ function ApplicationItem({ row, index }: { row: ApplicationRow; index: number })
         <div className="flex flex-col items-end gap-1">
           <span className="text-muted-foreground text-eyebrow-sm">Match</span>
           {hasScoreDetail(row.score) ? (
-            <ScoreValue value={row.score.score} />
+            row.score.band ? (
+              <ScoreBand score={row.score.score} band={row.score.band} />
+            ) : (
+              <ScoreValue value={row.score.score} />
+            )
           ) : (
             <span className="text-muted-foreground text-xs">
               {scoreStatusLabel(row.score?.status)}
@@ -156,37 +168,31 @@ function ApplicationItem({ row, index }: { row: ApplicationRow; index: number })
         <div className="mt-3">
           <button
             type="button"
-            aria-expanded={open}
-            aria-controls={panelId}
-            onClick={() => setOpen((value) => !value)}
+            aria-haspopup="dialog"
+            aria-label={`Why this score${row.jobTitle ? `: ${row.jobTitle}` : ""}`}
+            onClick={() => onExplain(row)}
             className="text-link focus-visible:ring-ring inline-flex items-center gap-1 rounded-sm text-[13px] font-medium hover:underline focus-visible:ring-2 focus-visible:outline-none"
           >
-            <ChevronRight
-              aria-hidden="true"
-              className={cn(
-                "size-3.5 transition-transform duration-(--motion-fast)",
-                open && "rotate-90"
-              )}
-            />
-            {open ? "Hide score breakdown" : "Why this score"}
+            Why this score
+            <ChevronRight aria-hidden="true" className="size-3.5" />
           </button>
-          {open && (
-            <div
-              id={panelId}
-              className="bg-background-secondary border-border animate-pop-in mt-3 rounded-lg border p-5"
-            >
-              <ScoreBreakdown score={row.score} jobTitle={row.jobTitle} headingLevel={3} />
-            </div>
-          )}
         </div>
       )}
     </li>
   );
 }
 
-export function CandidateApplications({ candidateId }: { candidateId: string }) {
+export function CandidateApplications({
+  candidateId,
+  candidateName,
+}: {
+  candidateId: string;
+  candidateName?: string;
+}) {
   const load = React.useCallback(() => loadApplicationRows(candidateId), [candidateId]);
   const { state, refetch } = useResource(load);
+  // The application whose score explanation (F-15) is open.
+  const [explaining, setExplaining] = React.useState<ApplicationRow | null>(null);
 
   return (
     <ProfileSection
@@ -201,12 +207,31 @@ export function CandidateApplications({ candidateId }: { candidateId: string }) 
           ) : (
             <ul className="divide-border divide-y">
               {rows.map((row, index) => (
-                <ApplicationItem key={row.id} row={row} index={index} />
+                <ApplicationItem key={row.id} row={row} index={index} onExplain={setExplaining} />
               ))}
             </ul>
           )
         }
       </SectionBody>
+      <ScoreExplanationPanel
+        applicationId={explaining?.id ?? null}
+        onClose={() => setExplaining(null)}
+        candidateName={candidateName}
+        jobTitle={explaining?.jobTitle}
+        initialScore={explaining?.score}
+        actions={
+          explaining && (
+            <Can action="candidate:read">
+              <Link
+                href={`/jobs/${explaining.jobId}/candidates`}
+                className={buttonVariants({ variant: "outline" })}
+              >
+                Open ranked list
+              </Link>
+            </Can>
+          )
+        }
+      />
     </ProfileSection>
   );
 }
