@@ -14,6 +14,7 @@ from app.services.candidate_deletion import purge_candidate_files
 from app.services.cv_extraction import extract_cv_text
 from app.services.embedding_pipeline import embed_pending
 from app.services.job_queue import EXTRACT_CV_TEXT_JOB, SCORE_JOB, redis_settings
+from app.services.rescoring import rescore_pending
 from app.services.retention_purge import run_retention_purge
 from app.services.scoring_pipeline import score_job
 
@@ -47,6 +48,13 @@ class WorkerSettings:
         func(score_job, name=SCORE_JOB, max_tries=5, keep_result=0),
     ]
     cron_jobs = [
+        cron(
+            rescore_pending,
+            second={5, 15, 25, 35, 45, 55},
+            run_at_startup=True,
+            job_id="rescore_pending",
+            keep_result=0,
+        ),
         cron(
             purge_candidate_files,
             second={10, 30, 50},

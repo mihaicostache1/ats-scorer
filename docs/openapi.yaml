@@ -2104,6 +2104,8 @@ components:
         - required_skills
         - preferred_skills
         - min_experience_years
+        - scoring_status
+        - scores_computed_at
         - created_at
         - updated_at
       properties:
@@ -2147,6 +2149,14 @@ components:
         min_experience_years:
           type: integer
           example: 4
+        scoring_status:
+          type: string
+          enum: [idle, rescoring, ready, failed]
+          description: State of background scoring for this job.
+        scores_computed_at:
+          type: [string, 'null']
+          format: date-time
+          description: When the most recent current application outcome was computed.
         created_at:
           type: string
           format: date-time

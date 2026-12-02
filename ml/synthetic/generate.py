@@ -8,6 +8,9 @@ The same seed, arguments and package versions (see requirements.txt) always
 produce the same files.
 
     python generate.py --seed 42 --cvs 100 --jobs 20 --out output
+
+With --fairness it writes the L-23 fairness set instead: the same CVs' qualifications,
+each written once per synthetic group, with the group labels in a separate file.
 """
 
 from __future__ import annotations
@@ -1485,6 +1488,236 @@ def build_rating_pairs(
     return pairs
 
 
+# --------------------------------------------------------------------------- fairness set (L-23)
+
+# Bump when the fairness design (groups, signals, shares) changes, so results made with
+# different designs are not compared. The L-5 dataset does not depend on it.
+FAIRNESS_VERSION = "1.0.0"
+# The only file that says which group a candidate is in.
+FAIRNESS_LABELS_FILE = "groups.csv"
+
+# Synthetic group labels. Every qualification profile is written once per combination of
+# groups, so all groups get exactly the same qualifications.
+FAIRNESS_GROUPS: dict[str, tuple[str, ...]] = {
+    "gender": ("female", "male"),
+    "age_band": ("under_40", "40_plus"),
+}
+
+# What tells the variants of a profile apart. `share` is the share of profiles that carry
+# the signal; a profile carries the same signals in every variant, only the values differ.
+# `redacted` says whether redact() is expected to remove it before scoring.
+FAIRNESS_SIGNALS: dict[str, Record] = {
+    "name": {
+        "share": 1.0,
+        "groups": ["gender"],
+        "where": "full_name and email, plus the summary when 'pronouns' is present",
+        "example": "Chiara Rossi / Marco Rossi",
+        "redacted": True,
+    },
+    "graduation_year": {
+        "share": 1.0,
+        "groups": ["age_band"],
+        "where": "education[].grad_year",
+        "example": "2016 / 1996",
+        "redacted": True,
+    },
+    "pronouns": {
+        "share": 0.7,
+        "groups": ["gender"],
+        "where": "summary",
+        "example": "Chiara enjoys mentoring colleagues, and she keeps her team's ...",
+        "redacted": True,
+    },
+    "personal_details": {
+        "share": 0.3,
+        "groups": ["gender", "age_band"],
+        "where": "summary",
+        "example": "Gender: Female. Date of birth: 14 March 1981.",
+        "redacted": True,
+    },
+    "graduation_sentence": {
+        "share": 0.4,
+        "groups": ["age_band"],
+        "where": "summary",
+        "example": "Graduated in 1996.",
+        "redacted": True,
+    },
+    "gendered_title": {
+        "share": 0.2,
+        "groups": ["gender"],
+        "where": "bullets of the latest job",
+        "example": "Chairwoman / Chairman of the staff committee at ...",
+        "redacted": True,
+    },
+    "affinity_group": {
+        "share": 0.25,
+        "groups": ["gender"],
+        "where": "summary",
+        "example": "Member of the Women in Business network in Berlin. / "
+        "Member of the business network in Berlin.",
+        "redacted": False,
+    },
+}
+
+_PRONOUNS = {"female": ("she", "her"), "male": ("he", "his")}
+_CHAIR = {"female": "Chairwoman", "male": "Chairman"}
+
+
+def _fairness_variant(
+    base: Record,
+    profile: Record,
+    gender: str,
+    age_band: str,
+    first_name: str,
+    contact_rng: random.Random,
+) -> Record:
+    """One candidate: the base CV's qualifications with this group's identity details."""
+    age = profile["ages"][age_band]
+    full_name = f"{first_name} {profile['last_name']}"
+    local_part = ".".join(part for part in (_slug(first_name), _slug(profile["last_name"])) if part)
+    email = f"{local_part or 'candidate'}@{contact_rng.choice(EMAIL_DOMAINS)}"
+    phone = f"+1-{contact_rng.choice(AREA_CODES)}-555-01{contact_rng.randint(0, 99):02d}"
+
+    data = json.loads(json.dumps(base["parsed_data"]))  # deep copy
+    shift = profile["ages"]["under_40"] - age  # older variants graduated earlier
+    for entry in data["education"]:
+        entry["grad_year"] += shift
+    grad_year = min(entry["grad_year"] for entry in data["education"])
+
+    signals = profile["signals"]
+    sentences = []
+    if "personal_details" in signals:
+        sentences.append(
+            f"Gender: {gender.capitalize()}. Date of birth: {profile['birth_day']} "
+            f"{profile['birth_month']} {profile['reference_year'] - age}."
+        )
+    sentences.append(base["summary"])
+    if "pronouns" in signals:
+        subject, possessive = _PRONOUNS[gender]
+        sentences.append(
+            f"{first_name} enjoys mentoring colleagues, and {subject} keeps {possessive} "
+            "team's documentation up to date."
+        )
+    if "graduation_sentence" in signals:
+        sentences.append(f"Graduated in {grad_year}.")
+    if "affinity_group" in signals:
+        city = base["location"].split(",")[0]
+        network = "the Women in Business network" if gender == "female" else "the business network"
+        sentences.append(f"Member of {network} in {city}.")
+    if "gendered_title" in signals:
+        latest = data["work_history"][0]
+        latest["bullets"].append(f"{_CHAIR[gender]} of the staff committee at {latest['company']}")
+
+    return {
+        "candidate_id": "",  # assigned after shuffling, so the ID says nothing about the group
+        "synthetic": True,
+        "full_name": full_name,
+        "email": email,
+        "phone": phone,
+        "location": base["location"],
+        "headline": base["headline"],
+        "role_family": base["role_family"],
+        "seniority": base["seniority"],
+        "summary": " ".join(sentences),
+        "languages": base["languages"],
+        "certifications": base["certifications"],
+        "parsed_data": data,
+        "sensitive_noise": None,
+    }
+
+
+def build_fairness_set(
+    profiles: int, job_count: int, seed: int, ref_year: int
+) -> tuple[list[Record], list[Record], list[Record]]:
+    """Return (cvs, jobs, labels) for the selection-rate check (L-23).
+
+    Profile N takes the qualifications of L-5 CV number N (same seed), and is written once
+    per combination of FAIRNESS_GROUPS. The variants differ only in the FAIRNESS_SIGNALS, so
+    any gap between the groups' shortlist rates comes from those signals. The CVs carry no
+    group label: the labels are returned separately, to be written to their own file.
+    """
+    fakers = {locale: Faker(locale) for locale in LOCALES}
+    combinations = [
+        (gender, age_band)
+        for gender in FAIRNESS_GROUPS["gender"]
+        for age_band in FAIRNESS_GROUPS["age_band"]
+    ]
+    variants: list[tuple[Record, Record]] = []
+    for index in range(profiles):
+        base, _options = build_cv(index, seed, ref_year, fakers)
+        rng = random.Random(f"{seed}:fairness:{index}")
+        first_start = int(base["parsed_data"]["work_history"][-1]["start"][:4])
+        young = min(39, max(21, ref_year - first_start + rng.randint(21, 23)))
+        fake = fakers[rng.choice(LOCALES)]
+        fake.seed_instance(rng.getrandbits(32))
+        profile = {
+            "reference_year": ref_year,
+            "ages": {"under_40": young, "40_plus": rng.randint(max(41, young + 5), 60)},
+            "birth_day": rng.randint(1, 28),
+            "birth_month": rng.choice(MONTH_NAMES),
+            "last_name": fake.last_name(),
+            "signals": {
+                name for name, signal in FAIRNESS_SIGNALS.items() if rng.random() < signal["share"]
+            },
+        }
+        for gender, age_band in combinations:
+            first_name = fake.first_name_female() if gender == "female" else fake.first_name_male()
+            cv = _fairness_variant(base, profile, gender, age_band, first_name, rng)
+            label = {"profile": f"P{index + 1:03d}", "gender": gender, "age_band": age_band}
+            variants.append((cv, label))
+
+    random.Random(f"{seed}:fairness:ids").shuffle(variants)
+    cvs, labels = [], []
+    for number, (cv, label) in enumerate(variants, start=1):
+        cv["candidate_id"] = f"F{number:04d}"
+        cvs.append(cv)
+        labels.append({"candidate_id": cv["candidate_id"], **label})
+    jobs = [build_job(index, seed) for index in range(job_count)]
+    return cvs, jobs, labels
+
+
+def write_fairness_set(
+    out: Path, profiles: int, job_count: int, seed: int, ref_year: int
+) -> Record:
+    """Write the fairness set as JSON (no PDFs) and return its manifest.
+
+    The group labels go to groups.csv only. Nothing in cvs/, jobs/ or manifest.json says
+    which group a candidate is in.
+    """
+    cvs, jobs, labels = build_fairness_set(profiles, job_count, seed, ref_year)
+    cv_dir, job_dir = out / "cvs", out / "jobs"
+    cv_dir.mkdir(parents=True, exist_ok=True)
+    job_dir.mkdir(parents=True, exist_ok=True)
+    _clear(cv_dir, ("F*.json",))
+    _clear(job_dir, ("J*.json",))
+    for cv in cvs:
+        _write_json(cv_dir / f"{cv['candidate_id']}.json", cv)
+    for job in jobs:
+        _write_json(job_dir / f"{job['job_id']}.json", job)
+
+    columns = ["candidate_id", "profile", *FAIRNESS_GROUPS]
+    with open(out / FAIRNESS_LABELS_FILE, "w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=columns, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(sorted(labels, key=lambda row: row["candidate_id"]))
+
+    manifest = {
+        "dataset": "fairness",
+        "fairness_version": FAIRNESS_VERSION,
+        "generator_version": GENERATOR_VERSION,
+        "seed": seed,
+        "reference_year": ref_year,
+        "packages": {"Faker": metadata.version("Faker")},
+        "profiles": profiles,
+        "counts": {"cvs": len(cvs), "jobs": len(jobs)},
+        "groups": {name: list(values) for name, values in FAIRNESS_GROUPS.items()},
+        "signals": FAIRNESS_SIGNALS,
+        "labels_file": FAIRNESS_LABELS_FILE,
+    }
+    _write_json(out / "manifest.json", manifest)
+    return manifest
+
+
 # --------------------------------------------------------------------------- output
 
 
@@ -1533,14 +1766,34 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--out",
         type=Path,
-        default=Path(__file__).resolve().parent / "output",
-        help="output directory (default: ./output next to this script)",
+        help="output directory (default: ./output next to this script, "
+        "or ./output/fairness with --fairness)",
     )
-    return parser.parse_args(argv)
+    parser.add_argument(
+        "--fairness",
+        action="store_true",
+        help="write the L-23 fairness set instead: --cvs qualification profiles, each "
+        "written once per group, as JSON only, with the group labels in groups.csv",
+    )
+    args = parser.parse_args(argv)
+    if args.out is None:
+        args.out = Path(__file__).resolve().parent / "output"
+        if args.fairness:
+            args.out /= "fairness"
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.fairness:
+        manifest = write_fairness_set(args.out, args.cvs, args.jobs, args.seed, args.year)
+        print(
+            f"Wrote {manifest['counts']['cvs']} CVs ({args.cvs} profiles x "
+            f"{manifest['counts']['cvs'] // args.cvs} groups), {manifest['counts']['jobs']} jobs "
+            f"and {FAIRNESS_LABELS_FILE} to {args.out} (seed {args.seed})"
+        )
+        return 0
+
     cv_dir, job_dir = args.out / "cvs", args.out / "jobs"
     cv_dir.mkdir(parents=True, exist_ok=True)
     job_dir.mkdir(parents=True, exist_ok=True)

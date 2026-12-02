@@ -90,6 +90,8 @@ class JobResponse(BaseModel):
     required_skills: list[str]
     preferred_skills: list[str]
     min_experience_years: int
+    scoring_status: Literal["idle", "rescoring", "ready", "failed"]
+    scores_computed_at: datetime | None
     created_at: datetime
     updated_at: datetime
 
