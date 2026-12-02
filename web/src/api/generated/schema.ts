@@ -1097,6 +1097,16 @@ export interface components {
       /** @example 4 */
       min_experience_years: number;
       /**
+       * @description State of background scoring for this job.
+       * @enum {string}
+       */
+      scoring_status: "idle" | "rescoring" | "ready" | "failed";
+      /**
+       * Format: date-time
+       * @description When the most recent current application outcome was computed.
+       */
+      scores_computed_at: string | null;
+      /**
        * Format: date-time
        * @example 2026-10-01T08:00:00Z
        */
