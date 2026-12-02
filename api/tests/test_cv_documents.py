@@ -356,7 +356,7 @@ async def test_viewer_can_read_but_not_upload(
     create_user: Callable[..., User],
     login_as: Callable[[User], None],
 ) -> None:
-    """Viewers of the same organization can see status and download, but not upload."""
+    """A viewer gains read-only CV access when the candidate enters the shortlist."""
     recruiter = create_user("recruiter")
     viewer = create_user("viewer", org_id=recruiter.org_id)
     login_as(recruiter)
@@ -367,7 +367,28 @@ async def test_viewer_can_read_but_not_upload(
     login_as(viewer)
     assert (await _upload(async_client, candidate["id"])).status_code == 403
     assert len(_stored_files(tmp_path / "storage")) == 1
+    assert (await async_client.get(base)).status_code == 404
+    assert (await async_client.get(f"{base}/{document['id']}")).status_code == 404
+    assert (await async_client.get(f"{base}/{document['id']}/download")).status_code == 404
 
+    login_as(recruiter)
+    job = await async_client.post(
+        "/api/v1/jobs", json={"title": "Engineer", "description": "Python"}
+    )
+    assert job.status_code == 201
+    job_id = job.json()["id"]
+    application = await async_client.post(
+        "/api/v1/applications", json={"job_id": job_id, "candidate_id": candidate["id"]}
+    )
+    assert application.status_code == 201
+    stages = (await async_client.get(f"/api/v1/jobs/{job_id}/stages")).json()
+    stage_id = next(stage["id"] for stage in stages if stage["stage_type"] == "screening")
+    moved = await async_client.post(
+        f"/api/v1/applications/{application.json()['id']}/stage", json={"stage_id": stage_id}
+    )
+    assert moved.status_code == 200
+
+    login_as(viewer)
     assert [doc["id"] for doc in (await async_client.get(base)).json()] == [document["id"]]
     assert (await async_client.get(f"{base}/{document['id']}")).json() == document
     download = await async_client.get(f"{base}/{document['id']}/download")

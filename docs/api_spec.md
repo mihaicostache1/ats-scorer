@@ -308,6 +308,25 @@ or an older model puts a previous numeric result in `rescoring` with its origina
 and timestamp. Manual review rows have null score and band. Score, skill, and experience filters
 require a current score. Reads never recompute an outcome. See the [OpenAPI draft](openapi.yaml).
 
+#### `GET /api/v1/jobs/{id}/shortlist`
+
+Returns the same three groups as the ranking endpoint, limited to applications in Shortlisted
+(`screening`), Interview, Offer or Hired. Viewers can open score details for these applications.
+The `page` and `per_page` parameters apply to each group.
+
+The same viewer policy applies to application lists, application details, history, scores, candidate
+profiles and CV reads. A candidate is visible when at least one of their applications is shortlisted.
+Each application must independently meet the stage requirement, even if the candidate is shortlisted
+for another job. Out-of-scope records return `404`.
+
+#### `GET /api/v1/jobs/{id}/compare`
+
+Pass `application_ids` two or three times with distinct application UUIDs from this job.
+The response preserves the order of the IDs and returns recognized skill labels from redacted CV data,
+total experience in years, and the stored numeric score breakdown. It omits free text, identities and
+raw skill phrases. Viewers can compare applications in their shortlist. Any unavailable application
+causes the request to return `404`.
+
 ### 2.3 Candidates & CV Upload
 
 #### `POST /api/v1/candidates`
@@ -373,7 +392,8 @@ candidate email uniqueness constraint with a nonunique index. A downgrade refuse
 while an organization has repeated emails; it never deletes or merges records to restore uniqueness.
 
 #### `GET /api/v1/candidates`
-Lists the organization's candidates in the standard pagination envelope. Any role can read.
+Lists the organization's candidates in the standard pagination envelope. Viewers see candidates
+with at least one shortlisted application.
 
 | Query param | Values | Default |
 | --- | --- | --- |
@@ -384,7 +404,16 @@ Lists the organization's candidates in the standard pagination envelope. Any rol
 | `sort_order` | `asc`, `desc` | `desc` |
 
 #### `GET /api/v1/candidates/{id}`
-Returns one candidate. Any role can read. A candidate in another organization returns `404`.
+Returns one accessible candidate. A candidate outside the caller's organization or viewer scope
+returns `404`.
+
+#### `GET /api/v1/candidates/{id}/similar`
+
+Admins and recruiters can find the nearest candidates in their organization using pgvector cosine
+similarity on current-model embeddings. The response includes `candidate_id`, `full_name`,
+`similarity` from −1 to 1, and `shared_skills` with common canonical skill labels. The source
+candidate is excluded. `limit` defaults to 10 and accepts 1–50. A source without a usable current
+embedding returns an empty list.
 
 #### `POST /api/v1/candidates/{id}/cv`
 Uploads a PDF CV for an existing candidate and queues it for processing. Requires the `admin` or `recruiter` role. A candidate can have several CVs.
@@ -456,16 +485,16 @@ When `status` is `failed`, `error_code` and `error_message` say why:
 | `queue_unavailable` | The file was saved but could not be queued |
 
 #### `GET /api/v1/candidates/{id}/cv`
-Lists the candidate's CV documents, newest first. Any role can read.
+Lists the candidate's CV documents, newest first, subject to the same visibility as the candidate.
 
 #### `GET /api/v1/candidates/{id}/cv/{cv_id}`
-Returns one CV document; poll it to follow the processing `status`. Any role can read.
+Returns one accessible CV document. Poll it to follow the processing `status`.
 
 #### `POST /api/v1/candidates/{id}/cv/{cv_id}/retry`
 Queues a document for text extraction again. Requires the `admin` or `recruiter` role. No request body. A `failed` document is reset to `queued` with `attempts` 0 and its error cleared. A document that is still `queued` or `extracting` is queued again unchanged, which recovers one whose job was lost. Any other status returns `409`. Returns the document (`200 OK`).
 
 #### `GET /api/v1/candidates/{id}/cv/{cv_id}/download`
-Returns the PDF (`Content-Type: application/pdf`, sent as an attachment). Any role in the organization that owns the candidate can download; everyone else gets `404`. This endpoint is the only way to read a CV file: files are not served from any public path. Uploads, downloads and retries of a failed document are recorded as audit events (`upload_cv`, `download_cv`, `retry_cv`).
+Returns the PDF (`Content-Type: application/pdf`, sent as an attachment) for an accessible candidate. A candidate outside the caller's organization or viewer scope returns `404`. Uploads, downloads and retries of a failed document are recorded as audit events (`upload_cv`, `download_cv`, `retry_cv`).
 
 #### `PATCH /api/v1/candidates/{id}`
 Partially updates a candidate's `full_name`, `email`, `phone`, `location` or `consent_given_at`; fields left out are unchanged. `phone`, `location` and `consent_given_at` can be cleared with `null`. Requires the `admin` or `recruiter` role. Returns the full candidate (`200 OK`).
@@ -618,10 +647,12 @@ Links a candidate to a job. The application starts in the job's first stage (`Ap
 ```
 
 #### `GET /api/v1/applications`
-Lists applications, newest first, in the standard pagination envelope. Any role can read. Optional filters: `job_id`, `candidate_id`, `stage_id`, `status` (`active`, `hired`, `rejected`, `withdrawn`), plus `page` and `per_page`.
+Lists accessible applications, newest first, in the standard pagination envelope. Viewers see
+shortlisted applications. Filters include `job_id`, `candidate_id`, `stage_id`, and `status`
+(`active`, `hired`, `rejected`, `withdrawn`), plus `page` and `per_page`.
 
 #### `GET /api/v1/applications/{id}`
-Returns one application. Any role can read.
+Returns one application within the caller's organization and viewer scope.
 
 #### `GET /api/v1/applications/rejection-reasons`
 
@@ -647,7 +678,8 @@ Moving to Rejected requires a catalog code in `reason`. Missing or unknown codes
 `PATCH /api/v1/applications/{id}/stage` remains available as a deprecated alias with the same rules.
 
 #### `GET /api/v1/applications/{id}/history`
-Returns every stage the application entered, oldest first. Any role can read. The first entry is the initial placement and has `from_stage_id: null`.
+Returns every stage an accessible application entered, oldest first. The first entry is the initial
+placement and has `from_stage_id: null`.
 
 **Response (`200 OK`)**:
 ```json

@@ -5,8 +5,8 @@ from datetime import datetime
 from enum import StrEnum
 
 from ats_scoring import ScoreExplanation
-from ats_scoring.score_explanation import Band
-from pydantic import BaseModel
+from ats_scoring.score_explanation import Band, ComponentName, Points, Share
+from pydantic import BaseModel, Field
 
 from app.schemas.cv_document import CvStatus
 from app.schemas.pagination import PaginationMeta
@@ -59,3 +59,22 @@ class ScoreResponse(ScoreSummary):
     id: uuid.UUID | None
     application_id: uuid.UUID
     explanation: ScoreExplanation | None
+
+
+class CompareScoreComponent(BaseModel):
+    name: ComponentName
+    score: Points | None
+    weight: Share
+    contribution: Points
+
+
+class ComparedApplication(ScoreSummary):
+    application_id: uuid.UUID
+    skills: list[str]
+    experience_years: float | None = Field(ge=0)
+    components: list[CompareScoreComponent]
+
+
+class ApplicationComparison(BaseModel):
+    items: list[ComparedApplication]
+    advisory_note: str
