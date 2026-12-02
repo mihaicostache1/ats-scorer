@@ -588,8 +588,9 @@ Run `alembic upgrade head` before using these admin-only routes.
 
 | Method and path | Behavior |
 |---|---|
-| `GET /api/v1/orgs/current/retention` | Read `retention_months`, which defaults to 6. |
-| `PATCH /api/v1/orgs/current/retention` | Change `retention_months` for the caller's organization. A value of 0 makes closed applications eligible for immediate review. |
+| `GET /api/v1/orgs/current/retention` | Read `retention_months` (default 6) and `auto_purge_enabled` (default `false`). |
+| `PATCH /api/v1/orgs/current/retention` | Update the caller's retention period, scheduled deletion opt-in, or both. A period of 0 makes closed applications eligible for immediate review. |
+| `GET /api/v1/orgs/current/retention/purge-reports/latest` | Read the organization's latest scheduled retention report, or get `404` before the first completed run. |
 | `GET /api/v1/candidates/retention/due` | List overdue candidates and candidates due in the next `days` days. The default is 30. Supports `page` and `per_page`, ordered by earliest deadline. |
 | `POST /api/v1/candidates/retention/delete` | Erase the selected `candidate_ids` and return B-21 cleanup receipts with status URLs. A repeat can retrieve existing receipts. |
 | `POST /api/v1/candidates/retention/extend` | Apply an explicit future `retain_until` and a fresh, nonblank `basis` to the selected `candidate_ids`. The new deadline must be later for every selected candidate. |
@@ -598,8 +599,23 @@ The clock starts when the last application reaches Hired, Rejected, or Withdrawn
 without applications or with an active application remain outside the retention review.
 Deadlines use calendar months in UTC and honor any later recorded extension. Both bulk actions
 accept the same `days` lookahead as the list and recheck all selected candidates before committing.
-An ineligible candidate makes the batch fail with `409`. Each action is audited. Deletion starts
-only when an admin requests it.
+An ineligible candidate makes the batch fail with `409`. Each action is audited.
+
+The Arq worker runs scheduled retention daily at **02:00 UTC**. It uses the same deadline
+rules and includes candidates due at the run's cutoff. Every organization starts in dry-run
+mode. An admin can send `{"auto_purge_enabled": true}` to the retention settings endpoint to
+allow the worker to delete for that organization. Sending `false` returns it to dry-run mode.
+Changes to this setting record a `change_retention_auto_purge` audit event.
+
+The report contains candidate UUIDs, due dates, and outcomes (`due`, `deleted`, or `skipped`).
+For `deleted` entries, the receipt ID identifies the B-21 cleanup task. Physical CV cleanup
+can still be pending. `skipped` means the candidate was gone or no longer eligible when the
+worker locked and checked it. Every completed organization run writes a `run_retention_purge`
+audit entry. B-21 records each deletion with a system actor.
+
+The worker commits each organization's report, audit events, and deletions together. It retries
+failures after a minute, with up to five attempts. A retry keeps the original cutoff and skips
+organizations whose report for that UTC day is already committed.
 
 #### `DELETE /api/v1/candidates/{id}`
 Admins can permanently remove a candidate and their applications, stage history, parsed data, embeddings, scores, decision events, and CV records. The database deletion and any pending file cleanup are committed together. The worker deletes the CV files from shared storage.
@@ -676,6 +692,24 @@ Moving to Rejected requires a catalog code in `reason`. Missing or unknown codes
 **Response (`200 OK`)**: the full application, as above, with the new `stage_id`.
 
 `PATCH /api/v1/applications/{id}/stage` remains available as a deprecated alias with the same rules.
+
+#### `PATCH /api/v1/applications/{id}/human-only-assessment`
+
+Admins and recruiters can record that a candidate requested human-only assessment by
+sending `{"human_only_assessment": true}`. Sending `false` records a withdrawal. The
+response is the application with `human_only_assessment`, `human_only_recorded_by`, and
+`human_only_recorded_at`. The recorder and timestamp reflect the most recent flag change
+and are supplied by the server. Repeating the current value preserves them.
+
+New and existing applications default to `false` with null recorder and timestamp.
+Application reads, lists, candidate exports, and ranked-list entries expose these fields.
+Each change writes an `update_human_only_assessment` audit event in the same transaction.
+The endpoint returns `404` for another organization's application.
+
+Use `human_only_assessment=true` or `false` on
+`GET /api/v1/jobs/{id}/ranked-candidates` to filter all three groups before pagination.
+Omitting the filter includes both values. This flag records the candidate's assessment
+preference for recruiter review. Scoring and score availability follow the existing workflow.
 
 #### `GET /api/v1/applications/{id}/history`
 Returns every stage an accessible application entered, oldest first. The first entry is the initial
@@ -776,3 +810,39 @@ retention policy changes and extensions, role changes, and CV downloads. The run
 database role can read and append audit rows. Migration `017_append_only_audit` revokes
 mutation privileges and removes cascading foreign keys so timestamps and actor and
 organization identifiers survive deletion of related records.
+
+## Request limits and CV storage quota (B-28)
+
+The API uses `REDIS_URL` to share request budgets and login cooldowns across instances.
+Each operation has an IP budget and a user budget. Login uses the normalized email
+address for its user budget, including for unknown accounts. Authenticated operations
+use the signed-in user's UUID.
+
+| Operation | Endpoints under `/api/v1` | Default per IP | Default per user | Environment overrides (IP / user) |
+|---|---|---:|---:|---|
+| Login | `POST /auth/login` | 10/minute | 10/minute | `LOGIN_RATE_LIMIT` / `LOGIN_USER_RATE_LIMIT` |
+| Upload | `POST /candidates/{id}/cv` | 30/minute | 15/minute | `UPLOAD_IP_RATE_LIMIT` / `UPLOAD_USER_RATE_LIMIT` |
+| Export | `GET /candidates/{id}/export`, `/analytics/decision-events`, `/audit/events/export` | 30/minute | 15/minute | `EXPORT_IP_RATE_LIMIT` / `EXPORT_USER_RATE_LIMIT` |
+| Delete | `DELETE /candidates/{id}`, `POST /candidates/retention/delete` | 30/minute | 15/minute | `DELETE_IP_RATE_LIMIT` / `DELETE_USER_RATE_LIMIT` |
+
+Each budget window starts on its first admitted request. A request costs one slot per
+budget, including a page of decision events or a bulk deletion request. A blocked request
+returns `429 Too Many Requests` with `Retry-After` in whole seconds. If Redis is temporarily
+unavailable, the protected routes return `503`.
+
+After five failed attempts for the same login email, the next request is subject to a
+30-second cooldown across IP addresses. Each additional failure after a cooldown doubles
+the delay up to 15 minutes. A successful login or a gap of 30 minutes between failures
+clears the failure history. Configure this behavior with `LOGIN_FAILURE_THRESHOLD`,
+`LOGIN_BACKOFF_INITIAL_SECONDS`, `LOGIN_BACKOFF_MAX_SECONDS`, and `LOGIN_FAILURE_WINDOW_SECONDS`.
+
+The IP comes from the connection address supplied by the ASGI server. Deployments behind
+a reverse proxy should configure Uvicorn's `FORWARDED_ALLOW_IPS` with the addresses of
+trusted proxies so the API sees the client IP.
+
+The default CV quota is 1 GiB per organization (`ORG_CV_STORAGE_QUOTA_BYTES`). A database
+operator can set `organizations.cv_storage_quota_bytes` to override the default for one
+organization. `NULL` uses the deployment default and `0` disables CV uploads for that
+organization. Registered PDFs and managed legacy files count toward the quota. Files
+scheduled for deletion count while they remain in storage. An upload that would exceed
+the quota returns `413` before saving the file. The per-file size limit also returns `413`.

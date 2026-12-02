@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.dependencies import get_current_recruiter_or_admin, get_current_user, get_tenant_db
 from app.core.logging import logger
+from app.core.rate_limit import RATE_LIMIT_RESPONSES, limit_upload
 from app.models.candidate import Candidate
 from app.models.cv_document import CvDocument
 from app.models.user import User
@@ -20,6 +21,7 @@ from app.services.audit_service import log_audit_event
 from app.services.duplicate_detection import DuplicateDetector
 from app.services.job_queue import JobQueue, QueueUnavailableError, get_job_queue
 from app.services.storage import Storage, StorageError, get_storage, new_cv_storage_key
+from app.services.storage_quota import lock_storage_organization, require_upload_capacity
 
 router = APIRouter(prefix="/candidates/{id}/cv", tags=["CV Documents"])
 
@@ -109,6 +111,10 @@ def _document_response(db: Session, document: CvDocument) -> CvDocumentResponse:
     "",
     response_model=CvDocumentResponse,
     status_code=status.HTTP_201_CREATED,
+    responses={
+        413: {"description": "The file exceeds the file size or storage quota."},
+        **RATE_LIMIT_RESPONSES,
+    },
     summary="Upload a PDF CV for a candidate",
 )
 def upload_cv(
@@ -118,12 +124,13 @@ def upload_cv(
     db: Session = Depends(get_tenant_db),
     storage: Storage = Depends(get_storage),
     queue: JobQueue = Depends(get_job_queue),
-    current_user: User = Depends(get_current_recruiter_or_admin),
+    current_user: User = Depends(limit_upload),
 ) -> CvDocumentResponse:
     """Store a PDF CV and queue it for processing. Admin or recruiter only.
 
     The file is judged by its content, not its name or declared type.
     """
+    organization = lock_storage_organization(db, current_user.org_id)
     candidate = _get_candidate_or_404(db, id, lock="update")
 
     data = file.file.read(settings.MAX_CV_SIZE_BYTES + 1)
@@ -138,6 +145,7 @@ def upload_cv(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
             detail="Only PDF files are accepted.",
         )
+    require_upload_capacity(db, organization, storage, len(data))
 
     document = CvDocument(
         id=uuid.uuid4(),

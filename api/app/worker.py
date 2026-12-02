@@ -4,6 +4,7 @@ Run it with:  arq app.worker.WorkerSettings
 """
 
 from asyncio import to_thread
+from datetime import UTC
 from typing import Any
 
 from arq import cron, func
@@ -16,6 +17,7 @@ from app.services.cv_extraction import extract_cv_text
 from app.services.embedding_pipeline import embed_pending
 from app.services.job_queue import EXTRACT_CV_TEXT_JOB, SCORE_JOB, redis_settings
 from app.services.rescoring import rescore_pending
+from app.services.retention_purge import run_retention_purge
 from app.services.scoring_pipeline import score_job
 
 
@@ -70,7 +72,9 @@ class WorkerSettings:
             job_id="embed_pending",
             keep_result=0,
         ),
+        cron(run_retention_purge, hour=2, minute=0, microsecond=0, max_tries=5, timeout=900),
     ]
+    timezone = UTC
     redis_settings = redis_settings()
     max_jobs = 4
     on_startup = on_startup

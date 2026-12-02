@@ -2,6 +2,7 @@
 
 from typing import Literal
 
+from limits import parse
 from pydantic import AnyHttpUrl, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -49,8 +50,36 @@ class Settings(BaseSettings):
     ACCESS_COOKIE_NAME: str = "access_token"
     REFRESH_COOKIE_NAME: str = "refresh_token"
 
-    # Rate limiting – login endpoint
+    # Each operation has an independent IP and account budget.
     LOGIN_RATE_LIMIT: str = "10/minute"
+    LOGIN_USER_RATE_LIMIT: str = "10/minute"
+    UPLOAD_IP_RATE_LIMIT: str = "30/minute"
+    UPLOAD_USER_RATE_LIMIT: str = "15/minute"
+    EXPORT_IP_RATE_LIMIT: str = "30/minute"
+    EXPORT_USER_RATE_LIMIT: str = "15/minute"
+    DELETE_IP_RATE_LIMIT: str = "30/minute"
+    DELETE_USER_RATE_LIMIT: str = "15/minute"
+    LOGIN_FAILURE_THRESHOLD: int = Field(default=5, ge=1)
+    LOGIN_BACKOFF_INITIAL_SECONDS: int = Field(default=30, ge=1)
+    LOGIN_BACKOFF_MAX_SECONDS: int = Field(default=900, ge=1)
+    LOGIN_FAILURE_WINDOW_SECONDS: int = Field(default=1800, ge=1)
+
+    @field_validator(
+        "LOGIN_RATE_LIMIT",
+        "LOGIN_USER_RATE_LIMIT",
+        "UPLOAD_IP_RATE_LIMIT",
+        "UPLOAD_USER_RATE_LIMIT",
+        "EXPORT_IP_RATE_LIMIT",
+        "EXPORT_USER_RATE_LIMIT",
+        "DELETE_IP_RATE_LIMIT",
+        "DELETE_USER_RATE_LIMIT",
+    )
+    @classmethod
+    def _valid_rate_limit(cls, value: str) -> str:
+        rule = parse(value)
+        if rule.amount < 1 or rule.get_expiry() < 1:
+            raise ValueError("Rate limits must have a positive request count and duration")
+        return value
 
     # B-15: the frontend form reads the token from the URL fragment and POSTs it to the API.
     USER_INVITE_EXPIRE_HOURS: int = Field(default=48, ge=1, le=720)
@@ -66,6 +95,7 @@ class Settings(BaseSettings):
     # File storage (local disk in development). Must not be a publicly served directory.
     STORAGE_LOCAL_DIR: str = Field(default="storage", alias="STORAGE_LOCAL_DIR")
     MAX_CV_SIZE_BYTES: int = 10 * 1024 * 1024
+    ORG_CV_STORAGE_QUOTA_BYTES: int = Field(default=1024**3, ge=0)
 
     # CV text extraction (Arq worker)
     CV_EXTRACTION_MAX_TRIES: int = 3

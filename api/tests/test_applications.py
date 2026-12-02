@@ -58,6 +58,75 @@ async def _stages(client: AsyncClient, job: dict[str, Any]) -> dict[str, str]:
     return {stage["name"]: stage["id"] for stage in response.json()}
 
 
+async def test_human_only_request_is_recorded_audited_and_tenant_scoped(
+    async_client: AsyncClient,
+    committed_db: Session,
+    create_user: Callable[..., User],
+    login_as: Callable[[User], None],
+) -> None:
+    admin = create_user()
+    recruiter = create_user("recruiter", org_id=admin.org_id)
+    login_as(admin)
+    job = await _create_job(async_client)
+    candidate = await _create_candidate(async_client)
+    application = await _apply(async_client, job, candidate)
+    app_url = f"{APPLICATIONS_URL}/{application['id']}"
+    url = f"{app_url}/human-only-assessment"
+    assert application["human_only_assessment"] is False
+    assert application["human_only_recorded_by"] is None
+    assert application["human_only_recorded_at"] is None
+
+    async_client.cookies.clear()
+    assert (await async_client.patch(url, json={"human_only_assessment": True})).status_code == 401
+    login_as(create_user("viewer", org_id=admin.org_id))
+    assert (await async_client.patch(url, json={"human_only_assessment": True})).status_code == 403
+    login_as(create_user())
+    assert (await async_client.patch(url, json={"human_only_assessment": True})).status_code == 404
+
+    login_as(recruiter)
+    for payload in (
+        {},
+        {"human_only_assessment": "true"},
+        {
+            "human_only_assessment": True,
+            "human_only_recorded_by": str(admin.id),
+        },
+    ):
+        assert (await async_client.patch(url, json=payload)).status_code == 422
+    before = datetime.now(UTC)
+    response = await async_client.patch(url, json={"human_only_assessment": True})
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    recorded = response.json()
+    assert recorded["human_only_assessment"] is True
+    assert recorded["human_only_recorded_by"] == str(recruiter.id)
+    assert before <= datetime.fromisoformat(recorded["human_only_recorded_at"]) <= datetime.now(UTC)
+    assert (await async_client.get(app_url)).json() == recorded
+    listing = (await async_client.get(APPLICATIONS_URL, params={"job_id": job["id"]})).json()
+    assert listing["items"] == [recorded]
+
+    login_as(admin)
+    repeat = await async_client.patch(url, json={"human_only_assessment": True})
+    assert repeat.json() == recorded
+    exported = (await async_client.get(f"{CANDIDATES_URL}/{candidate['id']}/export")).json()
+    assert exported["applications"][0]["human_only_recorded_by"] == str(recruiter.id)
+    cleared = await async_client.patch(url, json={"human_only_assessment": False})
+    assert cleared.status_code == 200
+    assert cleared.json()["human_only_assessment"] is False
+    assert cleared.json()["human_only_recorded_by"] == str(admin.id)
+    assert cleared.json()["human_only_recorded_at"] >= recorded["human_only_recorded_at"]
+    events = committed_db.scalars(
+        select(AuditEvent)
+        .where(AuditEvent.action == "update_human_only_assessment")
+        .order_by(AuditEvent.created_at, AuditEvent.id)
+    ).all()
+    assert [event.user_id for event in events] == [recruiter.id, admin.id]
+    assert [event.details["human_only_assessment"] for event in events] == [True, False]
+    assert all(
+        event.org_id == admin.org_id and str(event.target_id) == application["id"]
+        for event in events
+    )
+
+
 def _application_events(db: Session, application_id: str) -> list[AuditEvent]:
     return (
         db.query(AuditEvent)

@@ -15,6 +15,7 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_admin, get_tenant_db
+from app.core.rate_limit import RATE_LIMIT_RESPONSES, limit_export
 from app.models.audit_event import AuditEvent
 from app.models.user import User
 from app.schemas.audit import AuditEventResponse, PaginatedAuditEvents
@@ -105,11 +106,14 @@ def list_audit_events(
     "/events/export",
     operation_id="exportAuditEvents",
     response_class=StreamingResponse,
-    responses={200: {"content": {"text/csv": {"schema": {"type": "string"}}}}},
+    responses={
+        200: {"content": {"text/csv": {"schema": {"type": "string"}}}},
+        **RATE_LIMIT_RESPONSES,
+    },
 )
 def export_audit_events(
     request: Request,
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(limit_export),
     db: Session = Depends(get_tenant_db),
     query: Select[Any] = Depends(_filtered_events),
 ) -> StreamingResponse:
