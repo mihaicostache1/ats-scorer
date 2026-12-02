@@ -236,7 +236,7 @@ export interface paths {
     };
     /**
      * Get the organization candidate retention policy
-     * @description Admin only. New organizations default to six calendar months.
+     * @description Admin only. Organizations default to six calendar months and scheduled dry runs.
      */
     get: operations["getOrganizationRetention"];
     put?: never;
@@ -246,9 +246,29 @@ export interface paths {
     head?: never;
     /**
      * Update the organization candidate retention policy
-     * @description Admin only. Updates the deadlines shown in retention review.
+     * @description Admin only. Update the retention period, scheduled deletion opt-in, or both.
      */
     patch: operations["updateOrganizationRetention"];
+    trace?: never;
+  };
+  "/orgs/current/retention/purge-reports/latest": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get the latest scheduled retention report
+     * @description Admin only. Lists candidate identifiers, deadlines, and the result of the run.
+     */
+    get: operations["getLatestRetentionPurgeReport"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/jobs": {
@@ -769,6 +789,26 @@ export interface paths {
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  "/applications/{id}/human-only-assessment": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Record or withdraw a human-only assessment request
+     * @description Admin or recruiter only. Records the authenticated user and timestamp when the flag changes.
+     */
+    patch: operations["updateHumanOnlyAssessment"];
     trace?: never;
   };
   "/applications/{id}/history": {
@@ -1518,6 +1558,38 @@ export interface components {
     };
     OrganizationRetention: {
       retention_months: number;
+      /** @description Whether scheduled retention runs may delete records for the organization. */
+      auto_purge_enabled: boolean;
+    };
+    /** @description Provide at least one non-null setting. Enable scheduled deletion with a JSON boolean. */
+    UpdateOrganizationRetention: {
+      retention_months?: number | null;
+      auto_purge_enabled?: boolean | null;
+    };
+    RetentionPurgeReportResponse: {
+      /** Format: uuid */
+      id: string;
+      /** Format: date */
+      run_date: string;
+      /** Format: date-time */
+      cutoff_at: string;
+      dry_run: boolean;
+      items: components["schemas"]["RetentionPurgeItem"][];
+      /** Format: date-time */
+      created_at: string;
+    };
+    RetentionPurgeItem: {
+      /** Format: uuid */
+      candidate_id: string;
+      /** Format: date-time */
+      deletion_due_at: string;
+      /**
+       * @description Dry-run match, database erasure via B-21, or a candidate no longer eligible on recheck.
+       * @enum {string}
+       */
+      outcome: "due" | "deleted" | "skipped";
+      /** Format: uuid */
+      deletion_receipt_id: string | null;
     };
     RetentionReview: {
       items: components["schemas"]["RetentionCandidate"][];
@@ -1782,6 +1854,12 @@ export interface components {
       candidate_id: string;
     };
     ApplicationResponse: {
+      /** @default false */
+      human_only_assessment: boolean;
+      /** Format: uuid */
+      human_only_recorded_by?: string | null;
+      /** Format: date-time */
+      human_only_recorded_at?: string | null;
       /**
        * Format: uuid
        * @example b892a1c3-4d5e-6f7a-8b9c-0d1e2f3a4b5c
@@ -1825,6 +1903,9 @@ export interface components {
        * @example 2026-10-01T09:17:21Z
        */
       updated_at: string;
+    };
+    UpdateHumanOnlyAssessmentRequest: {
+      human_only_assessment: boolean;
     };
     UpdateStageRequest: {
       /** Format: uuid */
@@ -1922,6 +2003,12 @@ export interface components {
       computed_at: string | null;
     };
     RankedCandidate: components["schemas"]["ScoreSummary"] & {
+      /** @default false */
+      human_only_assessment: boolean;
+      /** Format: uuid */
+      human_only_recorded_by?: string | null;
+      /** Format: date-time */
+      human_only_recorded_at?: string | null;
       /** Format: uuid */
       application_id: string;
       /** Format: uuid */
@@ -2739,7 +2826,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["OrganizationRetention"];
+        "application/json": components["schemas"]["UpdateOrganizationRetention"];
       };
     };
     responses: {
@@ -2754,6 +2841,45 @@ export interface operations {
       };
       401: components["responses"]["401Unauthorized"];
       403: components["responses"]["403Forbidden"];
+      /** @description The request must contain at least one valid retention setting. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  getLatestRetentionPurgeReport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The newest completed retention report for the current organization. */
+      200: {
+        headers: {
+          "Cache-Control"?: "no-store";
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RetentionPurgeReportResponse"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      /** @description No scheduled report has been generated for the current organization. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
     };
   };
   listJobs: {
@@ -2945,6 +3071,8 @@ export interface operations {
   getRankedCandidates: {
     parameters: {
       query?: {
+        /** @description Filter every group by the candidate's recorded human-only assessment request. */
+        human_only_assessment?: boolean;
         /** @description Application stage ID. */
         stage_id?: string;
         /** @description Inclusive score threshold. */
@@ -3679,6 +3807,42 @@ export interface operations {
       };
       401: components["responses"]["401Unauthorized"];
       404: components["responses"]["404NotFound"];
+    };
+  };
+  updateHumanOnlyAssessment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["UUIDPathParam"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateHumanOnlyAssessmentRequest"];
+      };
+    };
+    responses: {
+      /** @description Application with the recorded request and metadata. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApplicationResponse"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      404: components["responses"]["404NotFound"];
+      /** @description Supply a boolean flag. Recorder and timestamp are server-managed. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
     };
   };
   getApplicationHistory: {

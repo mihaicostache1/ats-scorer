@@ -64,6 +64,11 @@ and must see the same storage folder. A CV goes `queued` → `extracting` → `e
 starts a worker container too. Docker builds use the repository root as their context:
 `docker build -f api/Dockerfile .`.
 
+Run `alembic upgrade head` from `api/` before starting the updated worker. The worker runs
+candidate retention daily at 02:00 UTC. Each organization starts with dry-run reports. An
+organization admin can enable scheduled deletions through its
+[retention settings](docs/api_spec.md#candidate-retention).
+
 Set `ESCO_SKILLS_CSV` in the worker environment to enable ESCO matching; otherwise L-11
 uses its alias table and preserves other skills as free text. Parser setup, review
 rules and the measured synthetic accuracy are in [CV structured extraction](docs/ml/cv-structured-extraction.md).

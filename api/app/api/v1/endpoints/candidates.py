@@ -257,7 +257,9 @@ def delete_candidate(
     current_user: User = Depends(limit_delete),
 ) -> CandidateDeletionResponse | Response:
     """Remove candidate records and schedule any remaining file cleanup. Admin only."""
-    receipt = request_candidate_deletion(db, current_user, id, request=request)
+    receipt = request_candidate_deletion(
+        db, current_user.org_id, id, actor_id=current_user.id, request=request
+    )
     if receipt is None:
         raise HTTPException(404, "Candidate was not found.")
     db.commit()

@@ -474,7 +474,7 @@ paths:
   /orgs/current/retention:
     get:
       summary: Get the organization candidate retention policy
-      description: Admin only. New organizations default to six calendar months.
+      description: Admin only. Organizations default to six calendar months and scheduled dry runs.
       operationId: getOrganizationRetention
       security:
         - CookieAuth: []
@@ -491,7 +491,7 @@ paths:
           $ref: '#/components/responses/403Forbidden'
     patch:
       summary: Update the organization candidate retention policy
-      description: Admin only. Updates the deadlines shown in retention review.
+      description: Admin only. Update the retention period, scheduled deletion opt-in, or both.
       operationId: updateOrganizationRetention
       security:
         - CookieAuth: []
@@ -500,7 +500,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/OrganizationRetention'
+              $ref: '#/components/schemas/UpdateOrganizationRetention'
       responses:
         '200':
           description: The updated retention policy
@@ -512,6 +512,36 @@ paths:
           $ref: '#/components/responses/401Unauthorized'
         '403':
           $ref: '#/components/responses/403Forbidden'
+        '422':
+          description: The request must contain at least one valid retention setting.
+
+  /orgs/current/retention/purge-reports/latest:
+    get:
+      summary: Get the latest scheduled retention report
+      description: Admin only. Lists candidate identifiers, deadlines, and the result of the run.
+      operationId: getLatestRetentionPurgeReport
+      security:
+        - CookieAuth: []
+      responses:
+        '200':
+          description: The newest completed retention report for the current organization.
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetentionPurgeReportResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          description: No scheduled report has been generated for the current organization.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
 
   /jobs:
     get:
@@ -750,6 +780,10 @@ paths:
         - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UUIDPathParam'
+        - name: human_only_assessment
+          in: query
+          description: Filter every group by the candidate's recorded human-only assessment request.
+          schema: { type: boolean }
         - name: stage_id
           in: query
           description: Application stage ID.
@@ -1558,6 +1592,37 @@ paths:
           $ref: '#/components/responses/401Unauthorized'
         '404':
           $ref: '#/components/responses/404NotFound'
+
+  /applications/{id}/human-only-assessment:
+    patch:
+      summary: Record or withdraw a human-only assessment request
+      description: Admin or recruiter only. Records the authenticated user and timestamp when the flag changes.
+      operationId: updateHumanOnlyAssessment
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UUIDPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateHumanOnlyAssessmentRequest'
+      responses:
+        '200':
+          description: Application with the recorded request and metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '422':
+          description: Supply a boolean flag. Recorder and timestamp are server-managed.
 
   /applications/{id}/history:
     get:
@@ -2884,11 +2949,52 @@ components:
       type: object
       required:
         - retention_months
+        - auto_purge_enabled
       properties:
         retention_months:
           type: integer
           maximum: 1200
           minimum: 0
+        auto_purge_enabled:
+          type: boolean
+          description: Whether scheduled retention runs may delete records for the organization.
+
+    UpdateOrganizationRetention:
+      type: object
+      description: Provide at least one non-null setting. Enable scheduled deletion with a JSON boolean.
+      properties:
+        retention_months:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 1200
+        auto_purge_enabled:
+          type: [boolean, 'null']
+
+    RetentionPurgeReportResponse:
+      type: object
+      required: [id, run_date, cutoff_at, dry_run, items, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        run_date: { type: string, format: date }
+        cutoff_at: { type: string, format: date-time }
+        dry_run: { type: boolean }
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RetentionPurgeItem'
+        created_at: { type: string, format: date-time }
+
+    RetentionPurgeItem:
+      type: object
+      required: [candidate_id, deletion_due_at, outcome, deletion_receipt_id]
+      properties:
+        candidate_id: { type: string, format: uuid }
+        deletion_due_at: { type: string, format: date-time }
+        outcome:
+          type: string
+          enum: [due, deleted, skipped]
+          description: Dry-run match, database erasure via B-21, or a candidate no longer eligible on recheck.
+        deletion_receipt_id: { type: [string, 'null'], format: uuid }
 
     RetentionReview:
       type: object
@@ -3452,6 +3558,9 @@ components:
         - applied_at
         - updated_at
       properties:
+        human_only_assessment: { type: boolean, default: false }
+        human_only_recorded_by: { type: [string, 'null'], format: uuid }
+        human_only_recorded_at: { type: [string, 'null'], format: date-time }
         id:
           type: string
           format: uuid
@@ -3488,6 +3597,13 @@ components:
           type: string
           format: date-time
           example: '2026-10-01T09:17:21Z'
+
+    UpdateHumanOnlyAssessmentRequest:
+      type: object
+      additionalProperties: false
+      required: [human_only_assessment]
+      properties:
+        human_only_assessment: { type: boolean }
 
     UpdateStageRequest:
       type: object
@@ -3665,6 +3781,9 @@ components:
         - type: object
           required: [application_id, candidate_id, full_name, stage_id, stage_name, cv_status, applied_at, experience_years]
           properties:
+            human_only_assessment: { type: boolean, default: false }
+            human_only_recorded_by: { type: [string, 'null'], format: uuid }
+            human_only_recorded_at: { type: [string, 'null'], format: date-time }
             application_id: { type: string, format: uuid }
             candidate_id: { type: string, format: uuid }
             full_name: { type: string }

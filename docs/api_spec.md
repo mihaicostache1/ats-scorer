@@ -588,8 +588,9 @@ Run `alembic upgrade head` before using these admin-only routes.
 
 | Method and path | Behavior |
 |---|---|
-| `GET /api/v1/orgs/current/retention` | Read `retention_months`, which defaults to 6. |
-| `PATCH /api/v1/orgs/current/retention` | Change `retention_months` for the caller's organization. A value of 0 makes closed applications eligible for immediate review. |
+| `GET /api/v1/orgs/current/retention` | Read `retention_months` (default 6) and `auto_purge_enabled` (default `false`). |
+| `PATCH /api/v1/orgs/current/retention` | Update the caller's retention period, scheduled deletion opt-in, or both. A period of 0 makes closed applications eligible for immediate review. |
+| `GET /api/v1/orgs/current/retention/purge-reports/latest` | Read the organization's latest scheduled retention report, or get `404` before the first completed run. |
 | `GET /api/v1/candidates/retention/due` | List overdue candidates and candidates due in the next `days` days. The default is 30. Supports `page` and `per_page`, ordered by earliest deadline. |
 | `POST /api/v1/candidates/retention/delete` | Erase the selected `candidate_ids` and return B-21 cleanup receipts with status URLs. A repeat can retrieve existing receipts. |
 | `POST /api/v1/candidates/retention/extend` | Apply an explicit future `retain_until` and a fresh, nonblank `basis` to the selected `candidate_ids`. The new deadline must be later for every selected candidate. |
@@ -598,8 +599,23 @@ The clock starts when the last application reaches Hired, Rejected, or Withdrawn
 without applications or with an active application remain outside the retention review.
 Deadlines use calendar months in UTC and honor any later recorded extension. Both bulk actions
 accept the same `days` lookahead as the list and recheck all selected candidates before committing.
-An ineligible candidate makes the batch fail with `409`. Each action is audited. Deletion starts
-only when an admin requests it.
+An ineligible candidate makes the batch fail with `409`. Each action is audited.
+
+The Arq worker runs scheduled retention daily at **02:00 UTC**. It uses the same deadline
+rules and includes candidates due at the run's cutoff. Every organization starts in dry-run
+mode. An admin can send `{"auto_purge_enabled": true}` to the retention settings endpoint to
+allow the worker to delete for that organization. Sending `false` returns it to dry-run mode.
+Changes to this setting record a `change_retention_auto_purge` audit event.
+
+The report contains candidate UUIDs, due dates, and outcomes (`due`, `deleted`, or `skipped`).
+For `deleted` entries, the receipt ID identifies the B-21 cleanup task. Physical CV cleanup
+can still be pending. `skipped` means the candidate was gone or no longer eligible when the
+worker locked and checked it. Every completed organization run writes a `run_retention_purge`
+audit entry. B-21 records each deletion with a system actor.
+
+The worker commits each organization's report, audit events, and deletions together. It retries
+failures after a minute, with up to five attempts. A retry keeps the original cutoff and skips
+organizations whose report for that UTC day is already committed.
 
 #### `DELETE /api/v1/candidates/{id}`
 Admins can permanently remove a candidate and their applications, stage history, parsed data, embeddings, scores, decision events, and CV records. The database deletion and any pending file cleanup are committed together. The worker deletes the CV files from shared storage.
@@ -676,6 +692,24 @@ Moving to Rejected requires a catalog code in `reason`. Missing or unknown codes
 **Response (`200 OK`)**: the full application, as above, with the new `stage_id`.
 
 `PATCH /api/v1/applications/{id}/stage` remains available as a deprecated alias with the same rules.
+
+#### `PATCH /api/v1/applications/{id}/human-only-assessment`
+
+Admins and recruiters can record that a candidate requested human-only assessment by
+sending `{"human_only_assessment": true}`. Sending `false` records a withdrawal. The
+response is the application with `human_only_assessment`, `human_only_recorded_by`, and
+`human_only_recorded_at`. The recorder and timestamp reflect the most recent flag change
+and are supplied by the server. Repeating the current value preserves them.
+
+New and existing applications default to `false` with null recorder and timestamp.
+Application reads, lists, candidate exports, and ranked-list entries expose these fields.
+Each change writes an `update_human_only_assessment` audit event in the same transaction.
+The endpoint returns `404` for another organization's application.
+
+Use `human_only_assessment=true` or `false` on
+`GET /api/v1/jobs/{id}/ranked-candidates` to filter all three groups before pagination.
+Omitting the filter includes both values. This flag records the candidate's assessment
+preference for recruiter review. Scoring and score availability follow the existing workflow.
 
 #### `GET /api/v1/applications/{id}/history`
 Returns every stage an accessible application entered, oldest first. The first entry is the initial

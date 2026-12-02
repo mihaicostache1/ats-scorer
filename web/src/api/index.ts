@@ -231,6 +231,16 @@ export function getApplication(id: string) {
   return apiClient.GET("/applications/{id}", { params: { path: { id } } });
 }
 
+export function updateHumanOnlyAssessment(
+  id: string,
+  body: components["schemas"]["UpdateHumanOnlyAssessmentRequest"]
+) {
+  return apiClient.PATCH("/applications/{id}/human-only-assessment", {
+    params: { path: { id } },
+    body,
+  });
+}
+
 export function getApplicationHistory(id: string) {
   return apiClient.GET("/applications/{id}/history", { params: { path: { id } } });
 }
