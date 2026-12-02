@@ -555,7 +555,7 @@ The response uses `Cache-Control: no-store` and an attachment filename based on 
 
 #### Candidate retention
 
-Apply migration `016_candidate_retention` before using these admin-only routes.
+Run `alembic upgrade head` before using these admin-only routes.
 
 | Method and path | Behavior |
 |---|---|
