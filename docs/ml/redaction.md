@@ -86,4 +86,4 @@ Redaction is rule-based (regular expressions and an allow-list), not a model. It
 - **Some ordinary words are hit.** A name part that is also a skill ("Julia", "Swift") is removed from that candidate's free text (but not from the skill list). Numbers from 1950 to 2100 are read as years ("served 2000 customers" loses "2000"). "Waiter" becomes "server".
 - **Only the CV is redacted.** Job titles and descriptions are not, so a job titled "Saleswoman" is compared with "Salesperson". Every candidate is redacted the same way, so this lowers the title fit for everyone equally instead of favouring one group.
 - **Dates in skills stay** ("SQL Server 2019"), because they name versions.
-- **No test can prove the absence of bias.** The selection-rate check in the [privacy checklist](../privacy-ethics-checklist.md) (section 6) is still needed before each scorer release.
+- **No test can prove the absence of bias.** The selection-rate check in the [privacy checklist](../privacy-ethics-checklist.md) (section 6) is still needed before each scorer release. It is [fairness-check.md](fairness-check.md) (L-23), which also measures shortlist rates with redaction switched off.

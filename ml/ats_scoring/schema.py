@@ -64,6 +64,17 @@ def load_score_explanation_example(name: str) -> dict[str, Any]:
     return _load("examples", "score_explanation", f"{name}.json")
 
 
+def load_fairness_report_schema() -> dict[str, Any]:
+    """Return the JSON Schema (draft 2020-12) for the fairness report (L-24), which the
+    fairness dashboard reads."""
+    return _load("fairness_report.schema.json")
+
+
+def load_fairness_report_sample() -> dict[str, Any]:
+    """A small real fairness report, for dashboard mocks and other teams' tests."""
+    return _load("examples", "fairness_report", "sample.json")
+
+
 def load_parsed_cv_schema() -> dict[str, Any]:
     """Return the JSON Schema (draft 2020-12) for a parsed CV."""
     return _load("parsed_cv.schema.json")

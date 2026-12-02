@@ -15,9 +15,11 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import settings
 from app.db.session import SessionLocal
+from app.models.application import Application
 from app.models.candidate import Candidate
 from app.models.job import Job
 from app.services.embedding_inputs import JOB_EMBEDDING_FIELDS, candidate_input
+from app.services.rescoring import schedule_rescores
 
 BATCH_SIZE = 32
 WORKER_BUDGET_SECONDS = 60
@@ -108,6 +110,7 @@ def embed_batch(
 
     written = 0
     conflicts: list[uuid.UUID] = []
+    completed_vectors: list[uuid.UUID] = []
     with sessions() as db:
         for row, vector in zip(rows, vectors, strict=True):
             # A correction or another worker may have replaced the snapshot during inference.
@@ -127,10 +130,22 @@ def embed_batch(
                 )
                 .returning(table.c.id)
             )
-            if db.scalar(statement) is not None:
+            row_id = db.scalar(statement)
+            if row_id is not None:
                 written += 1
+                if vector is not None:
+                    completed_vectors.append(row_id)
             else:
                 conflicts.append(row["id"])
+        if completed_vectors and not include_stale:
+            # Repair fallback scores when a vector arrives. Model backfills are
+            # scored explicitly after both kinds of embeddings finish.
+            field = Application.candidate_id if kind == "candidates" else Application.job_id
+            schedule_rescores(
+                db,
+                select(Application.job_id).where(field.in_(completed_vectors)).distinct(),
+                wait_for_embeddings=False,
+            )
         db.commit()
     return EmbeddingBatch(last_id=rows[-1]["id"], written=written, conflicts=tuple(conflicts))
 

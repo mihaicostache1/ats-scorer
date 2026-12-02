@@ -193,6 +193,8 @@ Creates a new job posting with ESCO required and preferred skills. The job start
   "required_skills": ["Python", "FastAPI", "PostgreSQL", "Docker"],
   "preferred_skills": ["Redis", "PyTorch", "Fairlearn"],
   "min_experience_years": 4,
+  "scoring_status": "idle",
+  "scores_computed_at": null,
   "created_at": "2026-10-01T08:00:00Z",
   "updated_at": "2026-10-01T08:00:00Z"
 }
@@ -212,11 +214,21 @@ Lists the organization's job postings in the standard pagination envelope. Any r
 
 Archived jobs are only returned when `status=archived` is requested.
 
+Job responses include `scoring_status` and `scores_computed_at`. Status is `idle` when no
+application outcome or request exists, `rescoring` while a request is queued, running or
+waiting to retry, `ready` when outcomes exist and no request remains, or `failed` when
+retries are exhausted. The timestamp comes from the newest current application outcome and
+is `null` before any outcome exists. Existing outcomes remain readable during rescoring.
+
 #### `GET /api/v1/jobs/{id}`
 Returns one job posting. Any role can read. A job in another organization returns `404`.
 
 #### `PATCH /api/v1/jobs/{id}`
 Partially updates a job posting; fields left out are unchanged. `department` and `location` can be cleared with `null`. Status is not editable here. Requires the `admin` or `recruiter` role.
+
+Changes to title, description, required skills, preferred skills or minimum years of experience
+schedule a background rescore. Saving a corrected parsed profile schedules the candidate's jobs.
+Closely spaced edits to the same job share one request.
 
 **Request Body**:
 ```json
@@ -561,6 +573,33 @@ Invalid fields return 422 in FastAPI's field-error shape, for example:
 ```
 
 Run migration `007_parsed_profile_review` before using this endpoint.
+
+#### `GET /api/v1/candidates/{id}/export`
+
+Admins can download an audited JSON bundle for a candidate in their organization. It contains
+the candidate profile, the current and original parsed profiles, CV metadata and extracted text,
+consent and retention extension records, and applications with stage notes, decision reasons,
+stored score explanations and legacy score breakdowns. Score history includes superseded outcomes.
+The response uses `Cache-Control: no-store` and an attachment filename based on the candidate UUID.
+
+#### Candidate retention
+
+Run `alembic upgrade head` before using these admin-only routes.
+
+| Method and path | Behavior |
+|---|---|
+| `GET /api/v1/orgs/current/retention` | Read `retention_months`, which defaults to 6. |
+| `PATCH /api/v1/orgs/current/retention` | Change `retention_months` for the caller's organization. A value of 0 makes closed applications eligible for immediate review. |
+| `GET /api/v1/candidates/retention/due` | List overdue candidates and candidates due in the next `days` days. The default is 30. Supports `page` and `per_page`, ordered by earliest deadline. |
+| `POST /api/v1/candidates/retention/delete` | Erase the selected `candidate_ids` and return B-21 cleanup receipts with status URLs. A repeat can retrieve existing receipts. |
+| `POST /api/v1/candidates/retention/extend` | Apply an explicit future `retain_until` and a fresh, nonblank `basis` to the selected `candidate_ids`. The new deadline must be later for every selected candidate. |
+
+The clock starts when the last application reaches Hired, Rejected, or Withdrawn. Candidates
+without applications or with an active application remain outside the retention review.
+Deadlines use calendar months in UTC and honor any later recorded extension. Both bulk actions
+accept the same `days` lookahead as the list and recheck all selected candidates before committing.
+An ineligible candidate makes the batch fail with `409`. Each action is audited. Deletion starts
+only when an admin requests it.
 
 #### `DELETE /api/v1/candidates/{id}`
 Admins can permanently remove a candidate and their applications, stage history, parsed data, embeddings, scores, decision events, and CV records. The database deletion and any pending file cleanup are committed together. The worker deletes the CV files from shared storage.
