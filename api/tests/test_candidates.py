@@ -600,7 +600,18 @@ async def test_delete_candidate(
         kept_app,
         external_app,
     }
-    assert (await async_client.get(f"{JOBS_URL}/{job_id}")).json() == edited.json()
+    retained_job = (await async_client.get(f"{JOBS_URL}/{job_id}")).json()
+    kept_score_at = committed_db.scalar(
+        select(ApplicationScore.computed_at).where(
+            ApplicationScore.application_id == kept_app, ApplicationScore.is_current
+        )
+    )
+    assert kept_score_at is not None
+    assert datetime.fromisoformat(retained_job["scores_computed_at"]) == kept_score_at
+    assert retained_job == {
+        **edited.json(),
+        "scores_computed_at": retained_job["scores_computed_at"],
+    }
     consent = committed_db.get(ConsentRecord, consent_id)
     assert consent is not None
     assert consent.candidate_id is None and consent.candidate_email_hash == email_hash

@@ -193,6 +193,8 @@ Creates a new job posting with ESCO required and preferred skills. The job start
   "required_skills": ["Python", "FastAPI", "PostgreSQL", "Docker"],
   "preferred_skills": ["Redis", "PyTorch", "Fairlearn"],
   "min_experience_years": 4,
+  "scoring_status": "idle",
+  "scores_computed_at": null,
   "created_at": "2026-10-01T08:00:00Z",
   "updated_at": "2026-10-01T08:00:00Z"
 }
@@ -212,11 +214,21 @@ Lists the organization's job postings in the standard pagination envelope. Any r
 
 Archived jobs are only returned when `status=archived` is requested.
 
+Job responses include `scoring_status` and `scores_computed_at`. Status is `idle` when no
+application outcome or request exists, `rescoring` while a request is queued, running or
+waiting to retry, `ready` when outcomes exist and no request remains, or `failed` when
+retries are exhausted. The timestamp comes from the newest current application outcome and
+is `null` before any outcome exists. Existing outcomes remain readable during rescoring.
+
 #### `GET /api/v1/jobs/{id}`
 Returns one job posting. Any role can read. A job in another organization returns `404`.
 
 #### `PATCH /api/v1/jobs/{id}`
 Partially updates a job posting; fields left out are unchanged. `department` and `location` can be cleared with `null`. Status is not editable here. Requires the `admin` or `recruiter` role.
+
+Changes to title, description, required skills, preferred skills or minimum years of experience
+schedule a background rescore. Saving a corrected parsed profile schedules the candidate's jobs.
+Closely spaced edits to the same job share one request.
 
 **Request Body**:
 ```json
@@ -543,7 +555,7 @@ The response uses `Cache-Control: no-store` and an attachment filename based on 
 
 #### Candidate retention
 
-Apply migration `016_candidate_retention` before using these admin-only routes.
+Run `alembic upgrade head` before using these admin-only routes.
 
 | Method and path | Behavior |
 |---|---|
