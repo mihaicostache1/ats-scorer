@@ -16,6 +16,8 @@ export interface RankedQuery {
   rankedPage: number;
   reviewPage: number;
   unrankedPage: number;
+  /** Only applications in this stage (F-16 stage tabs). */
+  stageId?: string;
 }
 
 export type RankedState =
@@ -25,7 +27,13 @@ export type RankedState =
   | { phase: "error"; error: string; status: number | null };
 
 /** Fetches a job's ranked list (B-19) whenever a group's page changes; ignores late responses. */
-export function useRankedCandidates({ jobId, rankedPage, reviewPage, unrankedPage }: RankedQuery) {
+export function useRankedCandidates({
+  jobId,
+  rankedPage,
+  reviewPage,
+  unrankedPage,
+  stageId,
+}: RankedQuery) {
   const [state, setState] = React.useState<RankedState>({ phase: "loading" });
   const [attempt, setAttempt] = React.useState(0);
   const latest = React.useRef(0);
@@ -40,6 +48,7 @@ export function useRankedCandidates({ jobId, rankedPage, reviewPage, unrankedPag
           review_page: reviewPage,
           unranked_page: unrankedPage,
           per_page: RANKED_PAGE_SIZE,
+          ...(stageId ? { stage_id: stageId } : {}),
         });
         next = data
           ? { phase: "success", data, refreshing: false }
@@ -61,7 +70,7 @@ export function useRankedCandidates({ jobId, rankedPage, reviewPage, unrankedPag
       );
     });
     void run();
-  }, [jobId, rankedPage, reviewPage, unrankedPage, attempt]);
+  }, [jobId, rankedPage, reviewPage, unrankedPage, stageId, attempt]);
 
   const refetch = React.useCallback(() => setAttempt((n) => n + 1), []);
 

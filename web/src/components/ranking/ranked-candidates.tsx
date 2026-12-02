@@ -15,14 +15,21 @@ import { useJob } from "@/components/jobs/use-job";
 import { PageHeader } from "@/components/layout/page-header";
 import { ScoreBand } from "@/components/scoring/band-badge";
 import { BAND_HELP } from "@/components/scoring/bands";
+import { getJobStages } from "@/api";
+import { unwrap, useResource } from "@/components/candidates/use-resource";
+import { sortStages } from "@/components/stages/stage-meta";
+import { StageSelect } from "@/components/stages/stage-select";
+import { StageTabs } from "@/components/stages/stage-tabs";
+import { useStageCounts } from "@/components/stages/use-stage-counts";
+import { useStageMove, withOverride } from "@/components/stages/use-stage-move";
 import { scoreStatusLabel } from "@/components/scoring/score-breakdown";
 import { ScoreExplanationPanel } from "@/components/scoring/score-explanation-panel";
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton, SkeletonTableRow } from "@/components/ui/skeleton";
 import { formatDate } from "@/lib/format";
 import { staggerStyle } from "@/lib/motion";
-import { buildUrl, parsePositiveInt } from "@/lib/url-state";
+import { buildUrl, parseOneOf, parsePositiveInt } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 import {
   RANKED_PAGE_SIZE,
@@ -31,6 +38,9 @@ import {
   type RankedCandidatesResponse,
   type RankedGroup,
 } from "./use-ranked-candidates";
+
+/** URL query param for the stage filter (F-16). */
+const STAGE_PARAM = "stage";
 
 /** URL query param for each group's page (the same names the API uses). */
 const PAGE_PARAM = {
@@ -269,11 +279,15 @@ function GroupSection({
   );
 }
 
-const stageCol: Column = {
-  key: "stage",
-  header: "Stage",
-  cell: (row) => <span className="whitespace-nowrap">{row.stage_name}</span>,
-};
+/** What a row can do: open its score explanation (F-15) and change its stage (F-16). */
+interface RowActions {
+  onExplain: (row: RankedCandidate) => void;
+  renderStage: (row: RankedCandidate) => React.ReactNode;
+}
+
+function stageCol({ renderStage }: RowActions): Column {
+  return { key: "stage", header: "Stage", cell: (row) => renderStage(row) };
+}
 const parseCol: Column = {
   key: "parse",
   header: "Parse status",
@@ -286,10 +300,8 @@ const appliedCol: Column = {
   cell: (row) => formatDate(row.applied_at),
 };
 
-type Explain = (row: RankedCandidate) => void;
-
 /** Opens the score explanation (F-15). Only rows with a score to explain get one. */
-function explainCol(onExplain: Explain): Column {
+function explainCol({ onExplain }: RowActions): Column {
   return {
     key: "explain",
     header: "",
@@ -310,7 +322,7 @@ function explainCol(onExplain: Explain): Column {
   };
 }
 
-function rankedColumns(page: number, onExplain: Explain): Column[] {
+function rankedColumns(page: number, actions: RowActions): Column[] {
   return [
     {
       key: "rank",
@@ -337,7 +349,7 @@ function rankedColumns(page: number, onExplain: Explain): Column[] {
           <span className="text-muted-foreground text-xs">{scoreStatusLabel(row.status)}</span>
         ),
     },
-    stageCol,
+    stageCol(actions),
     parseCol,
     {
       key: "experience",
@@ -348,32 +360,34 @@ function rankedColumns(page: number, onExplain: Explain): Column[] {
           ? "—"
           : plural(Math.floor(row.experience_years * 10) / 10, "year", "years"),
     },
-    explainCol(onExplain),
+    explainCol(actions),
   ];
 }
 
-const reviewColumns: Column[] = [
-  { key: "candidate", header: "Candidate", cell: (row) => <CandidateCell row={row} /> },
-  parseCol,
-  stageCol,
-  appliedCol,
-  {
-    key: "action",
-    header: "",
-    className: "text-right",
-    cell: (row) => (
-      <Link
-        href={`/candidates/${row.candidate_id}`}
-        className={buttonVariants({ variant: "outline", size: "sm" })}
-        aria-label={`Check the CV of ${row.full_name}`}
-      >
-        Check CV
-      </Link>
-    ),
-  },
-];
+function reviewColumns(actions: RowActions): Column[] {
+  return [
+    { key: "candidate", header: "Candidate", cell: (row) => <CandidateCell row={row} /> },
+    parseCol,
+    stageCol(actions),
+    appliedCol,
+    {
+      key: "action",
+      header: "",
+      className: "text-right",
+      cell: (row) => (
+        <Link
+          href={`/candidates/${row.candidate_id}`}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+          aria-label={`Check the CV of ${row.full_name}`}
+        >
+          Check CV
+        </Link>
+      ),
+    },
+  ];
+}
 
-function unrankedColumns(onExplain: Explain): Column[] {
+function unrankedColumns(actions: RowActions): Column[] {
   return [
     { key: "candidate", header: "Candidate", cell: (row) => <CandidateCell row={row} /> },
     {
@@ -383,11 +397,11 @@ function unrankedColumns(onExplain: Explain): Column[] {
         <span className="text-muted-foreground text-xs">{scoreStatusLabel(row.status)}</span>
       ),
     },
-    stageCol,
+    stageCol(actions),
     parseCol,
     appliedCol,
     // Being rescored: the previous result can still be explained.
-    explainCol(onExplain),
+    explainCol(actions),
   ];
 }
 
@@ -409,19 +423,56 @@ export function RankedCandidates({ jobId }: { jobId: string }) {
   };
 
   const { state: jobState } = useJob(jobId);
+  const jobTitle = jobState.phase === "success" ? jobState.job.title : undefined;
   // The candidate whose score explanation (F-15) is open.
   const [explaining, setExplaining] = React.useState<RankedCandidate | null>(null);
+
+  // F-16: the job's stages, the stage filter (`?stage=`) and its live counts.
+  const loadStages = React.useCallback(
+    async () => sortStages(unwrap(await getJobStages(jobId))),
+    [jobId]
+  );
+  const { state: stagesState } = useResource(loadStages);
+  const stages = React.useMemo(
+    () => (stagesState.phase === "success" ? stagesState.data : []),
+    [stagesState]
+  );
+  const stageParam = searchParams.get(STAGE_PARAM) ?? undefined;
+  const stageFilter =
+    stagesState.phase === "success"
+      ? parseOneOf(
+          stageParam ?? null,
+          stages.map((stage) => stage.id)
+        )
+      : stageParam;
+  const stageCounts = useStageCounts(jobId, stages);
+
   const { state, refetch } = useRankedCandidates({
     jobId,
     rankedPage: pages.ranked,
     reviewPage: pages.needs_manual_review,
     unrankedPage: pages.unranked,
+    stageId: stageFilter,
+  });
+
+  const { overrides, pending, move, announcer } = useStageMove({
+    onMoved: () => {
+      // The server's numbers replace the optimistic ones; a filtered list drops moved rows.
+      refetch();
+      stageCounts.refetch();
+    },
+    onFailed: ({ from, to }) => stageCounts.adjust(to.id, from.id),
   });
 
   const go = React.useCallback(
-    (next: Partial<Record<RankedGroup, number>>, mode: "push" | "replace" = "push") => {
+    (
+      next: Partial<Record<RankedGroup, number>> & { stage?: string | null },
+      mode: "push" | "replace" = "push"
+    ) => {
       const merged = { ...pages, ...next };
+      const stage = next.stage === undefined ? stageFilter : (next.stage ?? undefined);
       const url = buildUrl(pathname, {
+        [STAGE_PARAM]: stage,
         [PAGE_PARAM.ranked]: merged.ranked > 1 ? merged.ranked : undefined,
         [PAGE_PARAM.needs_manual_review]:
           merged.needs_manual_review > 1 ? merged.needs_manual_review : undefined,
@@ -431,8 +482,47 @@ export function RankedCandidates({ jobId }: { jobId: string }) {
       else router.push(url, { scroll: false });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `pages` is derived from these three.
-    [pathname, router, pages.ranked, pages.needs_manual_review, pages.unranked]
+    [pathname, router, stageFilter, pages.ranked, pages.needs_manual_review, pages.unranked]
   );
+
+  // An unknown `?stage=` (another job's, or a typo) is dropped once the stages are known.
+  React.useEffect(() => {
+    if (stagesState.phase === "success" && stageParam && stageFilter === undefined) {
+      go({ stage: null }, "replace");
+    }
+  }, [stagesState.phase, stageParam, stageFilter, go]);
+
+  const actions: RowActions = {
+    onExplain: setExplaining,
+    renderStage: (row) => {
+      const override = overrides[row.application_id];
+      const current = withOverride({ stageId: row.stage_id, stageName: row.stage_name }, override);
+      const stageType = stages.find((stage) => stage.id === current.stageId)?.stage_type ?? null;
+      return (
+        <StageSelect
+          candidateName={row.full_name}
+          jobTitle={jobTitle}
+          stageId={current.stageId}
+          stageName={current.stageName}
+          stageType={stageType}
+          status={null}
+          stages={stages}
+          pending={pending.has(row.application_id)}
+          onMove={(to, input) => {
+            stageCounts.adjust(current.stageId, to.id);
+            void move({
+              applicationId: row.application_id,
+              name: row.full_name,
+              from: { id: current.stageId, name: current.stageName },
+              to,
+              reason: input?.reason,
+              note: input?.note,
+            });
+          }}
+        />
+      );
+    },
+  };
 
   // A stale page past a group's end snaps to its last page. An empty group has one (empty) page.
   const data = state.phase === "success" ? state.data : null;
@@ -449,7 +539,6 @@ export function RankedCandidates({ jobId }: { jobId: string }) {
     if (Object.keys(fix).length > 0) go(fix, "replace");
   }, [outOfRangeKey, go]);
 
-  const jobTitle = jobState.phase === "success" ? jobState.job.title : undefined;
   const header = <Header jobId={jobId} jobTitle={jobTitle} />;
 
   if (state.phase === "loading" || Object.keys(outOfRange).length > 0) {
@@ -518,7 +607,33 @@ export function RankedCandidates({ jobId }: { jobId: string }) {
       {header}
       <AdvisoryPanel note={ranked.advisory_note} />
 
-      {total === 0 ? (
+      {stages.length > 0 && (total > 0 || stageFilter) && (
+        <StageTabs
+          stages={stages}
+          counts={stageCounts.counts}
+          failed={stageCounts.failed}
+          selected={stageFilter}
+          onSelect={(stage) =>
+            go({ stage: stage ?? null, ranked: 1, needs_manual_review: 1, unranked: 1 })
+          }
+        />
+      )}
+
+      {total === 0 && stageFilter ? (
+        <EmptyState
+          icon={Users}
+          title={`No candidates in ${stages.find((s) => s.id === stageFilter)?.name ?? "this stage"}`}
+          description="Choose another stage, or show every stage."
+          action={
+            <Button
+              variant="outline"
+              onClick={() => go({ stage: null, ranked: 1, needs_manual_review: 1, unranked: 1 })}
+            >
+              Show all stages
+            </Button>
+          }
+        />
+      ) : total === 0 ? (
         <EmptyState
           icon={Users}
           title="No candidates have applied to this job yet"
@@ -540,7 +655,7 @@ export function RankedCandidates({ jobId }: { jobId: string }) {
             title="Ranked"
             description="Sorted by score for this job, highest first. The order within a band matters as much as the band."
             data={ranked}
-            columns={rankedColumns(ranked.ranked.pagination.page, setExplaining)}
+            columns={rankedColumns(ranked.ranked.pagination.page, actions)}
             noun={["ranked candidate", "ranked candidates"]}
             empty="No candidates have a score for this job yet."
             refreshing={refreshing}
@@ -552,7 +667,7 @@ export function RankedCandidates({ jobId }: { jobId: string }) {
             title="Needs manual review"
             description="Their CV could not be read or needs a person to check it, so they have no score. They are not ranked last: open each CV and decide."
             data={ranked}
-            columns={reviewColumns}
+            columns={reviewColumns(actions)}
             noun={["candidate", "candidates"]}
             empty="No CVs need a manual check."
             refreshing={refreshing}
@@ -564,7 +679,7 @@ export function RankedCandidates({ jobId }: { jobId: string }) {
             title="Not scored yet"
             description="Their score is being worked out or refreshed after a change. They join the ranked list when it is ready."
             data={ranked}
-            columns={unrankedColumns(setExplaining)}
+            columns={unrankedColumns(actions)}
             noun={["candidate", "candidates"]}
             empty="Every candidate with a readable CV has a score."
             refreshing={refreshing}
@@ -576,6 +691,7 @@ export function RankedCandidates({ jobId }: { jobId: string }) {
       <p className="sr-only" aria-live="polite">
         {`${plural(total, "candidate", "candidates")}, ${ranked.needs_manual_review.pagination.total_items} needing manual review`}
       </p>
+      {announcer}
 
       <ScoreExplanationPanel
         applicationId={explaining?.application_id ?? null}

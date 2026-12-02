@@ -14,10 +14,14 @@ const {
   listCandidateCvDocuments,
   getCandidateCvDocument,
   getApplicationScore,
+  updateApplicationStage,
+  listRejectionReasons,
   download,
   toast,
 } = vi.hoisted(() => ({
   getApplicationScore: vi.fn(),
+  updateApplicationStage: vi.fn(),
+  listRejectionReasons: vi.fn(),
   getCandidate: vi.fn(),
   listApplications: vi.fn(),
   getJob: vi.fn(),
@@ -38,6 +42,8 @@ vi.mock("@/api", () => ({
   getCandidateCvDocument,
   retryCandidateCvExtraction: vi.fn(),
   getApplicationScore,
+  updateApplicationStage,
+  listRejectionReasons,
 }));
 vi.mock("@/components/ui/toast", () => ({ toast }));
 vi.mock("@/providers/session-provider", () => ({ useSession: () => ({ can: () => true }) }));
@@ -60,6 +66,69 @@ beforeEach(() => {
   getApplicationScore.mockResolvedValue({
     error: { detail: "Not found" },
     response: { status: 404 },
+  });
+  listRejectionReasons.mockResolvedValue(
+    ok([
+      { code: "relevant_experience", label: "Insufficient relevant experience" },
+      { code: "other", label: "Other" },
+    ])
+  );
+});
+
+describe("Stage controls on the profile (F-16)", () => {
+  const app = () => alexApps[0];
+  const jobTitle = () => mockJobs.find((j) => j.id === app().job_id)!.title;
+  const stageNamed = (name: string) => mockPipelineStages.find((s) => s.name === name)!;
+
+  it("moves an application to another stage", async () => {
+    updateApplicationStage.mockResolvedValue(
+      ok({ ...app(), stage_id: stageNamed("Interview").id, status: "active" })
+    );
+    const user = userEvent.setup();
+    render(<CandidateProfile id={alex.id} />);
+
+    const select = await screen.findByRole("combobox", { name: `Stage for ${jobTitle()}` });
+    await user.selectOptions(select, stageNamed("Interview").id);
+    expect(select).toHaveValue(stageNamed("Interview").id);
+    await waitFor(() =>
+      expect(updateApplicationStage).toHaveBeenCalledWith(app().id, {
+        stage_id: stageNamed("Interview").id,
+        reason: null,
+        note: null,
+      })
+    );
+    await waitFor(() => expect(select).toBeEnabled());
+    expect(select).toHaveValue(stageNamed("Interview").id);
+  });
+
+  it("rejects with a reason, then locks the stage and shows the reason's label", async () => {
+    updateApplicationStage.mockResolvedValue(
+      ok({
+        ...app(),
+        stage_id: stageNamed("Rejected").id,
+        status: "rejected",
+        rejection_reason: "relevant_experience",
+      })
+    );
+    const user = userEvent.setup();
+    render(<CandidateProfile id={alex.id} />);
+
+    const select = await screen.findByRole("combobox", { name: `Stage for ${jobTitle()}` });
+    await user.selectOptions(select, stageNamed("Rejected").id);
+    const dialog = await screen.findByRole("dialog", { name: "Reject Alex Mercer" });
+    await user.click(
+      await within(dialog).findByRole("radio", { name: "Insufficient relevant experience" })
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Reject Alex Mercer" }));
+
+    const applications = within(screen.getByRole("region", { name: "Applications" }));
+    await waitFor(() =>
+      expect(
+        applications.queryByRole("combobox", { name: `Stage for ${jobTitle()}` })
+      ).not.toBeInTheDocument()
+    );
+    expect(await applications.findByText("Reason: Insufficient relevant experience")).toBeVisible();
+    expect(applications.getAllByText("Rejected").length).toBeGreaterThan(0);
   });
 });
 

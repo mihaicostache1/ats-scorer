@@ -2,12 +2,29 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-const { push, replace, getRankedCandidates, getJob, getApplicationScore, url } = vi.hoisted(() => ({
+const {
+  push,
+  replace,
+  getRankedCandidates,
+  getJob,
+  getApplicationScore,
+  getJobStages,
+  listApplications,
+  updateApplicationStage,
+  listRejectionReasons,
+  toast,
+  url,
+} = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
   getRankedCandidates: vi.fn(),
   getJob: vi.fn(),
   getApplicationScore: vi.fn(),
+  getJobStages: vi.fn(),
+  listApplications: vi.fn(),
+  updateApplicationStage: vi.fn(),
+  listRejectionReasons: vi.fn(),
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), info: vi.fn() }),
   url: { search: "" },
 }));
 
@@ -16,7 +33,16 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/jobs/job-1/candidates",
   useSearchParams: () => new URLSearchParams(url.search),
 }));
-vi.mock("@/api", () => ({ getRankedCandidates, getJob, getApplicationScore }));
+vi.mock("@/api", () => ({
+  getRankedCandidates,
+  getJob,
+  getApplicationScore,
+  getJobStages,
+  listApplications,
+  updateApplicationStage,
+  listRejectionReasons,
+}));
+vi.mock("@/components/ui/toast", () => ({ toast }));
 vi.mock("@/providers/session-provider", () => ({ useSession: () => ({ can: () => true }) }));
 
 import { BAND_HELP } from "@/components/scoring/bands";
@@ -98,12 +124,200 @@ function response(over: Record<string, unknown> = {}) {
   };
 }
 
+const STAGES = [
+  ["stage-1", "Applied", "applied"],
+  ["stage-2", "Shortlisted", "screening"],
+  ["stage-3", "Interview", "interview"],
+  ["stage-4", "Offer", "offer"],
+  ["stage-5", "Hired", "hired"],
+  ["stage-6", "Rejected", "rejected"],
+].map(([id, name, stage_type], i) => ({
+  id,
+  org_id: "org",
+  job_id: null,
+  name,
+  stage_order: i + 1,
+  stage_type,
+}));
+/** Applications per stage, as `GET /applications?job_id=&stage_id=` reports them. */
+let stageTotals: Record<string, number> = {};
+
 beforeEach(() => {
   vi.clearAllMocks();
   url.search = "";
   getJob.mockResolvedValue({
     data: { id: "job-1", title: "Senior Backend Engineer" },
     response: { status: 200 },
+  });
+  getJobStages.mockResolvedValue({ data: [...STAGES].reverse(), response: { status: 200 } });
+  stageTotals = {
+    "stage-1": 6,
+    "stage-2": 0,
+    "stage-3": 0,
+    "stage-4": 0,
+    "stage-5": 0,
+    "stage-6": 0,
+  };
+  listApplications.mockImplementation(async ({ stage_id }: { stage_id: string }) => ({
+    data: {
+      items: [],
+      pagination: {
+        page: 1,
+        per_page: 1,
+        total_items: stageTotals[stage_id] ?? 0,
+        total_pages: 1,
+        has_next: false,
+        has_prev: false,
+      },
+    },
+    response: { status: 200 },
+  }));
+});
+
+/** The tab for a stage, e.g. "Applied", "6 candidates". */
+const tab = (name: RegExp) =>
+  within(screen.getByRole("navigation", { name: "Filter by stage" })).getByRole("button", { name });
+
+describe("Stage controls on the ranked list (F-16)", () => {
+  it("shows stage tabs with live counts, in pipeline order", async () => {
+    getRankedCandidates.mockResolvedValue(response());
+    render(<RankedCandidates jobId="job-1" />);
+
+    await waitFor(() => expect(tab(/^Applied, 6 candidates$/)).toBeInTheDocument());
+    const names = within(screen.getByRole("navigation", { name: "Filter by stage" }))
+      .getAllByRole("button")
+      .map((b) => b.textContent?.replace(/[\d…–].*$/, "").trim());
+    expect(names).toEqual(["All stages", ...STAGES.map((s) => s.name)]);
+    expect(tab(/^All stages, 6 candidates$/)).toHaveAttribute("aria-pressed", "true");
+    expect(tab(/^Rejected, 0 candidates$/)).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("filters by stage through the URL and resets the pages", async () => {
+    url.search = "ranked_page=2";
+    const base = response();
+    getRankedCandidates.mockResolvedValue({
+      ...base,
+      data: {
+        ...base.data,
+        ranked: group(base.data.ranked.items, {
+          page: 2,
+          total_items: 45,
+          total_pages: 3,
+          has_next: true,
+          has_prev: true,
+        }),
+      },
+    });
+    const user = userEvent.setup();
+    render(<RankedCandidates jobId="job-1" />);
+
+    await user.click(await screen.findByRole("button", { name: /^Interview, 0 candidates$/ }));
+    expect(push).toHaveBeenCalledWith("/jobs/job-1/candidates?stage=stage-3", { scroll: false });
+  });
+
+  it("asks the API for the selected stage", async () => {
+    url.search = "stage=stage-3";
+    getRankedCandidates.mockResolvedValue(response());
+    render(<RankedCandidates jobId="job-1" />);
+    await waitFor(() =>
+      expect(getRankedCandidates).toHaveBeenCalledWith(
+        "job-1",
+        expect.objectContaining({ stage_id: "stage-3" })
+      )
+    );
+    await waitFor(() => expect(tab(/^Interview/)).toHaveAttribute("aria-pressed", "true"));
+  });
+
+  it("drops an unknown stage from the URL", async () => {
+    url.search = "stage=not-a-stage";
+    getRankedCandidates.mockResolvedValue(response());
+    render(<RankedCandidates jobId="job-1" />);
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledWith("/jobs/job-1/candidates", { scroll: false })
+    );
+  });
+
+  it("moves a row optimistically, updates the counts, and refetches once confirmed", async () => {
+    const ranked = response();
+    const alex = ranked.data.ranked.items[0] as { application_id: string };
+    getRankedCandidates.mockResolvedValue(ranked);
+    let confirm!: (value: unknown) => void;
+    updateApplicationStage.mockReturnValue(new Promise((resolve) => (confirm = resolve)));
+    const user = userEvent.setup();
+    render(<RankedCandidates jobId="job-1" />);
+
+    const select = await screen.findByRole("combobox", { name: "Stage for Alex Mercer" });
+    await waitFor(() => expect(tab(/^Applied, 6/)).toBeInTheDocument());
+    const rankedCalls = getRankedCandidates.mock.calls.length;
+    await user.selectOptions(select, "stage-2");
+
+    expect(select).toHaveValue("stage-2");
+    expect(tab(/^Applied, 5 candidates$/)).toBeInTheDocument();
+    expect(tab(/^Shortlisted, 1 candidate$/)).toBeInTheDocument();
+    expect(updateApplicationStage).toHaveBeenCalledWith(alex.application_id, {
+      stage_id: "stage-2",
+      reason: null,
+      note: null,
+    });
+
+    stageTotals = { ...stageTotals, "stage-1": 5, "stage-2": 1 };
+    confirm({
+      data: { id: alex.application_id, stage_id: "stage-2", status: "active" },
+      response: { status: 200 },
+    });
+    await waitFor(() => expect(getRankedCandidates.mock.calls.length).toBeGreaterThan(rankedCalls));
+    await waitFor(() => expect(tab(/^Shortlisted, 1 candidate$/)).toBeInTheDocument());
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("rolls the row and the counts back when the move fails", async () => {
+    getRankedCandidates.mockResolvedValue(response());
+    updateApplicationStage.mockResolvedValue({
+      error: { detail: "Cannot move an application from Rejected (rejected)." },
+      response: { status: 409 },
+    });
+    const user = userEvent.setup();
+    render(<RankedCandidates jobId="job-1" />);
+
+    const select = await screen.findByRole("combobox", { name: "Stage for Alex Mercer" });
+    await waitFor(() => expect(tab(/^Applied, 6/)).toBeInTheDocument());
+    await user.selectOptions(select, "stage-3");
+
+    await waitFor(() => expect(select).toHaveValue("stage-1"));
+    expect(tab(/^Applied, 6 candidates$/)).toBeInTheDocument();
+    expect(tab(/^Interview, 0 candidates$/)).toBeInTheDocument();
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringContaining("Alex Mercer can't be moved from Applied."),
+      "Couldn't move Alex Mercer to Interview"
+    );
+  });
+
+  it("shows a stage-specific empty state for an empty filter", async () => {
+    url.search = "stage=stage-6";
+    const empty = {
+      items: [],
+      pagination: {
+        page: 1,
+        per_page: 20,
+        total_items: 0,
+        total_pages: 0,
+        has_next: false,
+        has_prev: false,
+      },
+    };
+    getRankedCandidates.mockResolvedValue({
+      data: { ranked: empty, needs_manual_review: empty, unranked: empty, advisory_note: ADVISORY },
+      response: { status: 200 },
+    });
+    const user = userEvent.setup();
+    render(<RankedCandidates jobId="job-1" />);
+
+    expect(await screen.findByText("No candidates in Rejected")).toBeInTheDocument();
+    expect(
+      screen.queryByText("No candidates have applied to this job yet")
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show all stages" }));
+    expect(push).toHaveBeenCalledWith("/jobs/job-1/candidates", { scroll: false });
   });
 });
 

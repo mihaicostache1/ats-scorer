@@ -4,9 +4,19 @@ import * as React from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 
-import { getApplicationScore, getJob, getJobStages, listApplications } from "@/api";
+import {
+  getApplicationScore,
+  getJob,
+  getJobStages,
+  listApplications,
+  listRejectionReasons,
+} from "@/api";
 import type { components } from "@/api/generated/schema";
 import { Can } from "@/components/auth/can";
+import type { RejectionInput } from "@/components/stages/rejection-dialog";
+import { sortStages, type PipelineStage } from "@/components/stages/stage-meta";
+import { StageSelect } from "@/components/stages/stage-select";
+import { useStageMove, withOverride } from "@/components/stages/use-stage-move";
 import { ScoreBand } from "@/components/scoring/band-badge";
 import {
   hasScoreDetail,
@@ -31,6 +41,12 @@ const STATUS_BADGE: Record<ApplicationStatus, { label: string; variant: BadgePro
   withdrawn: { label: "Withdrawn", variant: "outline" },
 };
 
+/** Rejection reason code → label, for "Reason: …" (B-20 stores the code). */
+async function loadReasonLabels(): Promise<Map<string, string>> {
+  const reasons = unwrap(await listRejectionReasons());
+  return new Map(reasons.map((reason) => [reason.code, reason.label]));
+}
+
 /** The most applications shown; the profile does not page them. */
 const MAX_APPLICATIONS = 100;
 
@@ -39,8 +55,13 @@ export interface ApplicationRow {
   jobId: string;
   /** `null` when the job could not be loaded. */
   jobTitle: string | null;
+  stageId: string;
   /** `null` when the stage could not be resolved. */
   stageName: string | null;
+  /** `null` when the stage could not be resolved. */
+  stageType: string | null;
+  /** The job's stages in pipeline order (empty when they couldn't be loaded). */
+  stages: PipelineStage[];
   status: ApplicationStatus;
   rejectionReason: string | null;
   appliedAt: string;
@@ -70,7 +91,7 @@ export async function loadApplicationRows(candidateId: string): Promise<Applicat
   const jobIds = [...new Set(items.map((a) => a.job_id))];
   const scores = new Map<string, ScoreResponse | null>();
   const scoreLoads = Promise.all(items.map(async (a) => scores.set(a.id, await loadScore(a.id))));
-  const jobs = new Map<string, { title: string | null; stages: Map<string, string> }>();
+  const jobs = new Map<string, { title: string | null; stages: PipelineStage[] }>();
   await Promise.all(
     jobIds.map(async (id) => {
       // A job that can't be loaded shouldn't hide the application itself.
@@ -84,21 +105,22 @@ export async function loadApplicationRows(candidateId: string): Promise<Applicat
           () => []
         ),
       ]);
-      jobs.set(id, {
-        title: job?.title ?? null,
-        stages: new Map(stages.map((s) => [s.id, s.name])),
-      });
+      jobs.set(id, { title: job?.title ?? null, stages: sortStages(stages) });
     })
   );
 
   await scoreLoads;
   return items.map((a) => {
     const job = jobs.get(a.job_id);
+    const stage = job?.stages.find((s) => s.id === a.stage_id);
     return {
       id: a.id,
       jobId: a.job_id,
       jobTitle: job?.title ?? null,
-      stageName: job?.stages.get(a.stage_id) ?? null,
+      stageId: a.stage_id,
+      stageName: stage?.name ?? null,
+      stageType: stage?.stage_type ?? null,
+      stages: job?.stages ?? [],
       status: a.status,
       rejectionReason: a.rejection_reason,
       appliedAt: a.applied_at,
@@ -110,11 +132,19 @@ export async function loadApplicationRows(candidateId: string): Promise<Applicat
 function ApplicationItem({
   row,
   index,
+  candidateName,
+  pending,
+  reasonLabel,
   onExplain,
+  onMove,
 }: {
   row: ApplicationRow;
   index: number;
+  candidateName: string;
+  pending: boolean;
+  reasonLabel: string | null;
   onExplain: (row: ApplicationRow) => void;
+  onMove: (to: PipelineStage, input?: RejectionInput) => void;
 }) {
   const status = STATUS_BADGE[row.status];
   return (
@@ -132,10 +162,27 @@ function ApplicationItem({
             <span className="text-muted-foreground text-[14px] font-medium">Unknown job</span>
           )}
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
-            <Badge variant="outline">
-              <span className="sr-only">Stage: </span>
-              {row.stageName ?? "Unknown stage"}
-            </Badge>
+            {row.stageName ? (
+              <StageSelect
+                label={`Stage for ${row.jobTitle ?? "this job"}`}
+                candidateName={candidateName}
+                jobTitle={row.jobTitle}
+                stageId={row.stageId}
+                stageName={row.stageName}
+                stageType={row.stageType}
+                status={row.status}
+                stages={row.stages}
+                pending={pending}
+                reasonLabel={reasonLabel}
+                onMove={onMove}
+                className="min-w-[10rem]"
+              />
+            ) : (
+              <Badge variant="outline">
+                <span className="sr-only">Stage: </span>
+                Unknown stage
+              </Badge>
+            )}
             <Badge variant={status.variant}>
               <StatusDot />
               <span className="sr-only">Status: </span>
@@ -146,7 +193,9 @@ function ApplicationItem({
             </span>
           </div>
           {row.rejectionReason && (
-            <p className="text-muted-foreground mt-1.5 text-xs">Reason: {row.rejectionReason}</p>
+            <p className="text-muted-foreground mt-1.5 text-xs">
+              Reason: {reasonLabel ?? row.rejectionReason}
+            </p>
           )}
         </div>
         <div className="flex flex-col items-end gap-1">
@@ -194,6 +243,30 @@ export function CandidateApplications({
   // The application whose score explanation (F-15) is open.
   const [explaining, setExplaining] = React.useState<ApplicationRow | null>(null);
 
+  // F-16: stage moves. Confirmed moves are kept from the API's answer, so no reload is needed.
+  const [confirmed, setConfirmed] = React.useState<Record<string, Partial<ApplicationRow>>>({});
+  const { state: reasons } = useResource(loadReasonLabels);
+  const reasonLabel = (code: string | null) =>
+    code && reasons.phase === "success" ? (reasons.data.get(code) ?? null) : null;
+  const { overrides, pending, move, announcer } = useStageMove({
+    onMoved: (moved, application) =>
+      setConfirmed((prev) => ({
+        ...prev,
+        [application.id]: {
+          stageId: application.stage_id,
+          stageName: moved.to.name,
+          stageType: moved.to.stage_type,
+          status: application.status,
+          rejectionReason: application.rejection_reason,
+        },
+      })),
+  });
+  const display = (row: ApplicationRow): ApplicationRow => {
+    const current = { ...row, ...confirmed[row.id] };
+    return withOverride(current, overrides[row.id]);
+  };
+  const name = candidateName ?? "this candidate";
+
   return (
     <ProfileSection
       id="applications"
@@ -206,13 +279,35 @@ export function CandidateApplications({
             <SectionEmpty>Not applied to any job yet.</SectionEmpty>
           ) : (
             <ul className="divide-border divide-y">
-              {rows.map((row, index) => (
-                <ApplicationItem key={row.id} row={row} index={index} onExplain={setExplaining} />
-              ))}
+              {rows.map((original, index) => {
+                const row = display(original);
+                return (
+                  <ApplicationItem
+                    key={row.id}
+                    row={row}
+                    index={index}
+                    candidateName={name}
+                    pending={pending.has(row.id)}
+                    reasonLabel={reasonLabel(row.rejectionReason)}
+                    onExplain={setExplaining}
+                    onMove={(to, input) =>
+                      void move({
+                        applicationId: row.id,
+                        name,
+                        from: { id: row.stageId, name: row.stageName ?? "its stage" },
+                        to,
+                        reason: input?.reason,
+                        note: input?.note,
+                      })
+                    }
+                  />
+                );
+              })}
             </ul>
           )
         }
       </SectionBody>
+      {announcer}
       <ScoreExplanationPanel
         applicationId={explaining?.id ?? null}
         onClose={() => setExplaining(null)}
