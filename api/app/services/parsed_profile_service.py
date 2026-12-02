@@ -8,11 +8,14 @@ from ats_scoring.parsed_cv import ParsedCV
 from fastapi import HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.models.application import Application
 from app.models.candidate import Candidate
 from app.models.cv_document import CvDocument
+from app.models.job import Job
 from app.models.user import User
 from app.schemas.candidate import ParsedProfileResponse, UpdateCandidateRequest
 from app.schemas.cv_document import CvStatus
@@ -24,6 +27,8 @@ from app.services.embedding_inputs import (
     remember_candidate_names,
     saved_candidate_input,
 )
+from app.services.rescoring import schedule_rescores
+from app.services.scoring_inputs import candidate_inputs
 
 _CONTACT_FIELDS = {"name": "full_name", "email": "email", "phone": "phone", "location": "location"}
 
@@ -165,6 +170,8 @@ def correct_parsed_profile(
     corrected["confidence"] = confidence
     parsed = ParsedCV.model_validate(corrected)
     reviewed_at = datetime.now(UTC)
+    previous_cv_status = document.status if document is not None else None
+    before_scoring = candidate_inputs(candidate, previous_cv_status, "").inputs_hash
     before = saved_candidate_input(candidate) if candidate.embedding_ready else None
     if original["contact"]["name"] != parsed.contact.name or (
         "full_name" in canonical and canonical["full_name"] != candidate.full_name
@@ -183,6 +190,19 @@ def correct_parsed_profile(
             CvStatus.NEEDS_REVIEW.value
             if needs_review(parsed, settings.CV_REVIEW_CONFIDENCE_THRESHOLD)
             else CvStatus.PARSED.value
+        )
+    cv_status = document.status if document is not None else None
+    if candidate_inputs(candidate, cv_status, "").inputs_hash != before_scoring:
+        schedule_rescores(
+            db,
+            select(Application.job_id)
+            .join(Job, Job.id == Application.job_id)
+            .where(
+                Job.org_id == candidate.org_id,
+                Application.org_id == candidate.org_id,
+                Application.candidate_id == candidate.id,
+            )
+            .distinct(),
         )
     log_audit_event(
         db=db,

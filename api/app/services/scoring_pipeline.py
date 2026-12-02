@@ -19,6 +19,7 @@ from app.models.application_score import ApplicationScore
 from app.models.candidate import Candidate
 from app.models.cv_document import CvDocument
 from app.models.job import Job
+from app.models.job_rescore import JobRescore
 from app.services.scoring_inputs import (
     PROCESSING_CV_STATUSES,
     candidate_inputs,
@@ -45,14 +46,22 @@ class _ApplicationInputs:
         return self.current_model == MODEL_VERSION and self.current_hash == self.inputs_hash
 
 
+@dataclass(frozen=True)
+class ScoringRun:
+    written: int
+    waiting_for_cv: bool = False
+
+
 def _job(db: Session, job_id: uuid.UUID, org_id: uuid.UUID, *, lock: bool = False) -> Job | None:
     query = select(Job).where(Job.id == job_id, Job.org_id == org_id)
-    return db.scalars(query.with_for_update() if lock else query).one_or_none()
+    # Requirements edits must wait, but a profile update can still insert a
+    # rescoring request whose foreign key takes a key-share lock on this job.
+    return db.scalars(query.with_for_update(key_share=True) if lock else query).one_or_none()
 
 
 def _applications(
     session: Session, job: Job, job_hash: str, ids: Sequence[uuid.UUID] | None = None
-) -> list[_ApplicationInputs]:
+) -> tuple[list[_ApplicationInputs], bool]:
     cv_status = (
         select(CvDocument.status)
         .where(CvDocument.org_id == job.org_id, CvDocument.candidate_id == Candidate.id)
@@ -90,9 +99,11 @@ def _applications(
         query = query.where(Application.id.in_(ids))
 
     inputs = []
+    waiting_for_cv = False
     for id_, candidate, status, current_id, current_model, current_hash in session.execute(query):
         # Apply this on both reads so a CV uploaded during inference also defers publication.
         if status in PROCESSING_CV_STATUSES:
+            waiting_for_cv = True
             continue
         snapshot = candidate_inputs(candidate, status, job_hash)
         inputs.append(
@@ -108,7 +119,7 @@ def _applications(
                 current_hash=current_hash,
             )
         )
-    return inputs
+    return inputs, waiting_for_cv
 
 
 def _publish(
@@ -118,13 +129,14 @@ def _publish(
     job_hash: str,
     pending: dict[uuid.UUID, _ApplicationInputs],
     explanations: dict[uuid.UUID, ScoreExplanation],
-) -> int:
+    request_id: uuid.UUID | None,
+) -> ScoringRun:
     written = 0
     with sessions.begin() as db:
         # Serialize publishes for this job and prevent a requirements edit while committing.
         job = _job(db, job_id, org_id, lock=True)
         if job is None or scoring_digest(*job_inputs(job)) != job_hash:
-            return 0
+            return ScoringRun(0)
 
         # Lock candidates before applications, in a stable order across jobs. Profile saves
         # need the candidate lock, including parser transitions that make a CV scorable.
@@ -145,7 +157,19 @@ def _publish(
             select(Application.id).where(*targets).order_by(Application.id).with_for_update()
         ).all()
 
-        for current in _applications(db, job, job_hash, ids):
+        if (
+            request_id is not None
+            and db.scalar(
+                select(JobRescore.job_id)
+                .where(JobRescore.job_id == job_id, JobRescore.request_id == request_id)
+                .with_for_update()
+            )
+            is None
+        ):
+            return ScoringRun(0)
+
+        applications, waiting_for_cv = _applications(db, job, job_hash, ids)
+        for current in applications:
             original = pending[current.id]
             if current.inputs_hash != original.inputs_hash or current.already_scored():
                 continue
@@ -176,24 +200,34 @@ def _publish(
                 )
             )
             written += 1
-    return written
+    return ScoringRun(written, waiting_for_cv)
 
 
 def score_job_applications(
     sessions: sessionmaker[Session], org_id: uuid.UUID, job_id: uuid.UUID
 ) -> int:
     """Score changed applications of one job and return the number of outcomes published."""
+    return run_job_scoring(sessions, org_id, job_id).written
+
+
+def run_job_scoring(
+    sessions: sessionmaker[Session],
+    org_id: uuid.UUID,
+    job_id: uuid.UUID,
+    *,
+    request_id: uuid.UUID | None = None,
+) -> ScoringRun:
+    """Score a job and report if any applications were skipped during CV processing."""
     with sessions() as db:
         job = _job(db, job_id, org_id)
         if job is None:
-            return 0
+            return ScoringRun(0)
         job_fields, job_embedding = job_inputs(job)
         job_hash = scoring_digest(job_fields, job_embedding)
-        pending = {
-            item.id: item for item in _applications(db, job, job_hash) if not item.already_scored()
-        }
+        applications, waiting_for_cv = _applications(db, job, job_hash)
+        pending = {item.id: item for item in applications if not item.already_scored()}
     if not pending:
-        return 0
+        return ScoringRun(0, waiting_for_cv)
 
     eligible = [item for item in pending.values() if item.ready]
     explanations = {}
@@ -222,7 +256,8 @@ def score_job_applications(
                 )
                 raise
             explanations[item.id] = explanation
-    return _publish(sessions, org_id, job_id, job_hash, pending, explanations)
+    result = _publish(sessions, org_id, job_id, job_hash, pending, explanations, request_id)
+    return ScoringRun(result.written, waiting_for_cv or result.waiting_for_cv)
 
 
 async def score_job(ctx: dict[str, Any], org_id: str, job_id: str, model_version: str) -> int:
