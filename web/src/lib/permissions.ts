@@ -18,7 +18,8 @@ export type Action =
   | "cv-review:read"
   | "application:move"
   | "user:manage"
-  | "audit:read";
+  | "audit:read"
+  | "fairness:read";
 
 const PERMISSIONS: Record<Role, readonly Action[]> = {
   admin: [
@@ -29,6 +30,7 @@ const PERMISSIONS: Record<Role, readonly Action[]> = {
     "application:move",
     "user:manage",
     "audit:read",
+    "fairness:read",
   ],
   recruiter: [
     "job:write",

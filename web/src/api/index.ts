@@ -221,6 +221,18 @@ export function exportAuditEvents(query?: operations["exportAuditEvents"]["param
   return apiClient.GET("/audit/events/export", { params: { query }, parseAs: "blob" });
 }
 
+// ─── Fairness reports (B-25, admins only) ─────────────────────────────────────
+
+export function listFairnessReports(
+  query?: operations["listFairnessReports"]["parameters"]["query"]
+) {
+  return apiClient.GET("/fairness-reports", { params: { query } });
+}
+
+export function getLatestFairnessReport() {
+  return apiClient.GET("/fairness-reports/latest");
+}
+
 // ─── Applications ─────────────────────────────────────────────────────────────
 
 export function listApplications(params?: {

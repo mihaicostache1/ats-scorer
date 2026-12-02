@@ -2,6 +2,7 @@ import {
   Briefcase,
   FileCode2,
   LayoutGrid,
+  Scale,
   ScrollText,
   Shapes,
   UserCog,
@@ -45,6 +46,7 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { title: "Team", href: "/users", icon: UserCog, requires: "user:manage" },
       { title: "Audit log", href: "/audit", icon: ScrollText, requires: "audit:read" },
+      { title: "Fairness", href: "/fairness", icon: Scale, requires: "fairness:read" },
     ],
   },
   {
@@ -74,6 +76,7 @@ export const SEGMENT_LABELS: Record<string, string> = {
   review: "CV review",
   users: "Team",
   audit: "Audit log",
+  fairness: "Fairness",
   dev: "Developer",
   components: "Components",
 };
