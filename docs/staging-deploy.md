@@ -14,7 +14,7 @@ No secrets are in the repo. Secret values are entered in the Render dashboard. `
 
 1. **Supabase.** Create a project. In *Connect*, copy the **Session pooler** connection string (port 5432). The direct connection is IPv6-only on the free plan, and Render needs IPv4. Use the `postgresql://` form, not `postgresql+psycopg://`.
 2. **pgvector.** Open *Database > Extensions* and check that `vector` is available. The migration enables it, so there is nothing to switch on by hand if your role may create extensions.
-3. **Database login.** In an owner `psql` session, create the runtime login with `CREATE ROLE ats_app LOGIN;` and set a password with `\password ats_app`. If Alembic has already provisioned `ats_app`, use `ALTER ROLE ats_app LOGIN;` instead. Use a dedicated login with no role memberships. Migration `017_append_only_audit` grants the runtime permissions.
+3. **Database login.** In an owner `psql` session, create the runtime login with `CREATE ROLE ats_app LOGIN;` and set a password with `\password ats_app`. If Alembic has already provisioned `ats_app`, use `ALTER ROLE ats_app LOGIN;` instead. Use a dedicated login with no role memberships. `alembic upgrade head` applies the runtime grants.
 4. **Render.** Choose *New > Blueprint*, then select this repo and branch `main`. Set these secret values from `render.yaml`.
    - `DATABASE_MIGRATION_URL` is the owner session-pooler URL from step 1. Render uses it for Alembic at startup.
    - `DATABASE_URL` is the session-pooler URL for `ats_app` with its own password. The API uses it to serve requests.

@@ -1,9 +1,10 @@
 """Job API endpoints."""
 
 import uuid
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import or_
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_recruiter_or_admin, get_current_user, get_tenant_db
@@ -22,11 +23,13 @@ from app.schemas.job import (
     UpdateJobStatusRequest,
 )
 from app.schemas.pagination import PaginationMeta
-from app.schemas.ranking import RankedCandidatesResponse, RankingSort
+from app.schemas.ranking import ApplicationComparison, RankedCandidatesResponse, RankingSort
 from app.services.audit_service import log_audit_event
 from app.services.embedding_inputs import JOB_EMBEDDING_FIELDS, invalidate_embedding
 from app.services.pipeline_service import get_job_stages
-from app.services.ranking import list_ranked_candidates
+from app.services.ranking import compare_job_applications, list_ranked_candidates
+from app.services.rescoring import schedule_rescores
+from app.services.scoring_inputs import JOB_SCORING_FIELDS
 
 router = APIRouter(prefix="/jobs", tags=["Jobs"])
 
@@ -169,6 +172,49 @@ def get_job(
     return _get_job_or_404(db, id)
 
 
+@router.get(
+    "/{id}/shortlist",
+    summary="List a job's shortlisted candidates",
+    operation_id="getJobShortlist",
+)
+def get_job_shortlist(
+    id: uuid.UUID,
+    page: int = Query(1, ge=1),
+    per_page: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_tenant_db),
+    _current_user: User = Depends(get_current_user),
+) -> RankedCandidatesResponse:
+    return list_ranked_candidates(
+        db,
+        _get_job_or_404(db, id),
+        stage_id=None,
+        min_score=None,
+        required_skill=None,
+        min_experience_years=None,
+        sort_by=RankingSort.SCORE,
+        sort_order=SortOrder.DESC,
+        group_pages=dict.fromkeys(("ranked", "needs_manual_review", "unranked"), page),
+        per_page=per_page,
+        shortlist_only=True,
+    )
+
+
+@router.get(
+    "/{id}/compare",
+    summary="Compare two or three applications for a job",
+    operation_id="compareJobApplications",
+)
+def compare_applications(
+    id: uuid.UUID,
+    application_ids: Annotated[list[uuid.UUID], Query(min_length=2, max_length=3)],
+    db: Session = Depends(get_tenant_db),
+    _current_user: User = Depends(get_current_user),
+) -> ApplicationComparison:
+    if len(set(application_ids)) != len(application_ids):
+        raise HTTPException(422, "Application IDs must be distinct.")
+    return compare_job_applications(db, _get_job_or_404(db, id), application_ids)
+
+
 @router.patch(
     "/{id}",
     response_model=JobResponse,
@@ -183,6 +229,8 @@ def update_job(
 ) -> Job:
     """Partially update a job. Admin or recruiter only."""
     job = _get_job_or_404(db, id)
+    # Compare against the latest committed values so overlapping edits can revert a field.
+    db.refresh(job, with_for_update={"key_share": True})
 
     changes = {
         field: value
@@ -194,8 +242,16 @@ def update_job(
 
     for field, value in changes.items():
         setattr(job, field, value)
-    if any(field in changes for field in JOB_EMBEDDING_FIELDS):
+    reembed = bool(changes.keys() & JOB_EMBEDDING_FIELDS)
+    if reembed:
         invalidate_embedding(job)
+    if changes.keys() & JOB_SCORING_FIELDS:
+        db.flush()
+        schedule_rescores(
+            db,
+            select(Job.id).where(Job.id == job.id, Job.org_id == job.org_id),
+            wait_for_embeddings=reembed,
+        )
     log_audit_event(
         db=db,
         org_id=job.org_id,

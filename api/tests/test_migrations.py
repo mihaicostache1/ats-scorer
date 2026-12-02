@@ -15,6 +15,13 @@ from app.models import Base
 def _check_audit_permissions(engine: Engine) -> None:
     with engine.begin() as conn:
         conn.execute(text("SET LOCAL ROLE ats_app"))
+        can_manage_rescores = conn.scalar(
+            text("""
+                SELECT bool_and(has_table_privilege('job_rescores', privilege))
+                FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) AS privilege
+            """)
+        )
+        assert can_manage_rescores is True
         org_id = conn.scalar(
             text("INSERT INTO organizations (name, slug) VALUES ('Audit', 'audit') RETURNING id")
         )
