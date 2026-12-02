@@ -776,3 +776,39 @@ retention policy changes and extensions, role changes, and CV downloads. The run
 database role can read and append audit rows. Migration `017_append_only_audit` revokes
 mutation privileges and removes cascading foreign keys so timestamps and actor and
 organization identifiers survive deletion of related records.
+
+## Request limits and CV storage quota (B-28)
+
+The API uses `REDIS_URL` to share request budgets and login cooldowns across instances.
+Each operation has an IP budget and a user budget. Login uses the normalized email
+address for its user budget, including for unknown accounts. Authenticated operations
+use the signed-in user's UUID.
+
+| Operation | Endpoints under `/api/v1` | Default per IP | Default per user | Environment overrides (IP / user) |
+|---|---|---:|---:|---|
+| Login | `POST /auth/login` | 10/minute | 10/minute | `LOGIN_RATE_LIMIT` / `LOGIN_USER_RATE_LIMIT` |
+| Upload | `POST /candidates/{id}/cv` | 30/minute | 15/minute | `UPLOAD_IP_RATE_LIMIT` / `UPLOAD_USER_RATE_LIMIT` |
+| Export | `GET /candidates/{id}/export`, `/analytics/decision-events`, `/audit/events/export` | 30/minute | 15/minute | `EXPORT_IP_RATE_LIMIT` / `EXPORT_USER_RATE_LIMIT` |
+| Delete | `DELETE /candidates/{id}`, `POST /candidates/retention/delete` | 30/minute | 15/minute | `DELETE_IP_RATE_LIMIT` / `DELETE_USER_RATE_LIMIT` |
+
+Each budget window starts on its first admitted request. A request costs one slot per
+budget, including a page of decision events or a bulk deletion request. A blocked request
+returns `429 Too Many Requests` with `Retry-After` in whole seconds. If Redis is temporarily
+unavailable, the protected routes return `503`.
+
+After five failed attempts for the same login email, the next request is subject to a
+30-second cooldown across IP addresses. Each additional failure after a cooldown doubles
+the delay up to 15 minutes. A successful login or a gap of 30 minutes between failures
+clears the failure history. Configure this behavior with `LOGIN_FAILURE_THRESHOLD`,
+`LOGIN_BACKOFF_INITIAL_SECONDS`, `LOGIN_BACKOFF_MAX_SECONDS`, and `LOGIN_FAILURE_WINDOW_SECONDS`.
+
+The IP comes from the connection address supplied by the ASGI server. Deployments behind
+a reverse proxy should configure Uvicorn's `FORWARDED_ALLOW_IPS` with the addresses of
+trusted proxies so the API sees the client IP.
+
+The default CV quota is 1 GiB per organization (`ORG_CV_STORAGE_QUOTA_BYTES`). A database
+operator can set `organizations.cv_storage_quota_bytes` to override the default for one
+organization. `NULL` uses the deployment default and `0` disables CV uploads for that
+organization. Registered PDFs and managed legacy files count toward the quota. Files
+scheduled for deletion count while they remain in storage. An upload that would exceed
+the quota returns `413` before saving the file. The per-file size limit also returns `413`.

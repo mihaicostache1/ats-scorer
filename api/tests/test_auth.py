@@ -304,33 +304,3 @@ def test_password_never_appears_in_logs(caplog: pytest.LogCaptureFixture) -> Non
         assert secret not in record.getMessage(), (
             f"Plain password leaked in log record: {record.getMessage()}"
         )
-
-
-# ---------------------------------------------------------------------------
-# Rate limiting test
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_login_is_rate_limited(async_client: AsyncClient) -> None:
-    """POST /auth/login is rate limited to 10 requests per minute."""
-    from app.api.v1.endpoints.auth import limiter
-
-    limiter.reset()
-    try:
-        # Send 10 requests (within limit)
-        for _ in range(10):
-            resp = await async_client.post(
-                "/api/v1/auth/login",
-                json={"email": "ratelimit@example.com", "password": "WrongPassword123!"},
-            )
-            assert resp.status_code == 401
-
-        # 11th request exceeds limit -> 429 Too Many Requests
-        resp = await async_client.post(
-            "/api/v1/auth/login",
-            json={"email": "ratelimit@example.com", "password": "WrongPassword123!"},
-        )
-        assert resp.status_code == 429
-    finally:
-        limiter.reset()

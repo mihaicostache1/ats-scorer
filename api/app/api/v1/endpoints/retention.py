@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_admin, get_tenant_db
+from app.core.rate_limit import RATE_LIMIT_RESPONSES, limit_delete
 from app.models.candidate_deletion import CandidateDeletion
 from app.models.candidate_retention_extension import CandidateRetentionExtension
 from app.models.user import User
@@ -97,9 +98,16 @@ def list_candidates_due_for_deletion(
     return review
 
 
-@router.post("/candidates/retention/delete", operation_id="bulkDeleteRetentionCandidates")
+@router.post(
+    "/candidates/retention/delete",
+    operation_id="bulkDeleteRetentionCandidates",
+    responses=RATE_LIMIT_RESPONSES,
+)
 def bulk_delete_retention_candidates(
-    payload: BulkRetentionRequest, request: Request, db: TenantSession, admin: Admin
+    payload: BulkRetentionRequest,
+    request: Request,
+    db: TenantSession,
+    admin: Annotated[User, Depends(limit_delete)],
 ) -> list[RetentionDeletion]:
     org = get_retention_org(db, admin.org_id, lock="share")
     through = datetime.now(UTC) + timedelta(days=payload.days)

@@ -48,6 +48,11 @@ for that role. The API and worker check the runtime login on startup.
 - Web: `npm run dev` (from the web folder)
 - Web tests: `npm test` and `npm run test:e2e` (from the web folder). See [web/README.md](web/README.md#testing).
 
+API tests use PostgreSQL and Redis. Start both services, then run `pytest -q` from `api/`
+with `DATABASE_URL` pointing to a disposable database and `REDIS_URL` pointing to Redis.
+The API uses Redis for request limits on login, CV upload, export, and deletion. The default
+budgets, login cooldowns, and organization CV quota are in the [API contract](docs/api_spec.md#request-limits-and-cv-storage-quota-b-28).
+
 ### Background worker
 Uploaded CVs are processed by an [Arq](https://arq-docs.helpmanual.io/) worker that reads jobs from Redis. The API only queues the work, so without a running worker an uploaded CV stays `queued`.
 
