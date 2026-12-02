@@ -45,6 +45,7 @@ services:
       - ENVIRONMENT=development
       - LOG_LEVEL=INFO
       - STORAGE_LOCAL_DIR=/data/storage
+      - CV_REVIEW_CONFIDENCE_THRESHOLD=${CV_REVIEW_CONFIDENCE_THRESHOLD:-0.75}
     volumes:
       - cvdata:/data/storage
     depends_on:
@@ -74,6 +75,7 @@ services:
       - LOG_LEVEL=INFO
       - STORAGE_LOCAL_DIR=/data/storage
       - ATS_EMBEDDING_MODEL_DIR=${ATS_WORKER_EMBEDDING_MODEL_DIR:-}
+      - CV_REVIEW_CONFIDENCE_THRESHOLD=${CV_REVIEW_CONFIDENCE_THRESHOLD:-0.75}
     volumes:
       # The same volume as the api, which writes the files the worker reads.
       - cvdata:/data/storage

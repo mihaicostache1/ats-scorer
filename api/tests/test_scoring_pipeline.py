@@ -3,7 +3,8 @@
 import asyncio
 import uuid
 from collections.abc import Callable
-from threading import Barrier
+from datetime import timedelta
+from threading import Barrier, Event
 from typing import Any
 from unittest.mock import Mock
 
@@ -12,9 +13,10 @@ from arq import Retry
 from ats_scoring import EMBEDDING_MODEL_VERSION, MODEL_VERSION, ScoreExplanation
 from ats_scoring.config import DEFAULT_CONFIG
 from ats_scoring.schema import ScoreResult, load_score_explanation_schema
+from httpx import AsyncClient
 from jsonschema import Draft202012Validator
 from pydantic import ValidationError
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.models.application import Application
@@ -22,12 +24,15 @@ from app.models.application_score import ApplicationScore
 from app.models.candidate import Candidate
 from app.models.cv_document import CvDocument
 from app.models.job import Job
+from app.models.job_rescore import JobRescore
 from app.models.pipeline_stage import PipelineStage
 from app.models.user import User
+from app.services import embedding_pipeline, rescoring
 from app.services import scoring_pipeline as pipeline
 from app.services.candidate_deletion import request_candidate_deletion
 from app.services.job_queue import SCORE_JOB
 from app.worker import WorkerSettings
+from scripts import rescore
 
 
 def _job(db: Session, org_id: uuid.UUID) -> Job:
@@ -108,6 +113,206 @@ def _history(db: Session, application: Application) -> list[ApplicationScore]:
     )
 
 
+def _make_due(db: Session) -> None:
+    db.execute(update(JobRescore).values(run_after=func.now()))
+    db.commit()
+
+
+async def test_job_edit_coalesces_work_and_keeps_edit_during_inference(
+    async_client: AsyncClient,
+    db_engine: Engine,
+    committed_db: Session,
+    create_user: Callable[..., User],
+    login_as: Callable[[User], None],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(rescoring.settings, "ATS_EMBEDDING_MODEL_DIR", "")
+    admin = create_user()
+    login_as(admin)
+    job = _job(committed_db, admin.org_id)
+    application = _application(committed_db, job)
+    url = f"/api/v1/jobs/{job.id}"
+    sessions = sessionmaker(bind=db_engine)
+    assert pipeline.score_job_applications(sessions, admin.org_id, job.id) == 1
+    [original] = _history(committed_db, application)
+    original_id = original.id
+    ready = (await async_client.get(url)).json()
+    assert ready["scoring_status"] == "ready"
+
+    assert (await async_client.patch(url, json={"location": "Remote"})).json()[
+        "scoring_status"
+    ] == "ready"
+    for edit in ({"description": "Build Go services"}, {"required_skills": ["Go"]}):
+        response = await async_client.patch(url, json=edit)
+        assert response.status_code == 200, response.text
+        assert response.json()["scoring_status"] == "rescoring"
+        assert response.json()["scores_computed_at"] == ready["scores_computed_at"]
+    listing = (await async_client.get("/api/v1/jobs")).json()
+    assert listing["items"] == [response.json()]
+    [request_id] = committed_db.scalars(select(JobRescore.request_id)).all()
+    assert (await async_client.patch(url, json={"required_skills": ["Go"]})).status_code == 200
+    assert committed_db.scalars(select(JobRescore.request_id)).one() == request_id
+
+    worker = next(
+        task.coroutine for task in WorkerSettings.cron_jobs if task.job_id == "rescore_pending"
+    )
+    ctx = {"sessions": sessions}
+    assert await worker(ctx) == 0  # The debounce delay has not elapsed.
+    _make_due(committed_db)
+
+    started, release = Event(), Event()
+    actual = pipeline.score_batch
+
+    def pause_inference(*args: Any, **kwargs: Any) -> list[ScoreResult | None]:
+        started.set()
+        assert release.wait(5)
+        return actual(*args, **kwargs)
+
+    with monkeypatch.context() as paused:
+        paused.setattr(pipeline, "score_batch", pause_inference)
+        first = asyncio.create_task(worker(ctx))
+        try:
+            assert await asyncio.to_thread(started.wait, 5)
+            edit = await async_client.patch(url, json={"min_experience_years": 6})
+            assert edit.json()["scoring_status"] == "rescoring"
+            [next_id] = committed_db.scalars(select(JobRescore.request_id)).all()
+            assert next_id != request_id
+            _make_due(committed_db)
+            assert await worker(ctx) == 0
+            committed_db.execute(
+                update(JobRescore).values(run_after=func.now() + timedelta(seconds=30))
+            )
+            committed_db.commit()
+        finally:
+            release.set()
+            assert await first == 0
+
+    assert [row.id for row in _history(committed_db, application)] == [original_id]
+    _make_due(committed_db)
+    assert await worker(ctx) == 1
+    assert await worker(ctx) == 0
+    previous, current = _history(committed_db, application)
+    assert previous.id == original_id and not previous.is_current
+    assert current.is_current and current.computed_at > previous.computed_at
+    latest = (await async_client.get(url)).json()
+    assert latest["scoring_status"] == "ready"
+    assert latest["scores_computed_at"] > ready["scores_computed_at"]
+
+
+async def test_profile_correction_rescores_only_the_candidates_applications(
+    db_engine: Engine,
+    committed_db: Session,
+    async_client: AsyncClient,
+    create_user: Callable[..., User],
+    login_as: Callable[[User], None],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(rescoring.settings, "ATS_EMBEDDING_MODEL_DIR", "")
+    admin = create_user()
+    login_as(admin)
+    first, second, unrelated = (_job(committed_db, admin.org_id) for _ in range(3))
+    changed = _application(committed_db, first)
+    unchanged = _application(committed_db, first)
+    also_changed = Application(
+        org_id=admin.org_id,
+        job_id=second.id,
+        candidate_id=changed.candidate_id,
+        stage_id=changed.stage_id,
+    )
+    committed_db.add(also_changed)
+    committed_db.commit()
+    sessions = sessionmaker(bind=db_engine)
+    assert pipeline.score_job_applications(sessions, admin.org_id, first.id) == 2
+    assert pipeline.score_job_applications(sessions, admin.org_id, second.id) == 1
+
+    url = f"/api/v1/candidates/{changed.candidate_id}/parsed-profile"
+    correction = {"skills": [{"raw": "Go", "normalized": "Go"}]}
+    response = await async_client.patch(url, json=correction)
+    assert response.status_code == 200, response.text
+    assert set(committed_db.scalars(select(JobRescore.job_id))) == {first.id, second.id}
+    unrelated_response = await async_client.get(f"/api/v1/jobs/{unrelated.id}")
+    assert unrelated_response.json()["scoring_status"] == "idle"
+    _make_due(committed_db)
+    assert await rescoring.rescore_pending({"sessions": sessions}) == 2
+    assert len(_history(committed_db, changed)) == len(_history(committed_db, also_changed)) == 2
+    assert len(_history(committed_db, unchanged)) == 1
+    assert (await async_client.patch(url, json=correction)).status_code == 200
+    assert committed_db.scalars(select(JobRescore.job_id)).all() == []
+
+
+async def test_model_rescore_schedules_open_jobs_and_waits_for_matching_worker(
+    db_engine: Engine,
+    committed_db: Session,
+    create_user: Callable[..., User],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(rescoring.settings, "ATS_EMBEDDING_MODEL_DIR", "")
+    org_id = create_user().org_id
+    opened, closed = (_job(committed_db, org_id) for _ in range(2))
+    opened.status, closed.status = "open", "closed"
+    application = _application(committed_db, opened)
+    closed_application = _application(committed_db, closed)
+    sessions = sessionmaker(bind=db_engine)
+    for job in (opened, closed):
+        assert pipeline.score_job_applications(sessions, org_id, job.id) == 1
+    previous_score_ids = []
+    for item in (application, closed_application):
+        [score] = _history(committed_db, item)
+        previous_score_ids.append(score.id)
+        score.model_version = "previous-model"
+        score.explanation = {**score.explanation, "model_version": "previous-model"}
+        committed_db.commit()
+
+    monkeypatch.setattr(rescore, "SessionLocal", sessions)
+    assert rescore.main([]) == rescore.main([]) == 0
+    [job_id, version] = committed_db.execute(
+        select(JobRescore.job_id, JobRescore.model_version)
+    ).one()
+    assert (job_id, version) == (opened.id, MODEL_VERSION)
+    _make_due(committed_db)
+    with monkeypatch.context() as older_worker:
+        older_worker.setattr(rescoring, "MODEL_VERSION", "previous-model")
+        assert await rescoring.rescore_pending({"sessions": sessions}) == 0
+    assert await rescoring.rescore_pending({"sessions": sessions}) == 1
+    previous, current = _history(committed_db, application)
+    assert previous.id == previous_score_ids[0] and not previous.is_current
+    assert current.model_version == MODEL_VERSION and current.is_current
+    [closed_score] = _history(committed_db, closed_application)
+    assert closed_score.id == previous_score_ids[1] and closed_score.is_current
+
+
+async def test_late_embedding_rescores_an_outcome_after_fallback(
+    db_engine: Engine,
+    committed_db: Session,
+    create_user: Callable[..., User],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(rescoring.settings, "ATS_EMBEDDING_MODEL_DIR", "/model")
+    embedder = Mock()
+    embedder.embed_jobs.return_value = [_vector()]
+    monkeypatch.setattr(embedding_pipeline, "_embedder", lambda: embedder)
+    org_id = create_user().org_id
+    job = _job(committed_db, org_id)
+    application = _application(committed_db, job, embedding_version=EMBEDDING_MODEL_VERSION)
+    assert rescoring.schedule_rescores(committed_db, select(Job.id).where(Job.id == job.id)) == 1
+    _make_due(committed_db)
+    sessions = sessionmaker(bind=db_engine)
+    ctx = {"sessions": sessions}
+    assert await rescoring.rescore_pending(ctx) == 0
+    committed_db.execute(update(JobRescore).values(wait_for_embeddings_until=func.now()))
+    committed_db.commit()
+    assert await rescoring.rescore_pending(ctx) == 1
+    [fallback] = _history(committed_db, application)
+    assert ScoreExplanation.model_validate(fallback.explanation).components[1].score is None
+
+    assert embedding_pipeline.embed_batch(sessions, "jobs").written == 1
+    _make_due(committed_db)
+    assert await rescoring.rescore_pending(ctx) == 1
+    previous, current = _history(committed_db, application)
+    assert not previous.is_current and current.is_current
+    assert ScoreExplanation.model_validate(current.explanation).components[1].score == 100
+
+
 async def test_registered_task_scores_a_job_and_sets_needs_review(
     db_engine: Engine,
     committed_db: Session,
@@ -171,12 +376,14 @@ async def test_registered_task_scores_a_job_and_sets_needs_review(
 
 
 @pytest.mark.parametrize("status", ["queued", "extracting", "extracted"])
-def test_processing_cv_waits_until_parsed_before_writing_an_outcome(
+async def test_processing_cv_waits_until_parsed_before_writing_an_outcome(
     status: str,
     db_engine: Engine,
     committed_db: Session,
     create_user: Callable[..., User],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(rescoring.settings, "ATS_EMBEDDING_MODEL_DIR", "")
     org = create_user().org_id
     job = _job(committed_db, org)
     application = _application(committed_db, job, status=status)
@@ -184,13 +391,19 @@ def test_processing_cv_waits_until_parsed_before_writing_an_outcome(
 
     assert pipeline.score_job_applications(sessions, org, job.id) == 0
     assert _history(committed_db, application) == []
+    assert rescoring.schedule_rescores(committed_db, select(Job.id).where(Job.id == job.id)) == 1
+    _make_due(committed_db)
+    ctx = {"sessions": sessions}
+    assert await rescoring.rescore_pending(ctx) == 0
+    assert committed_db.scalars(select(JobRescore.job_id)).one() == job.id
 
     document = committed_db.scalars(
         select(CvDocument).where(CvDocument.candidate_id == application.candidate_id)
     ).one()
     document.status = "parsed"
-    committed_db.commit()
-    assert pipeline.score_job_applications(sessions, org, job.id) == 1
+    _make_due(committed_db)
+    assert await rescoring.rescore_pending(ctx) == 1
+    assert committed_db.scalars(select(JobRescore.job_id)).all() == []
     [row] = _history(committed_db, application)
     assert row.status == "scored" and row.is_current
 

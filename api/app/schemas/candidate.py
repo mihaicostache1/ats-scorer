@@ -107,6 +107,13 @@ class PaginatedCandidatesResponse(BaseModel):
     pagination: PaginationMeta
 
 
+class SimilarCandidate(BaseModel):
+    candidate_id: uuid.UUID
+    full_name: str
+    similarity: float = Field(ge=-1, le=1)
+    shared_skills: list[str]
+
+
 class DeletionStatus(StrEnum):
     PENDING = "pending"
     RETRYING = "retrying"

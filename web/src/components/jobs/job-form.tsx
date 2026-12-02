@@ -3,9 +3,9 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch, type Control } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, Lock } from "lucide-react";
+import { Loader2, Lock, TriangleAlert } from "lucide-react";
 
 import { createJob, updateJob } from "@/api";
 import { EmptyState } from "@/components/common/empty-state";
@@ -34,11 +34,13 @@ import {
   JOB_FORM_FIELDS,
   jobFormSchema,
   jobToFormValues,
+  rescoringChanges,
   toCreateRequest,
   toUpdateRequest,
   type JobFormValues,
 } from "./job-schema";
 import type { JobResponse } from "./use-jobs";
+import { useRescoreCount } from "./use-rescore-count";
 
 /**
  * Create (no `job`) or edit (`job`) form. Validation problems show next to their field; anything
@@ -73,6 +75,68 @@ function FormSection({
   );
 }
 
+const candidatesText = (n: number) => `${n} ${n === 1 ? "candidate" : "candidates"}`;
+
+/**
+ * F-18: the action bar's message. It warns, with the exact number, as soon as a field that
+ * triggers a rescore (B-22) differs from the saved job, and goes back when the change is undone.
+ * Always one element with room for two lines, so the bar never changes height or jumps.
+ */
+function RescoreNotice({
+  job,
+  control,
+  count,
+}: {
+  job: JobResponse;
+  control: Control<JobFormValues>;
+  /** Null while loading or if it couldn't be counted. */
+  count: number | null;
+}) {
+  const values = useWatch({ control }) as JobFormValues;
+  const warn = rescoringChanges(values, job).length > 0;
+
+  let message: React.ReactNode = "Changes apply as soon as you save.";
+  if (warn) {
+    if (count === 0) message = "No candidates have applied yet, so nothing needs rescoring.";
+    else
+      message = (
+        <>
+          Saving will rescore{" "}
+          <strong className="text-foreground font-semibold">
+            {count === null ? "this job's candidates" : candidatesText(count)}
+          </strong>
+          . Their current scores stay visible until the new ones are ready.
+        </>
+      );
+  }
+
+  return (
+    <p
+      role="status"
+      aria-live="polite"
+      data-warning={warn && count !== 0 ? "" : undefined}
+      className={cn(
+        // Room for two lines in every state, so a longer message never changes the bar's height.
+        "relative flex min-h-11 items-center gap-2 rounded-md py-1 pr-2 pl-3 text-[13px] leading-snug transition-colors duration-(--motion-base)",
+        "before:absolute before:inset-y-1 before:left-0 before:w-[3px] before:rounded-full before:transition-colors before:duration-(--motion-base)",
+        warn && count !== 0
+          ? "text-foreground before:bg-warning"
+          : "text-muted-foreground before:bg-transparent"
+      )}
+    >
+      {/* Always in the layout; only its opacity changes, so the text never shifts sideways. */}
+      <TriangleAlert
+        aria-hidden="true"
+        className={cn(
+          "text-warning size-4 shrink-0 transition-opacity duration-(--motion-base)",
+          warn && count !== 0 ? "opacity-100" : "opacity-0"
+        )}
+      />
+      <span>{message}</span>
+    </p>
+  );
+}
+
 export function JobForm({ job }: { job?: JobResponse }) {
   const router = useRouter();
   const { can } = useSession();
@@ -81,6 +145,8 @@ export function JobForm({ job }: { job?: JobResponse }) {
     defaultValues: job ? jobToFormValues(job) : emptyJobForm,
   });
   const { errors, isSubmitting } = form.formState;
+  // F-18: how many candidates a requirements change would rescore (edit mode only).
+  const rescoreCount = useRescoreCount(job?.id);
 
   const backHref = job ? `/jobs/${job.id}` : "/jobs";
 
@@ -120,7 +186,15 @@ export function JobForm({ job }: { job?: JobResponse }) {
         }
         const { data, error, response } = await updateJob(job.id, body);
         if (!data) return reportFailure(error, response.status);
-        toast.success(`“${data.title}” was updated.`, "Job saved");
+        const rescored = rescoringChanges(values, job).length > 0 && rescoreCount !== 0;
+        toast.success(
+          rescored
+            ? `“${data.title}” was updated. Scores for ${
+                rescoreCount === null ? "its candidates" : candidatesText(rescoreCount)
+              } are being updated.`
+            : `“${data.title}” was updated.`,
+          "Job saved"
+        );
         router.push(`/jobs/${data.id}`);
       } else {
         const { data, error, response } = await createJob(toCreateRequest(values));
@@ -317,9 +391,13 @@ export function JobForm({ job }: { job?: JobResponse }) {
           </FormSection>
 
           <div className="surface-overlay sticky bottom-4 z-10 mt-8 flex flex-col-reverse gap-3 rounded-xl p-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-muted-foreground hidden px-2 text-[13px] sm:block">
-              {job ? "Changes apply as soon as you save." : "The job is saved as a draft."}
-            </p>
+            {job ? (
+              <RescoreNotice job={job} control={form.control} count={rescoreCount} />
+            ) : (
+              <p className="text-muted-foreground hidden px-2 text-[13px] sm:block">
+                The job is saved as a draft.
+              </p>
+            )}
             <div className="flex flex-col-reverse gap-2 sm:flex-row">
               <Link href={backHref} className={cn(buttonVariants({ variant: "outline" }))}>
                 Cancel
