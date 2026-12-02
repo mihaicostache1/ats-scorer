@@ -15,7 +15,11 @@ def is_candidate_data_path(path: str) -> bool:
     ):
         return True
     prefix, _, route = path.rstrip("/").rpartition("/")
-    return prefix.rpartition("/")[0] == "/api/v1/jobs" and route == "ranked-candidates"
+    return prefix.rpartition("/")[0] == "/api/v1/jobs" and route in {
+        "ranked-candidates",
+        "shortlist",
+        "compare",
+    }
 
 
 class CandidateAccessFilter(logging.Filter):

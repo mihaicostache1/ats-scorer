@@ -4,6 +4,7 @@ import { mockApplications, mockScoreAdvisory } from "../fixtures/applications";
 import { mockAccounts } from "../fixtures/auth";
 import { mockJobs } from "../fixtures/jobs";
 import { applicationHandlers } from "./applications";
+import { sessionGuard } from "./auth";
 import { BASE } from "./utils";
 
 async function get(path: string, viewer = false) {
@@ -11,7 +12,7 @@ async function get(path: string, viewer = false) {
   const request = new Request(`${BASE}${path}`, {
     headers: { Cookie: `access_token=${user.user.id}` },
   });
-  for (const handler of applicationHandlers) {
+  for (const handler of [sessionGuard, ...applicationHandlers]) {
     const result = await handler.run({ request: request.clone(), requestId: crypto.randomUUID() });
     if (result?.response) return result.response;
   }
@@ -78,4 +79,25 @@ it("enforces viewer stage access and serves review and rescoring outcomes", asyn
   const review = await (await get(path(1))).json();
   expect(review).toMatchObject({ status: "needs_manual_review", score: null, explanation: null });
   expect((await (await get(path(5))).json()).status).toBe("rescoring");
+});
+
+it("filters the shortlist and rejects comparisons with an applied application", async () => {
+  const [shortlisted, interviewing, applied] = mockApplications;
+  const job = `/jobs/${shortlisted.job_id}`;
+  const shortlist = await (await get(`${job}/shortlist`, true)).json();
+  expect(shortlist.ranked.items[0].application_id).toBe(shortlisted.id);
+  expect(shortlist.needs_manual_review.items[0].application_id).toBe(interviewing.id);
+  expect((await get(`/candidates/${applied.candidate_id}`, true)).status).toBe(404);
+  expect((await get(`/applications/${applied.id}/history`, true)).status).toBe(404);
+
+  const compare = (ids: string[]) =>
+    get(`${job}/compare?${ids.map((id) => `application_ids=${id}`).join("&")}`, true);
+  expect((await compare([shortlisted.id, applied.id])).status).toBe(404);
+  const result = await (await compare([interviewing.id, shortlisted.id])).json();
+  expect(result.items.map((row: { application_id: string }) => row.application_id)).toEqual([
+    interviewing.id,
+    shortlisted.id,
+  ]);
+  expect(result.items[1]).not.toHaveProperty("full_name");
+  expect(result.items[1].components[0]).not.toHaveProperty("statement");
 });

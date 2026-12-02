@@ -233,9 +233,7 @@ def get_application_score(
     db: Session = Depends(get_tenant_db),
     current_user: User = Depends(get_current_user),
 ) -> ScoreResponse:
-    score = get_score_detail(
-        db, current_user.org_id, id, viewer=current_user.role not in ("admin", "recruiter")
-    )
+    score = get_score_detail(db, current_user.org_id, id)
     if score is None:
         raise _not_found("Application", id)
     return score
@@ -302,6 +300,8 @@ def move_application_stage(
     application.status = _STATUS_BY_STAGE_TYPE.get(
         target.stage_type, ApplicationStatus.ACTIVE.value
     )
+    if application.status != ApplicationStatus.ACTIVE:
+        application.closed_at = moved_at
     application.rejection_reason = reason_code
     application.updated_at = moved_at
     application.stage_history.append(

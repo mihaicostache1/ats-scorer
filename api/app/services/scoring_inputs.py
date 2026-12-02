@@ -17,6 +17,8 @@ from app.schemas.cv_document import CvStatus
 from app.services.cv_parser import needs_review
 from app.services.embedding_inputs import JOB_EMBEDDING_FIELDS, candidate_names, profile_name
 
+JOB_SCORING_FIELDS = (*JOB_EMBEDDING_FIELDS, "min_experience_years")
+
 PROCESSING_CV_STATUSES = (
     CvStatus.QUEUED.value,
     CvStatus.EXTRACTING.value,
@@ -67,7 +69,7 @@ def profile_ready(profile: dict[str, Any], cv_status: str | None) -> bool:
 
 def job_inputs(job: Job) -> tuple[dict[str, Any], tuple[float, ...] | None]:
     return (
-        {name: getattr(job, name) for name in (*JOB_EMBEDDING_FIELDS, "min_experience_years")},
+        {name: getattr(job, name) for name in JOB_SCORING_FIELDS},
         scoring_embedding(job),
     )
 
