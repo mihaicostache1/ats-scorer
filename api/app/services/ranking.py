@@ -254,6 +254,7 @@ def list_ranked_candidates(
     sort_order: SortOrder,
     group_pages: dict[str, int],
     per_page: int,
+    human_only_assessment: bool | None = None,
     shortlist_only: bool = False,
 ) -> RankedCandidatesResponse:
     query = _outcomes(
@@ -262,6 +263,9 @@ def list_ranked_candidates(
         Application.stage_id,
         PipelineStage.name.label("stage_name"),
         Application.applied_at,
+        Application.human_only_assessment,
+        Application.human_only_recorded_by,
+        Application.human_only_recorded_at,
         ApplicationScore.explanation["experience"]["candidate_years"]
         .as_float()
         .label("experience_years"),
@@ -269,6 +273,8 @@ def list_ranked_candidates(
     ).where(Application.job_id == job.id)
     if stage_id is not None:
         query = query.where(Application.stage_id == stage_id)
+    if human_only_assessment is not None:
+        query = query.where(Application.human_only_assessment == human_only_assessment)
     if shortlist_only:
         query = query.where(shortlisted_application())
 
@@ -316,6 +322,9 @@ def list_ranked_candidates(
                 "stage_name": row.stage_name,
                 "cv_status": row.cv_status,
                 "applied_at": row.applied_at,
+                "human_only_assessment": row.human_only_assessment,
+                "human_only_recorded_by": row.human_only_recorded_by,
+                "human_only_recorded_at": row.human_only_recorded_at,
                 "experience_years": row.experience_years if summary["score"] is not None else None,
             }
         )

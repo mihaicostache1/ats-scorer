@@ -15,13 +15,16 @@ from app.models import Base
 def _check_audit_permissions(engine: Engine) -> None:
     with engine.begin() as conn:
         conn.execute(text("SET LOCAL ROLE ats_app"))
-        can_manage_rescores = conn.scalar(
-            text("""
-                SELECT bool_and(has_table_privilege('job_rescores', privilege))
-                FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) AS privilege
-            """)
-        )
-        assert can_manage_rescores is True
+        # Tables created on other branches than 017_append_only_audit are granted by the merges.
+        for table in ("job_rescores", "retention_purge_reports"):
+            can_manage = conn.scalar(
+                text("""
+                    SELECT bool_and(has_table_privilege(:table, privilege))
+                    FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) AS privilege
+                """),
+                {"table": table},
+            )
+            assert can_manage is True, table
         org_id = conn.scalar(
             text("INSERT INTO organizations (name, slug) VALUES ('Audit', 'audit') RETURNING id")
         )
@@ -207,6 +210,8 @@ def test_alembic_migration_lifecycle() -> None:
                 FROM cv_documents WHERE status = 'parsed'
             """)
         )
+    # Existing organizations keep the configured default quota after upgrading from main.
+    command.upgrade(alembic_cfg, "018_merge_audit_rescoring")
     command.upgrade(alembic_cfg, "head")
     with engine.connect() as conn:
         receipt = conn.execute(
@@ -216,7 +221,22 @@ def test_alembic_migration_lifecycle() -> None:
             """)
         ).one()
         assert receipt == ("retrying", ["legacy/cv.pdf"], 3, True)
-        assert conn.scalar(text("SELECT retention_months FROM organizations")) == 6
+        assert conn.execute(
+            text(
+                "SELECT retention_months, auto_purge_enabled, cv_storage_quota_bytes "
+                "FROM organizations"
+            )
+        ).one() == (6, False, None)
+        assert (
+            conn.scalar(
+                text("""
+            SELECT bool_and(human_only_assessment = false
+                AND human_only_recorded_by IS NULL AND human_only_recorded_at IS NULL)
+            FROM applications
+        """)
+            )
+            is True
+        )
         candidate_id = conn.scalar(text("SELECT id FROM candidates"))
         assert dict(conn.execute(text("SELECT action, details FROM audit_events")).all()) == {
             "move_application_stage": {"candidate_id": str(candidate_id), "has_reason": True},
