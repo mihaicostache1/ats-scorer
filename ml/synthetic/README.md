@@ -114,6 +114,14 @@ output/fairness/
 
 IDs are assigned after shuffling, so they reveal neither group nor profile. `FAIRNESS_VERSION` versions the design separately from `GENERATOR_VERSION`, and the default L-5 output does not change. The check that uses this set, and what it can and cannot show: [docs/ml/fairness-check.md](../../docs/ml/fairness-check.md).
 
+## Simulated recruiter decisions (L-25)
+
+```bash
+python simulate_decisions.py             # in output/decisions/
+```
+
+**Simulated data, not real decisions.** Writes the fairness set, then gives each application one decision (shortlisted, or rejected with a reason code) from a made-up recruiter policy that reads only qualifications, plus noise. The decisions are in the L-20 decision-event format. There are two variants from the same draws: `neutral`, and `biased`, where one synthetic group's shortlist chance is multiplied by 0.7 at equal qualifications. Each variant's `config.json` records which variant it is. Why it is simulated, the policy, the files and the limits: [docs/ml/simulated-decisions.md](../../docs/ml/simulated-decisions.md).
+
 ## Reproducibility
 
 - The same seed, arguments and package versions produce the same files. Check it by running twice and comparing the two `manifest.json` files, which contain a SHA-256 hash of every PDF.

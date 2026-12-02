@@ -118,7 +118,7 @@ The report is one JSON file per run of the command. It is valid under [fairness_
 
 ### Learned ranker (L-26)
 
-The report already has room for it: a ranking to check is a `Scorer` in `SCORERS` (`fairness_check.py`), with a name, its `model_version` and a function that scores every CV against every job. L-26 adds `"learned"` there. Its runs then appear as `learned-redacted` and `learned-unredacted` next to the hybrid ones, and the dashboard compares by `scorer`. No schema change is needed. If the learned ranker cannot run without redaction, its `unredacted` run is left out, and the schema allows that. Recruiter decisions can carry human bias, so a learned ranker trained on them needs this comparison before it ships (privacy checklist §6).
+The report already has room for it: a ranking to check is a `Scorer` in `SCORERS` (`fairness_check.py`), with a name, its `model_version` and a function that scores every CV against every job. L-26 adds `"learned"` there. Its runs then appear as `learned-redacted` and `learned-unredacted` next to the hybrid ones, and the dashboard compares by `scorer`. No schema change is needed. If the learned ranker cannot run without redaction, its `unredacted` run is left out, and the schema allows that. Recruiter decisions can carry human bias, so a learned ranker trained on them needs this comparison before it ships (privacy checklist §6). The simulated decisions ([simulated-decisions.md](simulated-decisions.md), L-25) let you test this before real decisions exist. They have a `neutral` variant and a `biased` one with a known impact ratio of 0.7 for women. A ranker trained on `biased` should show the gap here, and one trained on `neutral` should not.
 
 ## What it cannot show
 
