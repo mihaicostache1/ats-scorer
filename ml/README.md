@@ -6,7 +6,7 @@
 | `tests/` | Unit tests for `ats_scoring` |
 | `benchmarks/` | Speed measurement for the scorer and the skill normalizer |
 | `evaluation/` | Hand-rated candidate/job pairs and evaluation results ([how it works](../docs/ml/evaluation.md)), and the fairness report, shortlist rates by group with Fairlearn, `fairness_check.py` ([how it works](../docs/ml/fairness-check.md)) |
-| `synthetic/` | Script that generates the synthetic CV and job dataset ([README](synthetic/README.md)) |
+| `synthetic/` | Script that generates the synthetic CV and job dataset ([README](synthetic/README.md)), and simulated recruiter decisions in the L-20 event format, with and without an injected bias, `simulate_decisions.py` ([how it works](../docs/ml/simulated-decisions.md)) |
 | `embedding_spike/` | Experiments behind the embedding-model decision ([README](embedding_spike/README.md)) |
 
 ## ats_scoring
