@@ -226,6 +226,30 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/orgs/current/retention": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get the organization candidate retention policy
+     * @description Admin only. New organizations default to six calendar months.
+     */
+    get: operations["getOrganizationRetention"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Update the organization candidate retention policy
+     * @description Admin only. Updates the deadlines shown in retention review.
+     */
+    patch: operations["updateOrganizationRetention"];
+    trace?: never;
+  };
   "/jobs": {
     parameters: {
       query?: never;
@@ -397,6 +421,66 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/candidates/retention/due": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List candidates due for retention review
+     * @description Admin only. Includes overdue candidates and those due within the lookahead.
+     */
+    get: operations["listCandidatesDueForDeletion"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/candidates/retention/delete": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Erase selected candidates from retention review
+     * @description Admin only. Rechecks every candidate before deleting records and scheduling file cleanup.
+     */
+    post: operations["bulkDeleteRetentionCandidates"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/candidates/retention/extend": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Extend retention for selected candidates
+     * @description Admin only. All selected candidates require a fresh basis and a later deadline.
+     */
+    post: operations["bulkExtendCandidateRetention"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/candidates/{id}": {
     parameters: {
       query?: never;
@@ -425,6 +509,26 @@ export interface paths {
      *     Requires the `admin` or `recruiter` role.
      */
     patch: operations["updateCandidate"];
+    trace?: never;
+  };
+  "/candidates/{id}/export": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Export a candidate's records as JSON
+     * @description Admin only. Exports stored profile and application history within the organization.
+     */
+    get: operations["exportCandidate"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/candidates/{id}/deletion": {
@@ -1244,6 +1348,170 @@ export interface components {
       matched_on: ("email" | "phone" | "name")[];
       /** @description RapidFuzz name similarity (85 or above), or null without a name match. */
       name_similarity: number | null;
+    };
+    OrganizationRetention: {
+      retention_months: number;
+    };
+    RetentionReview: {
+      items: components["schemas"]["RetentionCandidate"][];
+      pagination: components["schemas"]["PaginationMeta"];
+    };
+    RetentionCandidate: {
+      /** Format: uuid */
+      candidate_id: string;
+      full_name: string;
+      /** Format: date-time */
+      last_application_closed_at: string;
+      /** Format: date-time */
+      deletion_due_at: string;
+    };
+    BulkRetentionRequest: {
+      candidate_ids: string[];
+      /** @default 30 */
+      days: number;
+    };
+    BulkRetentionExtensionRequest: {
+      candidate_ids: string[];
+      /** @default 30 */
+      days: number;
+      /** Format: date-time */
+      retain_until: string;
+      basis: string;
+    };
+    RetentionDeletion: {
+      /** Format: uuid */
+      candidate_id: string;
+      cleanup: components["schemas"]["CandidateDeletionResponse"];
+      status_url: string;
+    };
+    RetentionExtension: {
+      /** Format: uuid */
+      candidate_id: string;
+      /** Format: date-time */
+      retain_until: string;
+    };
+    CandidateExport: {
+      profile: components["schemas"]["CandidateExportProfile"];
+      parsed_data: {
+        [key: string]: unknown;
+      };
+      parsed_data_original: {
+        [key: string]: unknown;
+      };
+      applications: components["schemas"]["CandidateApplicationExport"][];
+      cv_documents: components["schemas"]["CandidateDocumentExport"][];
+      consent_records: components["schemas"]["CandidateConsentExport"][];
+      retention_extensions: components["schemas"]["CandidateExtensionExport"][];
+    };
+    CandidateExportProfile: {
+      /** Format: uuid */
+      id: string;
+      full_name: string;
+      email: string;
+      phone: string | null;
+      location: string | null;
+      raw_text: string | null;
+      protected_attributes: {
+        [key: string]: unknown;
+      };
+      is_anonymized: boolean;
+      /** Format: date-time */
+      consent_given_at: string | null;
+      /** Format: uuid */
+      parsed_profile_reviewed_by: string | null;
+      /** Format: date-time */
+      parsed_profile_reviewed_at: string | null;
+      /** Format: date-time */
+      created_at: string;
+      /** Format: date-time */
+      updated_at: string;
+    };
+    CandidateApplicationExport: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      org_id: string;
+      /** Format: uuid */
+      job_id: string;
+      /** Format: uuid */
+      candidate_id: string;
+      /** Format: uuid */
+      stage_id: string;
+      status: string;
+      rejection_reason: string | null;
+      /** Format: date-time */
+      applied_at: string;
+      /** Format: date-time */
+      updated_at: string;
+      /** Format: date-time */
+      closed_at: string | null;
+      stage_history: components["schemas"]["StageHistoryResponse"][];
+      scores: components["schemas"]["ApplicationScoreExport"][];
+      legacy_scores: components["schemas"]["LegacyScoreExport"][];
+      decision_events: components["schemas"]["DecisionEventExport"][];
+    };
+    ApplicationScoreExport: {
+      /** Format: uuid */
+      id: string;
+      status: string;
+      score: number | null;
+      band: string | null;
+      model_version: string;
+      explanation: {
+        [key: string]: unknown;
+      } | null;
+      /** Format: date-time */
+      computed_at: string;
+      is_current: boolean;
+    };
+    LegacyScoreExport: {
+      /** Format: uuid */
+      id: string;
+      overall_score: number;
+      skill_overlap_score: number | null;
+      semantic_score: number | null;
+      experience_score: number | null;
+      title_fit_score: number | null;
+      model_version: string;
+      component_breakdown: {
+        [key: string]: unknown;
+      };
+      /** Format: date-time */
+      calculated_at: string;
+    };
+    CandidateDocumentExport: {
+      /** Format: uuid */
+      id: string;
+      original_filename: string;
+      content_type: string;
+      size_bytes: number;
+      status: string;
+      extracted_text: string | null;
+      /** Format: date-time */
+      created_at: string;
+      /** Format: date-time */
+      processed_at: string | null;
+    };
+    CandidateConsentExport: {
+      /** Format: uuid */
+      id: string;
+      candidate_email_hash: string;
+      consent_type: string;
+      status: string;
+      /** Format: date-time */
+      granted_at: string;
+      /** Format: date-time */
+      revoked_at: string | null;
+      ip_address: string | null;
+      user_agent: string | null;
+      notes: string | null;
+    };
+    CandidateExtensionExport: {
+      /** Format: date-time */
+      retain_until: string;
+      basis: string;
+      /** Format: date-time */
+      created_at: string;
     };
     CandidateDeletionResponse: {
       /**
@@ -2193,6 +2461,54 @@ export interface operations {
       };
     };
   };
+  getOrganizationRetention: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The current retention policy */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OrganizationRetention"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+    };
+  };
+  updateOrganizationRetention: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OrganizationRetention"];
+      };
+    };
+    responses: {
+      /** @description The updated retention policy */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OrganizationRetention"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+    };
+  };
   listJobs: {
     parameters: {
       query?: {
@@ -2496,6 +2812,100 @@ export interface operations {
       403: components["responses"]["403Forbidden"];
     };
   };
+  listCandidatesDueForDeletion: {
+    parameters: {
+      query?: {
+        days?: number;
+        page?: number;
+        per_page?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of candidates sorted by earliest deadline */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RetentionReview"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+    };
+  };
+  bulkDeleteRetentionCandidates: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["BulkRetentionRequest"];
+      };
+    };
+    responses: {
+      /** @description Cleanup receipts in request order */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RetentionDeletion"][];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      404: components["responses"]["404NotFound"];
+      /** @description A candidate is outside the retention review window */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  bulkExtendCandidateRetention: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["BulkRetentionExtensionRequest"];
+      };
+    };
+    responses: {
+      /** @description New deadlines in request order */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RetentionExtension"][];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      404: components["responses"]["404NotFound"];
+      /** @description A candidate is outside the window or the extension does not move their deadline later with a fresh basis */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   getCandidate: {
     parameters: {
       query?: never;
@@ -2576,6 +2986,33 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CandidateResponse"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      404: components["responses"]["404NotFound"];
+    };
+  };
+  exportCandidate: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["UUIDPathParam"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Candidate JSON bundle */
+      200: {
+        headers: {
+          "Cache-Control"?: "no-store";
+          "Content-Disposition"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CandidateExport"];
         };
       };
       401: components["responses"]["401Unauthorized"];

@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, String, func
+from sqlalchemy import CheckConstraint, DateTime, Integer, String, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -15,15 +15,27 @@ if TYPE_CHECKING:
     from app.models.job import Job
     from app.models.user import User
 
+DEFAULT_RETENTION_MONTHS = 6
+MAX_RETENTION_MONTHS = 1200
+
 
 class Organization(Base):
     """Organization model representing workspace tenants."""
 
     __tablename__ = "organizations"
+    __table_args__ = (
+        CheckConstraint(
+            f"retention_months BETWEEN 0 AND {MAX_RETENTION_MONTHS}",
+            name="ck_organizations_retention_months",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     slug: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    retention_months: Mapped[int] = mapped_column(
+        Integer, server_default=str(DEFAULT_RETENTION_MONTHS)
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
