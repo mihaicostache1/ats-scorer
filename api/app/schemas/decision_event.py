@@ -1,9 +1,9 @@
-"""Public projection of decision events for analytics exports."""
+"""Pseudonymized projection of decision events for analytics exports."""
 
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel
 
 from app.schemas.pagination import PaginationMeta
 
@@ -19,8 +19,6 @@ class DecisionEventExport(BaseModel):
     rank: int | None
     model_version: str | None
     occurred_at: datetime
-
-    model_config = ConfigDict(from_attributes=True)
 
 
 class PaginatedDecisionEvents(BaseModel):
