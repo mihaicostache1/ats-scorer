@@ -285,7 +285,10 @@ def test_deletion_during_embedding_does_not_interrupt_batch(
 
     def delete_during_inference() -> None:
         with sessions.begin() as db:
-            assert request_candidate_deletion(db, admin, erased.id) is not None
+            assert (
+                request_candidate_deletion(db, admin.org_id, erased.id, actor_id=admin.id)
+                is not None
+            )
 
     encoder.on_encode = delete_during_inference
     batch = pipeline.embed_batch(sessions, "candidates")

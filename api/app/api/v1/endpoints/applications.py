@@ -21,6 +21,7 @@ from app.schemas.application import (
     PaginatedApplicationsResponse,
     RejectionReason,
     StageHistoryResponse,
+    UpdateHumanOnlyAssessmentRequest,
     UpdateStageRequest,
 )
 from app.schemas.job import JobStatus
@@ -202,6 +203,43 @@ def get_application(
     return _get_application_or_404(db, id)
 
 
+@router.patch(
+    "/{id}/human-only-assessment",
+    response_model=ApplicationResponse,
+    summary="Record or withdraw a candidate's human-only assessment request",
+    operation_id="updateHumanOnlyAssessment",
+)
+def update_human_only_assessment(
+    id: uuid.UUID,
+    payload: UpdateHumanOnlyAssessmentRequest,
+    request: Request,
+    db: Session = Depends(get_tenant_db),
+    current_user: User = Depends(get_current_recruiter_or_admin),
+) -> Application:
+    application = _get_application_or_404(db, id, for_update=True)
+    if application.human_only_assessment == payload.human_only_assessment:
+        return application
+    application.human_only_assessment = payload.human_only_assessment
+    application.human_only_recorded_by = current_user.id
+    application.human_only_recorded_at = datetime.now(UTC)
+    log_audit_event(
+        db,
+        application.org_id,
+        action="update_human_only_assessment",
+        target_entity="application",
+        target_id=application.id,
+        user_id=current_user.id,
+        details={
+            "candidate_id": str(application.candidate_id),
+            "human_only_assessment": application.human_only_assessment,
+        },
+        request=request,
+    )
+    db.commit()
+    db.refresh(application)
+    return application
+
+
 @router.get(
     "/{id}/history",
     response_model=list[StageHistoryResponse],
@@ -342,10 +380,9 @@ def move_application_stage(
         user_id=current_user.id,
         details={
             "job_id": str(application.job_id),
+            "candidate_id": str(application.candidate_id),
             "from_stage_id": str(previous.id),
             "to_stage_id": str(target.id),
-            "from": previous.name,
-            "to": target.name,
             "has_reason": payload.reason is not None,
         },
         request=request,

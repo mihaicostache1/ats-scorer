@@ -220,6 +220,10 @@ const rankApplications =
     if (invalidQuery) return invalidQuery;
     if (!job) return detailResponse(404, `Job with ID '${params.id}' was not found.`);
     const stage = url.searchParams.get("stage_id");
+    const humanOnly = url.searchParams.get("human_only_assessment");
+    if (humanOnly !== null && humanOnly !== "true" && humanOnly !== "false") {
+      return detailResponse(422, "human_only_assessment must be a boolean");
+    }
     const minScore = url.searchParams.get("min_score");
     const minExperience = url.searchParams.get("min_experience_years");
     const requiredSkill = url.searchParams.get("required_skill");
@@ -233,6 +237,7 @@ const rankApplications =
     };
     for (const application of applicationsStore) {
       if (application.job_id !== job.id || (stage && application.stage_id !== stage)) continue;
+      if (humanOnly !== null && application.human_only_assessment !== (humanOnly === "true")) continue;
       if (shortlistOnly && !isShortlisted(application)) continue;
       const candidate = getMockCandidate(application.candidate_id);
       const pipelineStage = mockPipelineStages.find((entry) => entry.id === application.stage_id);
@@ -269,6 +274,9 @@ const rankApplications =
         cv_status: latestMockCv(candidate.id)?.status ?? null,
         applied_at: application.applied_at,
         experience_years: years,
+        human_only_assessment: application.human_only_assessment,
+        human_only_recorded_by: application.human_only_recorded_by,
+        human_only_recorded_at: application.human_only_recorded_at,
       });
     }
     const direction = sortOrder === "asc" ? 1 : -1;
@@ -402,6 +410,9 @@ export const applicationHandlers = [
       stage_id: mockPipelineStages[0].id,
       status: "active",
       rejection_reason: null,
+      human_only_assessment: false,
+      human_only_recorded_by: null,
+      human_only_recorded_at: null,
       applied_at: now,
       updated_at: now,
     };
@@ -443,6 +454,24 @@ export const applicationHandlers = [
   }),
 
   http.post(`${BASE}/applications/:id/stage`, moveApplicationStage),
+  http.patch(`${BASE}/applications/:id/human-only-assessment`, async ({ params, request, cookies }) => {
+    const account = sessionAccount(cookies);
+    if (!account) return detailResponse(401, "Not authenticated");
+    if (account.user.role === "viewer") return detailResponse(403, "Not enough privileges");
+    const application = applicationsStore.find((entry) => entry.id === params.id && entry.org_id === account.user.org_id);
+    if (!application) return notFound("Application", params.id);
+    const body = await request.json() as Record<string, unknown>;
+    if (typeof body.human_only_assessment !== "boolean" || Object.keys(body).length !== 1) {
+      return detailResponse(422, "Supply only a boolean human_only_assessment");
+    }
+    if (application.human_only_assessment !== body.human_only_assessment) {
+      application.human_only_assessment = body.human_only_assessment;
+      application.human_only_recorded_by = account.user.id;
+      application.human_only_recorded_at = new Date().toISOString();
+      application.updated_at = application.human_only_recorded_at;
+    }
+    return HttpResponse.json(application);
+  }),
   http.patch(`${BASE}/applications/:id/stage`, moveApplicationStage),
 
   /**

@@ -6,10 +6,12 @@ from pathlib import Path
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from redis import Redis
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import settings
+from app.core.rate_limit import RateLimiter, get_rate_limiter
 from app.core.security import create_access_token
 from app.main import app
 from app.models import Base
@@ -25,17 +27,31 @@ from app.services.storage import LocalDiskStorage, get_storage
 
 
 @pytest.fixture(autouse=True)
-def reset_login_rate_limit() -> Generator[None, None, None]:
-    """Keep each test's login attempts independent while retaining real rate-limit behavior."""
-    from app.api.v1.endpoints.auth import limiter
+def use_test_migration_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Migration tests must use the same disposable database as the fixture DDL.
+    monkeypatch.setattr(settings, "DATABASE_MIGRATION_URL", settings.DATABASE_URL)
 
-    limiter.reset()
-    yield
-    limiter.reset()
+
+@pytest.fixture(scope="session")
+def rate_redis() -> Generator[Redis, None, None]:
+    with Redis.from_url(settings.REDIS_URL, socket_connect_timeout=1, socket_timeout=1) as client:
+        yield client
 
 
 @pytest.fixture
-async def async_client(db_engine) -> AsyncGenerator[AsyncClient, None]:
+def rate_limiter(rate_redis: Redis) -> Generator[RateLimiter, None, None]:
+    """Use a separate key namespace for each HTTP test without flushing shared Redis."""
+    limiter = RateLimiter(rate_redis, namespace=f"ats:test:limit:{uuid.uuid4()}")
+    app.dependency_overrides[get_rate_limiter] = lambda: limiter
+    yield limiter
+    app.dependency_overrides.pop(get_rate_limiter, None)
+    keys = list(rate_redis.scan_iter(match=f"{limiter.namespace}:*"))
+    if keys:
+        rate_redis.delete(*keys)
+
+
+@pytest.fixture
+async def async_client(db_engine, rate_limiter: RateLimiter) -> AsyncGenerator[AsyncClient, None]:
     """Async HTTP client fixture using httpx and ASGITransport."""
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client:

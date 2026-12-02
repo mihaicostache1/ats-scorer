@@ -4,13 +4,12 @@ Tokens are delivered exclusively via httpOnly cookies (agreed with the
 frontend team). The response body carries non-sensitive identity info only.
 """
 
-from fastapi import APIRouter, Cookie, Depends, Request, Response
-from slowapi import Limiter
-from slowapi.util import get_remote_address
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.dependencies import get_current_user
+from app.core.rate_limit import RATE_LIMIT_RESPONSES, RateLimiter, get_rate_limiter
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.auth import LoginRequest, OrgRegisterRequest, TokenResponse, UserPublic
@@ -30,9 +29,6 @@ from app.services.auth_service import (
 from app.services.user_service import accept_invitation
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
-
-# Rate limiter keyed on client IP
-limiter = Limiter(key_func=get_remote_address)
 
 
 @router.post(
@@ -77,17 +73,26 @@ def register(
 @router.post(
     "/login",
     response_model=TokenResponse,
-    summary="Login – rate limited to 10 req/min per IP",
+    responses=RATE_LIMIT_RESPONSES,
+    summary="Log in with an email and password",
 )
-@limiter.limit(settings.LOGIN_RATE_LIMIT)
 def login(
     request: Request,
     payload: LoginRequest,
     response: Response,
     db: Session = Depends(get_db),
+    limiter: RateLimiter = Depends(get_rate_limiter),
 ) -> TokenResponse:
     """Authenticate credentials and issue access + refresh tokens via cookies."""
-    return svc_login(payload, db, response, request)
+    limiter.check_login(request, payload.email)
+    try:
+        tokens = svc_login(payload, db, response, request)
+    except HTTPException as exc:
+        if exc.status_code == 401:
+            limiter.record_login_failure(payload.email)
+        raise
+    limiter.clear_login_failures(payload.email)
+    return tokens
 
 
 # ---------------------------------------------------------------------------

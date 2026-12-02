@@ -265,17 +265,17 @@ Hybrid AI score rankings generated for candidate applications against job requir
 ```
 
 ### 8. `audit_events`
-Immutable log of recruiter interactions, scoring runs, stage movements, and hard-delete operations. Used for training learned rankers and legal auditing.
+Append-only log of recruiter and admin actions. The `ats_app` database role can read and insert rows. Historical actor and tenant UUIDs survive deletion of the related records.
 
 | Column | Type | Constraints | Description |
 |---|---|---|---|
 | `id` | UUID | PRIMARY KEY, `gen_random_uuid()` | Audit event identifier |
-| `org_id` | UUID | NOT NULL, FK -> `organizations(id)` CASCADE | Tenant workspace owner |
-| `user_id` | UUID | NULLABLE, FK -> `users(id)` SET NULL | User who executed action (NULL = System) |
-| `action` | VARCHAR(100) | NOT NULL | Event name e.g., `candidate.hard_delete`, `recruiter.override` |
-| `target_entity` | VARCHAR(50) | NOT NULL | Entity type (`candidate`, `job`, `application`, `score`) |
+| `org_id` | UUID | NOT NULL | Historical tenant UUID |
+| `user_id` | UUID | NULLABLE | Historical actor UUID, or null for a system action |
+| `action` | VARCHAR(100) | NOT NULL | Event name such as `delete_candidate` or `download_cv` |
+| `target_entity` | VARCHAR(50) | NOT NULL | Entity type such as `candidate`, `application`, or `cv_document` |
 | `target_id` | UUID | NULLABLE | ID of impacted record |
-| `details` | JSONB | NOT NULL, DEFAULT `'{}'` | Event metadata, delta payload, IP, user-agent |
+| `details` | JSONB | NOT NULL, DEFAULT `'{}'` | Operational event metadata |
 | `ip_address` | VARCHAR(45) | NULLABLE | Client IPv4/IPv6 address |
 | `user_agent` | TEXT | NULLABLE | Browser/Client user agent string |
 | `created_at` | TIMESTAMPTZ | NOT NULL, DEFAULT `NOW()` | Event timestamp |

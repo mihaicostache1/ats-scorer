@@ -9,6 +9,7 @@ from app.api.v1.endpoints import (
     auth,
     candidates,
     cv_documents,
+    fairness_reports,
     health,
     jobs,
     retention,
@@ -27,3 +28,4 @@ api_router.include_router(candidates.router)
 api_router.include_router(cv_documents.router)
 api_router.include_router(applications.router)
 api_router.include_router(analytics.router)
+api_router.include_router(fairness_reports.router)

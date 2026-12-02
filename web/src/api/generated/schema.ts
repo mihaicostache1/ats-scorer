@@ -37,7 +37,8 @@ export interface paths {
     /**
      * User Login
      * @description Authenticate user credentials. The access and refresh tokens are set as httpOnly
-     *     cookies and are never returned in the body. Rate limited per IP.
+     *     cookies and are never returned in the body. Login has per-IP and per-account budgets
+     *     and a cooldown for repeated failed attempts.
      */
     post: operations["login"];
     delete?: never;
@@ -235,7 +236,7 @@ export interface paths {
     };
     /**
      * Get the organization candidate retention policy
-     * @description Admin only. New organizations default to six calendar months.
+     * @description Admin only. Organizations default to six calendar months and scheduled dry runs.
      */
     get: operations["getOrganizationRetention"];
     put?: never;
@@ -245,9 +246,29 @@ export interface paths {
     head?: never;
     /**
      * Update the organization candidate retention policy
-     * @description Admin only. Updates the deadlines shown in retention review.
+     * @description Admin only. Update the retention period, scheduled deletion opt-in, or both.
      */
     patch: operations["updateOrganizationRetention"];
+    trace?: never;
+  };
+  "/orgs/current/retention/purge-reports/latest": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get the latest scheduled retention report
+     * @description Admin only. Lists candidate identifiers, deadlines, and the result of the run.
+     */
+    get: operations["getLatestRetentionPurgeReport"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/jobs": {
@@ -770,6 +791,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/applications/{id}/human-only-assessment": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Record or withdraw a human-only assessment request
+     * @description Admin or recruiter only. Records the authenticated user and timestamp when the flag changes.
+     */
+    patch: operations["updateHumanOnlyAssessment"];
+    trace?: never;
+  };
   "/applications/{id}/history": {
     parameters: {
       query?: never;
@@ -870,9 +911,90 @@ export interface paths {
     };
     /**
      * Export Decision Events
-     * @description Paginated, newest-first export for admins in the current organization.
+     * @description Paginated, newest-first export for admins in the current organization. IDs are
+     *     organization-scoped pseudonyms. Each successful request writes an audit event.
      */
     get: operations["exportDecisionEvents"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/fairness-reports": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Fairness Reports
+     * @description List the current organization's imported L-24 reports, newest report date first. Admin only.
+     */
+    get: operations["listFairnessReports"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/fairness-reports/latest": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get the Latest Fairness Report
+     * @description Return the current organization's latest imported L-24 report. Admin only.
+     */
+    get: operations["getLatestFairnessReport"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/audit/events": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Audit Events
+     * @description Admin-only list for the current organization, newest first.
+     */
+    get: operations["listAuditEvents"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/audit/events/export": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Export Audit Events as CSV
+     * @description Admin-only download of all matching events. Each successful download is audited.
+     */
+    get: operations["exportAuditEvents"];
     put?: never;
     post?: never;
     delete?: never;
@@ -885,6 +1007,31 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    AuditEventResponse: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      org_id: string;
+      /** Format: uuid */
+      user_id: string | null;
+      action: string;
+      target_entity: string;
+      /** Format: uuid */
+      target_id: string | null;
+      details: {
+        [key: string]: unknown;
+      };
+      ip_address: string | null;
+      user_agent: string | null;
+      /** Format: date-time */
+      created_at: string;
+    };
+    PaginatedAuditEvents: {
+      items: components["schemas"]["AuditEventResponse"][];
+      total: number;
+      page: number;
+      size: number;
+    };
     ErrorDetail: {
       field?: string;
       issue?: string;
@@ -1411,6 +1558,38 @@ export interface components {
     };
     OrganizationRetention: {
       retention_months: number;
+      /** @description Whether scheduled retention runs may delete records for the organization. */
+      auto_purge_enabled: boolean;
+    };
+    /** @description Provide at least one non-null setting. Enable scheduled deletion with a JSON boolean. */
+    UpdateOrganizationRetention: {
+      retention_months?: number | null;
+      auto_purge_enabled?: boolean | null;
+    };
+    RetentionPurgeReportResponse: {
+      /** Format: uuid */
+      id: string;
+      /** Format: date */
+      run_date: string;
+      /** Format: date-time */
+      cutoff_at: string;
+      dry_run: boolean;
+      items: components["schemas"]["RetentionPurgeItem"][];
+      /** Format: date-time */
+      created_at: string;
+    };
+    RetentionPurgeItem: {
+      /** Format: uuid */
+      candidate_id: string;
+      /** Format: date-time */
+      deletion_due_at: string;
+      /**
+       * @description Dry-run match, database erasure via B-21, or a candidate no longer eligible on recheck.
+       * @enum {string}
+       */
+      outcome: "due" | "deleted" | "skipped";
+      /** Format: uuid */
+      deletion_receipt_id: string | null;
     };
     RetentionReview: {
       items: components["schemas"]["RetentionCandidate"][];
@@ -1675,6 +1854,12 @@ export interface components {
       candidate_id: string;
     };
     ApplicationResponse: {
+      /** @default false */
+      human_only_assessment: boolean;
+      /** Format: uuid */
+      human_only_recorded_by?: string | null;
+      /** Format: date-time */
+      human_only_recorded_at?: string | null;
       /**
        * Format: uuid
        * @example b892a1c3-4d5e-6f7a-8b9c-0d1e2f3a4b5c
@@ -1718,6 +1903,9 @@ export interface components {
        * @example 2026-10-01T09:17:21Z
        */
       updated_at: string;
+    };
+    UpdateHumanOnlyAssessmentRequest: {
+      human_only_assessment: boolean;
     };
     UpdateStageRequest: {
       /** Format: uuid */
@@ -1783,6 +1971,26 @@ export interface components {
       items: components["schemas"]["DecisionEventExport"][];
       pagination: components["schemas"]["PaginationMeta"];
     };
+    FairnessReportResponse: {
+      /** Format: uuid */
+      id: string;
+      model_version: string;
+      /** Format: date */
+      report_date: string;
+      /**
+       * Format: date-time
+       * @description When the report was first imported for this organization.
+       */
+      created_at: string;
+      /** @description The original L-24 report JSON with aggregate metrics from synthetic data. */
+      report: {
+        [key: string]: unknown;
+      };
+    };
+    PaginatedFairnessReports: {
+      items: components["schemas"]["FairnessReportResponse"][];
+      pagination: components["schemas"]["PaginationMeta"];
+    };
     ScoreSummary: {
       /** @enum {string} */
       status: "scored" | "needs_manual_review" | "pending" | "rescoring";
@@ -1795,6 +2003,12 @@ export interface components {
       computed_at: string | null;
     };
     RankedCandidate: components["schemas"]["ScoreSummary"] & {
+      /** @default false */
+      human_only_assessment: boolean;
+      /** Format: uuid */
+      human_only_recorded_by?: string | null;
+      /** Format: date-time */
+      human_only_recorded_at?: string | null;
       /** Format: uuid */
       application_id: string;
       /** Format: uuid */
@@ -1955,6 +2169,26 @@ export interface components {
     };
   };
   responses: {
+    /** @description An IP or account budget is exhausted, or the login account is in cooldown. */
+    "429RateLimited": {
+      headers: {
+        /** @description Whole seconds until this request can be retried. */
+        "Retry-After"?: number;
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["DetailError"];
+      };
+    };
+    /** @description The rate-limit store is temporarily unavailable. */
+    "503RateLimitUnavailable": {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["DetailError"];
+      };
+    };
     /** @description Authentication credentials missing or invalid */
     "401Unauthorized": {
       headers: {
@@ -2037,6 +2271,15 @@ export interface components {
     };
   };
   parameters: {
+    /** @description UUID of the staff user who performed the action. */
+    AuditActor: string;
+    AuditAction: string;
+    /** @description Exact target entity, such as application or cv_document. */
+    AuditEntity: string;
+    /** @description Inclusive lower bound. Calendar dates start at midnight UTC. */
+    AuditFromDate: string;
+    /** @description Inclusive upper bound. Calendar dates include the whole UTC day. */
+    AuditToDate: string;
     UUIDPathParam: string;
     CvIdPathParam: string;
   };
@@ -2128,15 +2371,8 @@ export interface operations {
           "application/json": components["schemas"]["DetailError"];
         };
       };
-      /** @description Too many login attempts */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DetailError"];
-        };
-      };
+      429: components["responses"]["429RateLimited"];
+      503: components["responses"]["503RateLimitUnavailable"];
     };
   };
   refreshSession: {
@@ -2590,7 +2826,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["OrganizationRetention"];
+        "application/json": components["schemas"]["UpdateOrganizationRetention"];
       };
     };
     responses: {
@@ -2605,6 +2841,45 @@ export interface operations {
       };
       401: components["responses"]["401Unauthorized"];
       403: components["responses"]["403Forbidden"];
+      /** @description The request must contain at least one valid retention setting. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  getLatestRetentionPurgeReport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The newest completed retention report for the current organization. */
+      200: {
+        headers: {
+          "Cache-Control"?: "no-store";
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RetentionPurgeReportResponse"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      /** @description No scheduled report has been generated for the current organization. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
     };
   };
   listJobs: {
@@ -2796,6 +3071,8 @@ export interface operations {
   getRankedCandidates: {
     parameters: {
       query?: {
+        /** @description Filter every group by the candidate's recorded human-only assessment request. */
+        human_only_assessment?: boolean;
         /** @description Application stage ID. */
         stage_id?: string;
         /** @description Inclusive score threshold. */
@@ -3028,6 +3305,8 @@ export interface operations {
         };
         content?: never;
       };
+      429: components["responses"]["429RateLimited"];
+      503: components["responses"]["503RateLimitUnavailable"];
     };
   };
   bulkExtendCandidateRetention: {
@@ -3120,6 +3399,8 @@ export interface operations {
       401: components["responses"]["401Unauthorized"];
       403: components["responses"]["403Forbidden"];
       404: components["responses"]["404NotFound"];
+      429: components["responses"]["429RateLimited"];
+      503: components["responses"]["503RateLimitUnavailable"];
     };
   };
   updateCandidate: {
@@ -3176,6 +3457,8 @@ export interface operations {
       401: components["responses"]["401Unauthorized"];
       403: components["responses"]["403Forbidden"];
       404: components["responses"]["404NotFound"];
+      429: components["responses"]["429RateLimited"];
+      503: components["responses"]["503RateLimitUnavailable"];
     };
   };
   listSimilarCandidates: {
@@ -3347,13 +3630,13 @@ export interface operations {
       401: components["responses"]["401Unauthorized"];
       403: components["responses"]["403Forbidden"];
       404: components["responses"]["404NotFound"];
-      /** @description The file is larger than 10 MB */
+      /** @description The file exceeds the per-file size limit or the organization's remaining CV storage quota. */
       413: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ErrorEnvelope"];
+          "application/json": components["schemas"]["DetailError"];
         };
       };
       /** @description The file content is not a PDF */
@@ -3365,6 +3648,8 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      429: components["responses"]["429RateLimited"];
+      503: components["responses"]["503RateLimitUnavailable"];
     };
   };
   getCandidateCvDocument: {
@@ -3522,6 +3807,42 @@ export interface operations {
       };
       401: components["responses"]["401Unauthorized"];
       404: components["responses"]["404NotFound"];
+    };
+  };
+  updateHumanOnlyAssessment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["UUIDPathParam"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateHumanOnlyAssessmentRequest"];
+      };
+    };
+    responses: {
+      /** @description Application with the recorded request and metadata. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApplicationResponse"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      404: components["responses"]["404NotFound"];
+      /** @description Supply a boolean flag. Recorder and timestamp are server-managed. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
     };
   };
   getApplicationHistory: {
@@ -3707,6 +4028,7 @@ export interface operations {
       /** @description Structured decision events with pagination */
       200: {
         headers: {
+          "Cache-Control"?: "no-store";
           [name: string]: unknown;
         };
         content: {
@@ -3715,6 +4037,140 @@ export interface operations {
       };
       401: components["responses"]["401Unauthorized"];
       403: components["responses"]["403Forbidden"];
+      429: components["responses"]["429RateLimited"];
+      503: components["responses"]["503RateLimitUnavailable"];
+    };
+  };
+  listFairnessReports: {
+    parameters: {
+      query?: {
+        page?: number;
+        per_page?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of imported fairness reports. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PaginatedFairnessReports"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+    };
+  };
+  getLatestFairnessReport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The newest report by report date. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FairnessReportResponse"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      404: components["responses"]["404NotFound"];
+    };
+  };
+  listAuditEvents: {
+    parameters: {
+      query?: {
+        /** @description UUID of the staff user who performed the action. */
+        actor_id?: components["parameters"]["AuditActor"];
+        action?: components["parameters"]["AuditAction"];
+        /** @description Exact target entity, such as application or cv_document. */
+        entity?: components["parameters"]["AuditEntity"];
+        /** @description Inclusive lower bound. Calendar dates start at midnight UTC. */
+        from_date?: components["parameters"]["AuditFromDate"];
+        /** @description Inclusive upper bound. Calendar dates include the whole UTC day. */
+        to_date?: components["parameters"]["AuditToDate"];
+        page?: number;
+        size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description A page of matching audit events and the filtered total. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PaginatedAuditEvents"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      /** @description Invalid filter, date range, or pagination parameter. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  exportAuditEvents: {
+    parameters: {
+      query?: {
+        /** @description UUID of the staff user who performed the action. */
+        actor_id?: components["parameters"]["AuditActor"];
+        action?: components["parameters"]["AuditAction"];
+        /** @description Exact target entity, such as application or cv_document. */
+        entity?: components["parameters"]["AuditEntity"];
+        /** @description Inclusive lower bound. Calendar dates start at midnight UTC. */
+        from_date?: components["parameters"]["AuditFromDate"];
+        /** @description Inclusive upper bound. Calendar dates include the whole UTC day. */
+        to_date?: components["parameters"]["AuditToDate"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description UTF-8 CSV attachment with the same fields as the list items. */
+      200: {
+        headers: {
+          "Content-Disposition"?: string;
+          "Cache-Control"?: "no-store";
+          [name: string]: unknown;
+        };
+        content: {
+          "text/csv": string;
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      /** @description Invalid filter or date range. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      429: components["responses"]["429RateLimited"];
+      503: components["responses"]["503RateLimitUnavailable"];
     };
   };
 }
