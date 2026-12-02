@@ -28,5 +28,8 @@ describe("can", () => {
   it("keeps admin-only actions admin-only", () => {
     expect(can("admin", "user:manage")).toBe(true);
     expect(can("recruiter", "user:manage")).toBe(false);
+    expect(can("admin", "fairness:read")).toBe(true);
+    expect(can("recruiter", "fairness:read")).toBe(false);
+    expect(can("viewer", "fairness:read")).toBe(false);
   });
 });

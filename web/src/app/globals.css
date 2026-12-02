@@ -168,6 +168,9 @@
   --chart-3: #9a5b00;
   --chart-4: #566079;
   --chart-5: #c8283d;
+  /* F-23 fairness chart series: validated pair (dataviz palette check), light. */
+  --fair-on: #2f55e4;
+  --fair-off: #a8469c;
   --radius: 0.5rem;
 
   --sidebar: #f5f6f9;
@@ -262,6 +265,9 @@
   --chart-3: #f2b450;
   --chart-4: #9aa5bf;
   --chart-5: #ff7a8a;
+  /* F-23 fairness chart series, validated against the dark surface. */
+  --fair-on: #5c7cf0;
+  --fair-off: #c264b5;
 
   --sidebar: #0a1022;
   --sidebar-foreground: #9aa5bf;
