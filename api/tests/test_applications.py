@@ -302,16 +302,15 @@ async def test_move_application_stage(
     assert [e.user_id for e in events] == [recruiter.id, recruiter.id, admin.id]
     assert events[2].details == {
         "job_id": job["id"],
+        "candidate_id": application["candidate_id"],
         "from_stage_id": stages["Shortlisted"],
         "to_stage_id": stages["Rejected"],
-        "from": "Shortlisted",
-        "to": "Rejected",
         "has_reason": True,
     }
     assert events[1].details["has_reason"] is False
-    assert [(e.details["from"], e.details["to"]) for e in events[1:]] == [
-        ("Applied", "Shortlisted"),
-        ("Shortlisted", "Rejected"),
+    assert [(e.details["from_stage_id"], e.details["to_stage_id"]) for e in events[1:]] == [
+        (stages["Applied"], stages["Shortlisted"]),
+        (stages["Shortlisted"], stages["Rejected"]),
     ]
     raw_decisions = committed_db.scalars(
         select(DecisionEvent).order_by(DecisionEvent.occurred_at)

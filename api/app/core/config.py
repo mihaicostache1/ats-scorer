@@ -26,8 +26,9 @@ class Settings(BaseSettings):
 
     # Database Settings
     DATABASE_URL: str = Field(
-        default="postgresql://ats:ats@localhost:5432/ats", alias="DATABASE_URL"
+        default="postgresql://ats_app:ats-app@localhost:5432/ats", alias="DATABASE_URL"
     )
+    DATABASE_MIGRATION_URL: str | None = None
 
     # Redis Settings
     REDIS_URL: str = Field(default="redis://localhost:6379/0", alias="REDIS_URL")
