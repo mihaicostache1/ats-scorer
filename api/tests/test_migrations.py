@@ -117,6 +117,34 @@ def test_alembic_migration_lifecycle() -> None:
                 FROM organizations WHERE slug = 'migration-test'
             """)
         )
+        conn.execute(
+            text("""
+                WITH new_jobs AS (
+                    INSERT INTO jobs (org_id, title, description)
+                    SELECT candidate.org_id, statuses.status, 'Migration test'
+                    FROM candidates AS candidate
+                    CROSS JOIN (VALUES ('active'), ('rejected'), ('withdrawn')) AS statuses(status)
+                    RETURNING id, org_id, title
+                ), stage AS (
+                    INSERT INTO pipeline_stages (org_id, name, stage_order, stage_type)
+                    SELECT org_id, 'Rejected', 1, 'rejected' FROM candidates
+                    RETURNING id, org_id
+                ), seeded_applications AS (
+                    INSERT INTO applications
+                        (org_id, job_id, candidate_id, stage_id, status, updated_at)
+                    SELECT job.org_id, job.id, candidate.id, stage.id, job.title,
+                           timestamptz '2024-01-03T00:00:00Z'
+                    FROM new_jobs AS job
+                    JOIN candidates AS candidate ON candidate.org_id = job.org_id
+                    JOIN stage ON stage.org_id = job.org_id
+                    RETURNING id, org_id, stage_id, status
+                )
+                INSERT INTO application_stage_history
+                    (org_id, application_id, to_stage_id, moved_at)
+                SELECT org_id, id, stage_id, timestamptz '2024-01-02T00:00:00Z'
+                FROM seeded_applications WHERE status = 'rejected'
+            """)
+        )
     command.upgrade(alembic_cfg, "head")
     with engine.connect() as conn:
         receipt = conn.execute(
@@ -126,6 +154,17 @@ def test_alembic_migration_lifecycle() -> None:
             """)
         ).one()
         assert receipt == ("retrying", ["legacy/cv.pdf"], 3, True)
+        assert conn.scalar(text("SELECT retention_months FROM organizations")) == 6
+        assert conn.execute(
+            text("""
+                SELECT status, (closed_at AT TIME ZONE 'UTC')::date::text
+                FROM applications ORDER BY status
+            """)
+        ).all() == [
+            ("active", None),
+            ("rejected", "2024-01-02"),
+            ("withdrawn", "2024-01-03"),
+        ]
 
     # Verify downgrade again to test clean rollback
     command.downgrade(alembic_cfg, "base")
