@@ -48,7 +48,7 @@ services:
       - ENVIRONMENT=development
       - LOG_LEVEL=INFO
       - STORAGE_LOCAL_DIR=/data/storage
-<<<<<<< HEAD
+      - CV_REVIEW_CONFIDENCE_THRESHOLD=${CV_REVIEW_CONFIDENCE_THRESHOLD:-0.75}
       - LOGIN_RATE_LIMIT
       - LOGIN_USER_RATE_LIMIT
       - UPLOAD_IP_RATE_LIMIT
@@ -62,9 +62,6 @@ services:
       - LOGIN_BACKOFF_MAX_SECONDS
       - LOGIN_FAILURE_WINDOW_SECONDS
       - ORG_CV_STORAGE_QUOTA_BYTES
-=======
-      - CV_REVIEW_CONFIDENCE_THRESHOLD=${CV_REVIEW_CONFIDENCE_THRESHOLD:-0.75}
->>>>>>> origin/main
     volumes:
       - cvdata:/data/storage
     depends_on:

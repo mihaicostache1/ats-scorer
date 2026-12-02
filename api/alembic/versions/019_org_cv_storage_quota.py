@@ -1,7 +1,7 @@
 """Allow an organization-specific override of the CV storage quota.
 
-Revision ID: 018_org_cv_storage_quota
-Revises: 017_append_only_audit
+Revision ID: 019_org_cv_storage_quota
+Revises: 018_merge_audit_rescoring
 """
 
 from collections.abc import Sequence
@@ -10,8 +10,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "018_org_cv_storage_quota"
-down_revision: str | None = "017_append_only_audit"
+revision: str = "019_org_cv_storage_quota"
+down_revision: str | None = "018_merge_audit_rescoring"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
