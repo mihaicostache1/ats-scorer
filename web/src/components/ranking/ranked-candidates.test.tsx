@@ -1,0 +1,273 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+const { push, replace, getRankedCandidates, getJob, url } = vi.hoisted(() => ({
+  push: vi.fn(),
+  replace: vi.fn(),
+  getRankedCandidates: vi.fn(),
+  getJob: vi.fn(),
+  url: { search: "" },
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, replace }),
+  usePathname: () => "/jobs/job-1/candidates",
+  useSearchParams: () => new URLSearchParams(url.search),
+}));
+vi.mock("@/api", () => ({ getRankedCandidates, getJob }));
+vi.mock("@/providers/session-provider", () => ({ useSession: () => ({ can: () => true }) }));
+
+import { BAND_HELP } from "@/components/scoring/bands";
+import { RankedCandidates } from "./ranked-candidates";
+
+const ADVISORY =
+  "This score is advisory: it ranks candidates for this job and is not a chance of passing screening. It can be wrong and does not reject anyone. Read the CV before you decide.";
+
+let seq = 0;
+function candidate(over: Record<string, unknown> = {}) {
+  seq += 1;
+  return {
+    status: "scored",
+    score: 74.2,
+    band: "strong",
+    model_version: "hybrid-1.2.0",
+    computed_at: "2026-11-30T10:00:00Z",
+    application_id: `app-${seq}`,
+    candidate_id: `cand-${seq}`,
+    full_name: `Candidate ${seq}`,
+    stage_id: "stage-1",
+    stage_name: "Applied",
+    cv_status: "parsed",
+    applied_at: "2026-11-20T10:00:00Z",
+    experience_years: 5.5,
+    ...over,
+  };
+}
+
+function group(items: unknown[], over: Record<string, unknown> = {}) {
+  return {
+    items,
+    pagination: {
+      page: 1,
+      per_page: 20,
+      total_items: items.length,
+      total_pages: items.length ? 1 : 0,
+      has_next: false,
+      has_prev: false,
+      ...over,
+    },
+  };
+}
+
+function response(over: Record<string, unknown> = {}) {
+  return {
+    data: {
+      ranked: group([
+        candidate({ full_name: "Alex Mercer", score: 88.5, band: "strong" }),
+        candidate({ full_name: "Jordan Lee", score: 69.99, band: "moderate" }),
+        candidate({ full_name: "Taylor Smith", score: 41, band: "weak" }),
+      ]),
+      needs_manual_review: group([
+        candidate({
+          full_name: "Riley Fox",
+          status: "needs_manual_review",
+          score: null,
+          band: null,
+          cv_status: "failed",
+          experience_years: null,
+        }),
+        candidate({
+          full_name: "Sam Park",
+          status: "needs_manual_review",
+          score: null,
+          band: null,
+          cv_status: "needs_review",
+          experience_years: null,
+        }),
+      ]),
+      unranked: group([
+        candidate({ full_name: "Casey Reed", status: "pending", score: null, band: null }),
+      ]),
+      advisory_note: ADVISORY,
+      ...over,
+    },
+    response: { status: 200 },
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  url.search = "";
+  getJob.mockResolvedValue({
+    data: { id: "job-1", title: "Senior Backend Engineer" },
+    response: { status: 200 },
+  });
+});
+
+describe("RankedCandidates (F-14)", () => {
+  it("shows score and band with the L-18 wording, rounded down, with no percent sign", async () => {
+    getRankedCandidates.mockResolvedValue(response());
+    const { container } = render(<RankedCandidates jobId="job-1" />);
+
+    const ranked = await screen.findByRole("region", { name: /^Ranked$/ });
+    const rows = within(ranked).getAllByRole("row").slice(1);
+    expect(rows[0]).toHaveTextContent("#1");
+    expect(rows[0]).toHaveTextContent("Alex Mercer");
+    expect(rows[0]).toHaveTextContent("88·Strong match");
+    expect(rows[1]).toHaveTextContent("69·Moderate match");
+    expect(rows[2]).toHaveTextContent("41·Weak match");
+    expect(rows[0]).toHaveTextContent("Applied");
+    expect(rows[0]).toHaveTextContent("Parsed");
+    expect(container.textContent).not.toContain("%");
+  });
+
+  it("puts failed and needs-review CVs in their own group with a count and no score", async () => {
+    getRankedCandidates.mockResolvedValue(response());
+    render(<RankedCandidates jobId="job-1" />);
+
+    const review = await screen.findByRole("region", { name: /Needs manual review/ });
+    expect(within(review).getByLabelText("2 candidates")).toBeInTheDocument();
+    expect(within(review).getByText("Riley Fox")).toBeInTheDocument();
+    expect(within(review).getByText("Failed")).toBeInTheDocument();
+    expect(within(review).getByText("Needs review")).toBeInTheDocument();
+    expect(within(review).queryByText(/match/)).not.toBeInTheDocument();
+
+    const strip = screen.getByRole("navigation", { name: "Candidate groups" });
+    expect(within(strip).getByRole("link", { name: /Needs manual review\s*2/ })).toHaveAttribute(
+      "href",
+      "#needs-review"
+    );
+  });
+
+  it("labels the list advisory and shows the API's note verbatim", async () => {
+    getRankedCandidates.mockResolvedValue(response());
+    render(<RankedCandidates jobId="job-1" />);
+
+    expect(await screen.findByRole("note", { name: "About these scores" })).toHaveTextContent(
+      ADVISORY
+    );
+    expect(screen.getByText("Advisory")).toBeInTheDocument();
+    expect(await screen.findAllByText("Senior Backend Engineer")).not.toHaveLength(0);
+  });
+
+  it("keeps the advisory label while loading", () => {
+    getRankedCandidates.mockReturnValue(new Promise(() => {}));
+    render(<RankedCandidates jobId="job-1" />);
+    expect(screen.getByText("Advisory")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Loading ranked candidates" })).toBeInTheDocument();
+  });
+
+  it("shows an error with retry, and keeps the advisory label", async () => {
+    getRankedCandidates.mockResolvedValueOnce({
+      error: { detail: "Boom" },
+      response: { status: 500 },
+    });
+    getRankedCandidates.mockResolvedValueOnce(response());
+    render(<RankedCandidates jobId="job-1" />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load the ranked list");
+    expect(screen.getByText("Advisory")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /try again|retry/i }));
+    expect(await screen.findByText("Alex Mercer")).toBeInTheDocument();
+    expect(getRankedCandidates).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows not found for a 404 and a permission message for a 403", async () => {
+    getRankedCandidates.mockResolvedValue({
+      error: { detail: "Job not found" },
+      response: { status: 404 },
+    });
+    const { unmount } = render(<RankedCandidates jobId="job-1" />);
+    expect(await screen.findByText("Job not found")).toBeInTheDocument();
+    unmount();
+
+    getRankedCandidates.mockResolvedValue({
+      error: { detail: "Forbidden" },
+      response: { status: 403 },
+    });
+    render(<RankedCandidates jobId="job-1" />);
+    expect(await screen.findByText("You can't see this list")).toBeInTheDocument();
+  });
+
+  it("shows an empty state when the job has no candidates", async () => {
+    getRankedCandidates.mockResolvedValue(
+      response({ ranked: group([]), needs_manual_review: group([]), unranked: group([]) })
+    );
+    render(<RankedCandidates jobId="job-1" />);
+    expect(
+      await screen.findByText("No candidates have applied to this job yet")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("note", { name: "About these scores" })).toBeInTheDocument();
+  });
+
+  it("pages each group on its own and keeps the others' pages in the URL", async () => {
+    url.search = "review_page=2";
+    const base = response();
+    getRankedCandidates.mockResolvedValue({
+      ...base,
+      data: {
+        ...base.data,
+        ranked: group(base.data.ranked.items, {
+          total_items: 45,
+          total_pages: 3,
+          has_next: true,
+        }),
+        needs_manual_review: group(base.data.needs_manual_review.items, {
+          page: 2,
+          total_items: 22,
+          total_pages: 2,
+          has_prev: true,
+        }),
+      },
+    });
+    render(<RankedCandidates jobId="job-1" />);
+
+    await waitFor(() =>
+      expect(getRankedCandidates).toHaveBeenCalledWith("job-1", {
+        ranked_page: 1,
+        review_page: 2,
+        unranked_page: 1,
+        per_page: 20,
+      })
+    );
+    const ranked = await screen.findByRole("region", { name: /^Ranked$/ });
+    await userEvent.click(within(ranked).getByRole("button", { name: /next/i }));
+    expect(push).toHaveBeenCalledWith("/jobs/job-1/candidates?ranked_page=2&review_page=2", {
+      scroll: false,
+    });
+  });
+
+  it("uses none of the words L-18 rules out near a score", async () => {
+    getRankedCandidates.mockResolvedValue(response());
+    const { container } = render(<RankedCandidates jobId="job-1" />);
+    await screen.findByText("Alex Mercer");
+
+    // Only this page's own copy is checked. The advisory note and the band help are reviewed
+    // templates shown verbatim (they say what the score is *not*), and "Failed" is the CV parse
+    // status, which is about the file rather than the score.
+    const text = (container.textContent ?? "")
+      .replace(ADVISORY, "")
+      .replace(BAND_HELP, "")
+      .replace(/Failed/g, "")
+      .toLowerCase();
+    for (const word of [
+      "chance",
+      "pass",
+      "qualified",
+      "recommended",
+      "reject ",
+      "approve",
+      "likely",
+      "probability",
+      "best candidate",
+      "top talent",
+      "unfit",
+      "the ai decided",
+      "%",
+    ]) {
+      expect(text).not.toContain(word);
+    }
+    expect(text).not.toMatch(/\bfail\b/);
+  });
+});
