@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { mockCandidates, mockCvDocuments } from "@/mocks/fixtures/candidates";
 import { mockApplications } from "@/mocks/fixtures/applications";
 import { mockJobs, mockPipelineStages } from "@/mocks/fixtures/jobs";
+import { EXAMPLE_SCORE } from "@/components/scoring/score-fixture.test-utils";
 
 const {
   getCandidate,
@@ -12,9 +13,15 @@ const {
   getJobStages,
   listCandidateCvDocuments,
   getCandidateCvDocument,
+  getApplicationScore,
+  updateApplicationStage,
+  listRejectionReasons,
   download,
   toast,
 } = vi.hoisted(() => ({
+  getApplicationScore: vi.fn(),
+  updateApplicationStage: vi.fn(),
+  listRejectionReasons: vi.fn(),
   getCandidate: vi.fn(),
   listApplications: vi.fn(),
   getJob: vi.fn(),
@@ -34,10 +41,9 @@ vi.mock("@/api", () => ({
   downloadCandidateCV: download,
   getCandidateCvDocument,
   retryCandidateCvExtraction: vi.fn(),
-  getApplicationScore: vi.fn(async () => ({
-    error: { detail: "Not found" },
-    response: { status: 404 },
-  })),
+  getApplicationScore,
+  updateApplicationStage,
+  listRejectionReasons,
 }));
 vi.mock("@/components/ui/toast", () => ({ toast }));
 vi.mock("@/providers/session-provider", () => ({ useSession: () => ({ can: () => true }) }));
@@ -57,6 +63,73 @@ beforeEach(() => {
   getJob.mockImplementation(async (id: string) => ok(mockJobs.find((j) => j.id === id)));
   getJobStages.mockResolvedValue(ok(mockPipelineStages));
   listCandidateCvDocuments.mockResolvedValue(ok(alexCvs));
+  getApplicationScore.mockResolvedValue({
+    error: { detail: "Not found" },
+    response: { status: 404 },
+  });
+  listRejectionReasons.mockResolvedValue(
+    ok([
+      { code: "relevant_experience", label: "Insufficient relevant experience" },
+      { code: "other", label: "Other" },
+    ])
+  );
+});
+
+describe("Stage controls on the profile (F-16)", () => {
+  const app = () => alexApps[0];
+  const jobTitle = () => mockJobs.find((j) => j.id === app().job_id)!.title;
+  const stageNamed = (name: string) => mockPipelineStages.find((s) => s.name === name)!;
+
+  it("moves an application to another stage", async () => {
+    updateApplicationStage.mockResolvedValue(
+      ok({ ...app(), stage_id: stageNamed("Interview").id, status: "active" })
+    );
+    const user = userEvent.setup();
+    render(<CandidateProfile id={alex.id} />);
+
+    const select = await screen.findByRole("combobox", { name: `Stage for ${jobTitle()}` });
+    await user.selectOptions(select, stageNamed("Interview").id);
+    expect(select).toHaveValue(stageNamed("Interview").id);
+    await waitFor(() =>
+      expect(updateApplicationStage).toHaveBeenCalledWith(app().id, {
+        stage_id: stageNamed("Interview").id,
+        reason: null,
+        note: null,
+      })
+    );
+    await waitFor(() => expect(select).toBeEnabled());
+    expect(select).toHaveValue(stageNamed("Interview").id);
+  });
+
+  it("rejects with a reason, then locks the stage and shows the reason's label", async () => {
+    updateApplicationStage.mockResolvedValue(
+      ok({
+        ...app(),
+        stage_id: stageNamed("Rejected").id,
+        status: "rejected",
+        rejection_reason: "relevant_experience",
+      })
+    );
+    const user = userEvent.setup();
+    render(<CandidateProfile id={alex.id} />);
+
+    const select = await screen.findByRole("combobox", { name: `Stage for ${jobTitle()}` });
+    await user.selectOptions(select, stageNamed("Rejected").id);
+    const dialog = await screen.findByRole("dialog", { name: "Reject Alex Mercer" });
+    await user.click(
+      await within(dialog).findByRole("radio", { name: "Insufficient relevant experience" })
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Reject Alex Mercer" }));
+
+    const applications = within(screen.getByRole("region", { name: "Applications" }));
+    await waitFor(() =>
+      expect(
+        applications.queryByRole("combobox", { name: `Stage for ${jobTitle()}` })
+      ).not.toBeInTheDocument()
+    );
+    expect(await applications.findByText("Reason: Insufficient relevant experience")).toBeVisible();
+    expect(applications.getAllByText("Rejected").length).toBeGreaterThan(0);
+  });
 });
 
 describe("CandidateProfile", () => {
@@ -124,6 +197,38 @@ describe("CandidateProfile", () => {
     expect(parsed.getAllByText("Backend Software Engineer").length).toBeGreaterThan(0);
     expect(parsed.getByText("FastAPI")).toBeInTheDocument();
     expect(parsed.getByText(/read-only/i)).toBeInTheDocument();
+  });
+
+  it("opens the score explanation for an application, using the score it already loaded", async () => {
+    const app = alexApps[0];
+    getApplicationScore.mockImplementation(async (id: string) =>
+      id === app.id
+        ? ok({ ...EXAMPLE_SCORE, application_id: app.id })
+        : { error: { detail: "Not found" }, response: { status: 404 } }
+    );
+    const user = userEvent.setup();
+    render(<CandidateProfile id={alex.id} />);
+
+    const applications = within(await screen.findByRole("region", { name: "Applications" }));
+    const trigger = await applications.findByRole("button", {
+      name: `Why this score: ${mockJobs[0].title}`,
+    });
+    const calls = getApplicationScore.mock.calls.length;
+    await user.click(trigger);
+
+    const dialog = await screen.findByRole("dialog", { name: "Score explanation" });
+    expect(dialog).toHaveAccessibleDescription(new RegExp(`Alex Mercer · ${mockJobs[0].title}`));
+    expect(await within(dialog).findByRole("meter", { name: "Skills" })).toBeInTheDocument();
+    expect(within(dialog).getByText("k8s")).toBeInTheDocument();
+    expect(getApplicationScore.mock.calls.length).toBe(calls);
+    expect(within(dialog).getByRole("link", { name: "Open ranked list" })).toHaveAttribute(
+      "href",
+      `/jobs/${app.job_id}/candidates`
+    );
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(trigger).toHaveFocus());
   });
 
   it("shows a loading state first", () => {

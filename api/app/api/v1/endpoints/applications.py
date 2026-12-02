@@ -233,9 +233,7 @@ def get_application_score(
     db: Session = Depends(get_tenant_db),
     current_user: User = Depends(get_current_user),
 ) -> ScoreResponse:
-    score = get_score_detail(
-        db, current_user.org_id, id, viewer=current_user.role not in ("admin", "recruiter")
-    )
+    score = get_score_detail(db, current_user.org_id, id)
     if score is None:
         raise _not_found("Application", id)
     return score

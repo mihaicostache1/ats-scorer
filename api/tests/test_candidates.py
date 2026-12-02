@@ -182,7 +182,7 @@ async def test_candidate_roles(
     create_user: Callable[..., User],
     login_as: Callable[[User], None],
 ) -> None:
-    """Viewers are read-only, and only admins may delete."""
+    """Viewers cannot read candidates outside their shortlist or make writes."""
     recruiter = create_user("recruiter")
     viewer = create_user("viewer", org_id=recruiter.org_id)
 
@@ -194,8 +194,8 @@ async def test_candidate_roles(
     login_as(viewer)
     listing = await async_client.get(CANDIDATES_URL)
     assert listing.status_code == 200
-    assert [item["id"] for item in listing.json()["items"]] == [candidate["id"]]
-    assert (await async_client.get(candidate_url)).status_code == 200
+    assert listing.json()["items"] == []
+    assert (await async_client.get(candidate_url)).status_code == 404
 
     writes = [
         await async_client.post(CANDIDATES_URL, json={**CANDIDATE_PAYLOAD, "email": "v@x.io"}),
@@ -204,6 +204,7 @@ async def test_candidate_roles(
     ]
     assert [r.status_code for r in writes] == [403] * len(writes)
 
+    login_as(recruiter)
     assert (await async_client.get(candidate_url)).json() == candidate
     assert [e.action for e in _candidate_events(committed_db, candidate["id"])] == [
         "create_candidate"

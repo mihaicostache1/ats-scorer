@@ -817,6 +817,76 @@ paths:
               schema:
                 $ref: '#/components/schemas/DetailError'
 
+  /jobs/{id}/shortlist:
+    get:
+      summary: List a job's shortlisted candidates
+      description: Returns the ranked, review and unranked groups for screening, interview, offer and hired applications.
+      operationId: getJobShortlist
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UUIDPathParam'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: The job shortlist, grouped by scoring status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RankedCandidatesResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+  /jobs/{id}/compare:
+    get:
+      summary: Compare two or three applications for a job
+      description: Returns redacted qualifications and numeric score components in request order. Viewers can compare shortlisted applications.
+      operationId: compareJobApplications
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UUIDPathParam'
+        - name: application_ids
+          in: query
+          required: true
+          style: form
+          explode: true
+          schema:
+            type: array
+            minItems: 2
+            maxItems: 3
+            uniqueItems: true
+            items:
+              type: string
+              format: uuid
+      responses:
+        '200':
+          description: Redacted qualifications and score breakdowns
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationComparison'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '422':
+          description: Supply two or three distinct application UUIDs
+
   /candidates:
     get:
       summary: List Candidates
@@ -1002,7 +1072,7 @@ paths:
   /candidates/{id}:
     get:
       summary: Get Candidate Details
-      description: Retrieve a candidate profile.
+      description: Retrieve a candidate profile. Viewers can read candidates with a shortlisted application in their organization.
       operationId: getCandidate
       security:
         - CookieAuth: []
@@ -1103,6 +1173,38 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CandidateExport'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+
+  /candidates/{id}/similar:
+    get:
+      summary: Find similar candidates in the organization
+      description: Admin or recruiter only. Returns nearest candidates with current embeddings, or an empty list when the source has no current usable embedding.
+      operationId: listSimilarCandidates
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UUIDPathParam'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+      responses:
+        '200':
+          description: Nearest candidates in descending cosine similarity
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SimilarCandidate'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
@@ -3572,6 +3674,89 @@ components:
           $ref: '#/components/schemas/RankedCandidatesPage'
         unranked:
           $ref: '#/components/schemas/RankedCandidatesPage'
+        advisory_note:
+          type: string
+
+    SimilarCandidate:
+      type: object
+      required: [candidate_id, full_name, similarity, shared_skills]
+      properties:
+        candidate_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        similarity:
+          type: number
+          minimum: -1
+          maximum: 1
+        shared_skills:
+          type: array
+          items:
+            type: string
+
+    CompareScoreComponent:
+      type: object
+      required: [name, score, weight, contribution]
+      properties:
+        name:
+          type: string
+          enum: [skill_overlap, embedding_similarity, experience_fit, title_similarity, text_similarity]
+        score:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 100
+        weight:
+          type: number
+          minimum: 0
+          maximum: 1
+        contribution:
+          type: number
+          minimum: 0
+          maximum: 100
+
+    ComparedApplication:
+      type: object
+      required: [application_id, skills, experience_years, status, score, band, model_version, computed_at, components]
+      properties:
+        application_id:
+          type: string
+          format: uuid
+        skills:
+          type: array
+          items:
+            type: string
+        experience_years:
+          type: [number, 'null']
+          minimum: 0
+        status:
+          type: string
+          enum: [scored, needs_manual_review, pending, rescoring]
+        score:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 100
+        band:
+          type: [string, 'null']
+          enum: [strong, moderate, weak, null]
+        model_version:
+          type: [string, 'null']
+        computed_at:
+          type: [string, 'null']
+          format: date-time
+        components:
+          type: array
+          items:
+            $ref: '#/components/schemas/CompareScoreComponent'
+
+    ApplicationComparison:
+      type: object
+      required: [items, advisory_note]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComparedApplication'
         advisory_note:
           type: string
 
