@@ -85,11 +85,14 @@ export function AcceptInviteForm() {
   const [outcome, setOutcome] = React.useState<"form" | "invalid" | "success">("form");
 
   React.useEffect(() => {
+    // Only once the token has been read. On a full page load the first (hydration) render has no
+    // hash yet, and stripping it then would leave nothing to read: every link looked expired.
+    if (token === undefined) return;
     // Keep the secret out of history, bookmarks and over-the-shoulder glances.
     if (window.location.hash) {
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
     }
-  }, []);
+  }, [token]);
 
   if (token === undefined) return <CheckingInvite />;
   if (token === null || outcome === "invalid") return <InvalidInvite />;
