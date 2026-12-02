@@ -210,6 +210,17 @@ export function downloadCandidateCV(id: string, cvId: string) {
   });
 }
 
+// ─── Audit log (B-26, admins only) ────────────────────────────────────────────
+
+export function listAuditEvents(query?: operations["listAuditEvents"]["parameters"]["query"]) {
+  return apiClient.GET("/audit/events", { params: { query } });
+}
+
+/** Every matching row as CSV. The export is itself recorded in the audit log. */
+export function exportAuditEvents(query?: operations["exportAuditEvents"]["parameters"]["query"]) {
+  return apiClient.GET("/audit/events/export", { params: { query }, parseAs: "blob" });
+}
+
 // ─── Applications ─────────────────────────────────────────────────────────────
 
 export function listApplications(params?: {
