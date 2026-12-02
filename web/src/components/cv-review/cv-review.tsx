@@ -561,7 +561,7 @@ function ReviewEditor({
 
             <div className="min-h-0 flex-1 overflow-y-auto">
               <div className="space-y-5 px-4 pt-5 sm:px-6 lg:px-8">
-                <PossibleDuplicates matches={matches} />
+                <PossibleDuplicates matches={matches} candidateId={candidate.id} />
                 {!canEdit && (
                   <Banner tone="info" icon={Lock}>
                     You can look at this CV and its parsed fields, but your role can&apos;t change

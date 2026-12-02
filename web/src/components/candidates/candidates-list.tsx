@@ -2,8 +2,9 @@
 
 import * as React from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { SearchX, Users } from "lucide-react";
+import { SearchX, UserPlus, Users } from "lucide-react";
 
+import { Can } from "@/components/auth/can";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorState } from "@/components/common/error-state";
 import { Pagination } from "@/components/common/pagination";
@@ -11,6 +12,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { buildUrl, parsePositiveInt } from "@/lib/url-state";
+import { AddCandidateDialog } from "./add-candidate-dialog";
 import { CandidatesTable } from "./candidates-table";
 import { CandidatesToolbar } from "./candidates-toolbar";
 import { CANDIDATE_PAGE_SIZE, useCandidates } from "./use-candidates";
@@ -42,6 +44,15 @@ export function CandidatesList() {
   const page = parsePositiveInt(searchParams.get("page"));
 
   const { state, refetch } = useCandidates({ q, page });
+  const [adding, setAdding] = React.useState(false);
+  const addButton = (
+    <Can action="candidate:write">
+      <Button type="button" aria-haspopup="dialog" onClick={() => setAdding(true)}>
+        <UserPlus aria-hidden="true" />
+        Add candidate
+      </Button>
+    </Can>
+  );
 
   const go = React.useCallback(
     (next: { q?: string; page?: number }, mode: "push" | "replace" = "push") => {
@@ -107,6 +118,7 @@ export function CandidatesList() {
       icon={Users}
       title="No candidates yet"
       description="Candidates appear here once they are added to your organization."
+      action={addButton}
       className="border-0"
     />
   );
@@ -115,6 +127,7 @@ export function CandidatesList() {
     <div className="space-y-6">
       <PageHeader
         title="Candidates"
+        actions={addButton}
         description="Everyone in your organization. Open a profile to see their applications, CVs and parsed details."
       >
         <CandidatesToolbar
@@ -152,6 +165,8 @@ export function CandidatesList() {
           )}
         </div>
       )}
+
+      <AddCandidateDialog open={adding} onOpenChange={setAdding} onCreated={refetch} />
 
       {/* Announces result changes to screen readers. */}
       <p className="sr-only" aria-live="polite">

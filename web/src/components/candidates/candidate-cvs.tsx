@@ -8,7 +8,7 @@ import { CvDropzone } from "./cv-dropzone";
 import { CvRow } from "./cv-row";
 import { CvUploadItem } from "./cv-upload-item";
 import { describeCvStatus, isReviewable, type CvDocument } from "./cv-status";
-import type { PossibleDuplicate } from "./possible-duplicates";
+import { PossibleDuplicates, type PossibleDuplicate } from "./possible-duplicates";
 import { ProfileSection, SectionBody, SectionEmpty } from "./profile-section";
 import { unwrap, useResource } from "./use-resource";
 import { useCvUploads } from "./use-cv-uploads";
@@ -44,23 +44,36 @@ export function CandidateCvs({
   const [added, setAdded] = React.useState<CvDocument[]>([]);
   const [updates, setUpdates] = React.useState<Record<string, CvDocument>>({});
   const [announcement, setAnnouncement] = React.useState("");
+  // F-21: possible duplicates reported for this visit's uploads, shown where the file went in.
+  const [uploadMatches, setUploadMatches] = React.useState<PossibleDuplicate[]>([]);
+  const report = React.useCallback(
+    (matches: PossibleDuplicate[]) => {
+      setUploadMatches(matches);
+      onParsedMatches?.(matches);
+    },
+    [onParsedMatches]
+  );
 
   const handleUpdate = React.useCallback(
     (next: CvDocument, previous: CvDocument) => {
       setUpdates((current) => ({ ...current, [next.id]: next }));
       const matches = isReviewable(next.status) ? next.possible_duplicates : undefined;
-      if (matches) onParsedMatches?.(matches);
+      if (matches) report(matches);
       if (changedMeaningfully(previous, next)) {
         const warning = matches?.length ? " Possible duplicates found." : "";
         setAnnouncement(`${next.original_filename}: ${describeCvStatus(next)}${warning}`);
       }
     },
-    [onParsedMatches]
+    [report]
   );
 
   const uploads = useCvUploads({
     candidateId,
-    onUploaded: (cv) => setAdded((current) => [cv, ...current]),
+    onUploaded: (cv) => {
+      setAdded((current) => [cv, ...current]);
+      // The upload's own answer already lists matches (B-16); parsing may refine them.
+      if (cv.possible_duplicates) report(cv.possible_duplicates);
+    },
     announce: setAnnouncement,
   });
 
@@ -73,6 +86,13 @@ export function CandidateCvs({
       <Can action="candidate:write">
         <CvDropzone onFile={uploads.start} />
       </Can>
+
+      <PossibleDuplicates
+        matches={uploadMatches}
+        candidateId={candidateId}
+        title="Possible duplicate found after upload"
+        className="my-3"
+      />
 
       <SectionBody state={state} label="CVs" onRetry={refetch}>
         {(fetched) => {
