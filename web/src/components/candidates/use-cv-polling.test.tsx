@@ -73,13 +73,23 @@ describe("useCvPolling", () => {
     expect(getCandidateCvDocument).toHaveBeenCalledTimes(2);
   });
 
-  it.each(["extracted", "needs_review", "failed"] as const)("stops on %s", async (status) => {
+  it.each(["parsed", "needs_review", "failed"] as const)("stops on %s", async (status) => {
     getCandidateCvDocument.mockResolvedValue(ok(doc(status)));
     render(<Harness initial={doc("queued")} />);
     await advance(1000);
     expect(state()).toBe(`idle:${status}`);
     await advance(60_000);
     expect(getCandidateCvDocument).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps asking past extracted, until the parser has finished", async () => {
+    getCandidateCvDocument
+      .mockResolvedValueOnce(ok(doc("extracted")))
+      .mockResolvedValue(ok(doc("needs_review")));
+    render(<Harness initial={doc("queued")} />);
+    await advance(60_000);
+    expect(getCandidateCvDocument).toHaveBeenCalledTimes(2);
+    expect(state()).toBe("idle:needs_review");
   });
 
   it("does not ask at all for a CV that is already in a final state", async () => {

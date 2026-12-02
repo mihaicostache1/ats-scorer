@@ -15,7 +15,7 @@ from app.models.candidate_retention_extension import CandidateRetentionExtension
 from app.models.organization import Organization
 from app.schemas.application import ApplicationStatus
 from app.schemas.pagination import PaginationMeta
-from app.schemas.retention import RetentionCandidate, RetentionReview
+from app.schemas.retention import RetentionCandidate, RetentionDeadline, RetentionReview
 
 _CLOSED_STATUSES = (
     ApplicationStatus.HIRED,
@@ -92,11 +92,25 @@ def list_due_candidates(
     )
 
 
+def list_overdue_candidates(
+    db: Session, org: Organization, cutoff: datetime
+) -> list[RetentionDeadline]:
+    due = _due_candidates(org, cutoff)
+    rows = db.execute(
+        due.with_only_columns(
+            due.selected_columns.candidate_id, due.selected_columns.deletion_due_at
+        )
+    ).mappings()
+    return [RetentionDeadline.model_validate(row) for row in rows]
+
+
 def lock_reviewed_candidates(
     db: Session,
     org: Organization,
     candidate_ids: list[uuid.UUID],
     through: datetime,
+    *,
+    require_all_due: bool = True,
 ) -> tuple[dict[uuid.UUID, RetentionCandidate], set[uuid.UUID]]:
     # FOR UPDATE also conflicts with the FK lock used when starting a new application.
     locked = set(
@@ -111,6 +125,6 @@ def lock_reviewed_candidates(
         row.candidate_id: RetentionCandidate.model_validate(row)
         for row in db.execute(_due_candidates(org, through, sorted(locked))).mappings()
     }
-    if locked != due.keys():
+    if require_all_due and locked != due.keys():
         raise HTTPException(409, "A candidate is no longer due in the selected retention window.")
     return due, set(candidate_ids) - locked

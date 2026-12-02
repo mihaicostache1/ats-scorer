@@ -16,7 +16,6 @@ from app.models.candidate import Candidate
 from app.models.candidate_deletion import CandidateDeletion
 from app.models.consent_record import ConsentRecord
 from app.models.cv_document import CvDocument
-from app.models.user import User
 from app.schemas.candidate import DeletionStatus
 from app.services.audit_service import log_audit_event
 from app.services.storage import Storage, get_storage
@@ -35,10 +34,14 @@ def get_candidate_deletion(
 
 
 def request_candidate_deletion(
-    db: Session, admin: User, candidate_id: uuid.UUID, *, request: Request | None = None
+    db: Session,
+    org_id: uuid.UUID,
+    candidate_id: uuid.UUID,
+    *,
+    actor_id: uuid.UUID | None,
+    request: Request | None = None,
 ) -> CandidateDeletion | None:
-    """Remove database data and save the pending file keys in the same transaction."""
-    org_id = admin.org_id
+    """Erase a tenant's candidate in a transaction. A null actor denotes a system job."""
     candidate = db.scalar(
         select(Candidate)
         .where(Candidate.org_id == org_id, Candidate.id == candidate_id)
@@ -93,7 +96,7 @@ def request_candidate_deletion(
         action="delete_candidate",
         target_entity="candidate",
         target_id=candidate_id,
-        user_id=admin.id,
+        user_id=actor_id,
         details={"applications_deleted": len(applications), "cv_files_scheduled": len(keys)},
         request=request,
     )

@@ -48,6 +48,12 @@ class RejectionReason(BaseModel):
     label: str
 
 
+class UpdateHumanOnlyAssessmentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    human_only_assessment: bool = Field(strict=True)
+
+
 class ApplicationResponse(BaseModel):
     """Schema for a single application returned in the API."""
 
@@ -58,6 +64,9 @@ class ApplicationResponse(BaseModel):
     stage_id: uuid.UUID
     status: str
     rejection_reason: str | None
+    human_only_assessment: bool = False
+    human_only_recorded_by: uuid.UUID | None = None
+    human_only_recorded_at: datetime | None = None
     applied_at: datetime
     updated_at: datetime
 

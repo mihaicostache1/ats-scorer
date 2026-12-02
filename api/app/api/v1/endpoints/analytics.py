@@ -8,7 +8,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.dependencies import get_current_admin, get_tenant_db
+from app.core.dependencies import get_tenant_db
+from app.core.rate_limit import RATE_LIMIT_RESPONSES, limit_export
 from app.models.decision_event import DecisionEvent
 from app.models.user import User
 from app.schemas.decision_event import DecisionEventExport, PaginatedDecisionEvents
@@ -26,14 +27,17 @@ def _pseudonym(org_id: uuid.UUID, entity: str, raw_id: uuid.UUID) -> uuid.UUID:
 
 
 @router.get(
-    "/decision-events", summary="Export decision events", operation_id="exportDecisionEvents"
+    "/decision-events",
+    summary="Export decision events",
+    operation_id="exportDecisionEvents",
+    responses=RATE_LIMIT_RESPONSES,
 )
 def export_decision_events(
     request: Request,
     response: Response,
     page: int = Query(1, ge=1),
     per_page: int = Query(100, ge=1, le=100),
-    admin: User = Depends(get_current_admin),
+    admin: User = Depends(limit_export),
     db: Session = Depends(get_tenant_db),
 ) -> PaginatedDecisionEvents:
     tenant = DecisionEvent.org_id == admin.org_id

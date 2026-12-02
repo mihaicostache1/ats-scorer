@@ -16,6 +16,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(url.search),
 }));
 vi.mock("@/api", () => ({ listCandidates }));
+vi.mock("@/providers/session-provider", () => ({ useSession: () => ({ can: () => true }) }));
 
 import { CandidatesList } from "./candidates-list";
 

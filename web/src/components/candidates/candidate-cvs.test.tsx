@@ -401,3 +401,41 @@ describe("CandidateCvs: list", () => {
     expect(within(items[1]).getByText("old.pdf")).toBeInTheDocument();
   });
 });
+
+describe("Possible duplicates after an upload (F-21)", () => {
+  const match = {
+    candidate_id: "cand-9",
+    full_name: "Alex Mercer",
+    matched_on: ["email"],
+    name_similarity: null,
+  };
+
+  it("shows the matches the upload reports at once, and merges nothing", async () => {
+    listCandidateCvDocuments.mockResolvedValue(ok([]));
+    uploadCandidateCvWithProgress.mockResolvedValue({
+      ok: true,
+      data: make({ possible_duplicates: [match] as CvDocument["possible_duplicates"] }),
+    });
+    getCandidateCvDocument.mockReturnValue(new Promise(() => {}));
+    const onParsedMatches = vi.fn();
+    const user = userEvent.setup();
+    const { container } = render(
+      <CandidateCvs candidateId={CANDIDATE} onParsedMatches={onParsedMatches} />
+    );
+    await screen.findByText("No CVs uploaded yet.");
+    await user.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, pdf());
+
+    const banner = within(
+      await screen.findByRole("region", { name: "Possible duplicate found after upload" })
+    );
+    expect(banner.getByRole("link", { name: "Alex Mercer" })).toHaveAttribute(
+      "href",
+      "/candidates/cand-9"
+    );
+    expect(banner.getByText("Same email")).toBeInTheDocument();
+    expect(banner.getByRole("button", { name: "Compare with Alex Mercer" })).toBeInTheDocument();
+    expect(banner.queryByRole("button", { name: /merge|delete|replace/i })).toBeNull();
+    expect(onParsedMatches).toHaveBeenCalledWith([match]);
+    expect(screen.getByText(/Possible duplicates found\./)).toBeInTheDocument();
+  });
+});
