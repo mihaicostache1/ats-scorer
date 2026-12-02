@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Briefcase, Info, ListOrdered, Pencil } from "lucide-react";
+import { Briefcase, Info, ListOrdered, Pencil, Users } from "lucide-react";
 
 import { Can } from "@/components/auth/can";
 import { EmptyState } from "@/components/common/empty-state";
@@ -126,6 +126,14 @@ function JobDetailView({
         }
         actions={
           <>
+            {/* F-19: read-only, so every role gets it. */}
+            <Link
+              href={`/jobs/${job.id}/shortlist`}
+              className={buttonVariants({ variant: "outline" })}
+            >
+              <Users aria-hidden="true" />
+              Shortlist
+            </Link>
             <Can action="candidate:read">
               <Link href={`/jobs/${job.id}/candidates`} className={buttonVariants()}>
                 <ListOrdered aria-hidden="true" />

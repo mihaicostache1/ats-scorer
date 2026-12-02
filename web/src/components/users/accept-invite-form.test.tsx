@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 
 const { acceptInvitation } = vi.hoisted(() => ({ acceptInvitation: vi.fn() }));
 
@@ -227,5 +229,25 @@ describe("AcceptInviteForm", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent(/can't reach the server/i);
       expect(screen.getByLabelText("Your name")).toHaveValue("Fresh Face");
     });
+  });
+});
+
+describe("AcceptInviteForm on a full page load", () => {
+  // The server never sees the fragment, so the first browser render hydrates without it. The token
+  // must still be read before the fragment is stripped from the address bar.
+  it("reads the token during hydration, then removes it from the address bar", async () => {
+    window.history.replaceState(null, "", "/accept-invite");
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(<AcceptInviteForm />);
+    document.body.appendChild(container);
+    openLink("#token=fresh-token");
+
+    const root = await act(async () => hydrateRoot(container, <AcceptInviteForm />));
+    expect(await screen.findByLabelText("Your name")).toBeInTheDocument();
+    expect(screen.queryByText("This invitation link has expired")).not.toBeInTheDocument();
+    expect(window.location.hash).toBe("");
+
+    act(() => root.unmount());
+    container.remove();
   });
 });

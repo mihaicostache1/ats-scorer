@@ -65,6 +65,8 @@ export const SEGMENT_LABELS: Record<string, string> = {
   new: "New job",
   edit: "Edit",
   candidates: "Candidates",
+  shortlist: "Shortlist",
+  compare: "Compare",
   review: "CV review",
   users: "Team",
   dev: "Developer",
