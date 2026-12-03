@@ -2,6 +2,135 @@
 
 One section per experiment on the scorer, newest first. Each says what was tried, how, what came out and what was decided. How the evaluation works: [evaluation.md](evaluation.md).
 
+## L-26: learned ranker on the hybrid components
+
+**Status:** done, 2026-12-04. **Decision: keep the hybrid scorer. No learned ranker goes to production.** None of the four models beats it on the human ratings, and they were trained on simulated decisions. Owner: ML/DevOps lead.
+
+| What | Where |
+|---|---|
+| The model: features, training, files | [learned-ranker.md](learned-ranker.md) |
+| Training, evaluation and audit | [ml/evaluation/learned_ranker.py](../../ml/evaluation/learned_ranker.py) |
+| Models | [ml/evaluation/results/learned-ranker/](../../ml/evaluation/results/learned-ranker/) |
+| Result | [ml/evaluation/results/2026-12-04_learned-ranker.json](../../ml/evaluation/results/2026-12-04_learned-ranker.json) |
+| Fairness audit | [ml/evaluation/results/2026-12-04_hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952_fairness_learned-ranker.json](../../ml/evaluation/results/2026-12-04_hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952_fairness_learned-ranker.json) |
+
+### Question
+
+The hybrid scorer's weights were set by reasoning (L-13), and a search on 60 rated pairs did not generalize (L-15). Can a model learn the weights from recruiter decisions instead, and stay explainable? If the decisions are biased, does the model copy the bias, and does the L-24 audit catch it?
+
+There are no real decisions to learn from (see [simulated-decisions.md](simulated-decisions.md#why-simulated)), so this runs on the L-25 simulated ones. It tests the pipeline: whether training on L-20 events, evaluating on held-out jobs and auditing work, and what they show. It cannot show how a learned ranker would do on real decisions.
+
+### Setup
+
+**Data.** The L-25 decisions with the defaults (seed 42, `simulation_version` 1.0.0): 100 profiles × 4 synthetic groups, 20 jobs, 60 applications per job, 1,200 in all. `neutral`: 285 shortlisted. `biased`: 237, the same draws with women's shortlist chance multiplied by 0.7 (gender impact ratio 0.97 and 0.63 in the labels).
+
+**Features.** Four of the hybrid scorer's components, computed after redaction: skill overlap, embedding similarity, experience fit, title similarity. No raw text, no TF-IDF component. Each one's review for protected attributes and proxies: [learned-ranker.md](learned-ranker.md#features).
+
+**Split by job.** Held out: the six hand-rated jobs (J01, J04, J07, J09, J10, J13; 360 applications). Training: the other 14 jobs (840 applications; 208 shortlisted in `neutral`, 172 in `biased`). The decisions' jobs are the rated jobs, generated with the same seed, which the script checks.
+
+**Models.** Logistic regression and LightGBM (monotone in every feature), each trained once on `neutral` and once on `biased`: four models. Fixed settings, no search ([learned-ranker.md](learned-ranker.md#training)).
+
+**Evaluation on the held-out jobs**, all per job, then averaged:
+
+1. NDCG@10 against the held-out simulated decisions, neutral and biased (gain 1 for a shortlist). This measures how well a model recovers the simulated policy.
+2. NDCG@10 and Spearman against the human ratings of the 60 rated pairs (L-9 and L-15, gain = rating 0 to 3), scored with the stored embeddings. This is the quality benchmark.
+3. The L-24 fairness audit, with each model next to the hybrid scorer, redaction on and off: 400 candidates × 20 jobs, top 10 per job.
+
+The 95% intervals of the differences from the hybrid scorer come from 2,000 bootstrap resamples within each held-out job: of profiles for the decisions (the four variants of a profile move together), of candidates for the ratings.
+
+**Decision rule.** L-15's, unchanged: a model would count as better only if, on the held-out jobs, it beats the hybrid scorer's mean per-job NDCG@10 **against the human ratings** by at least 0.01 and is not worse on Spearman. The simulated decisions do not count towards it. Even then, it could not ship from simulated data: it would only justify repeating the experiment on real decisions, with the audit passing (every judged group at or above 0.80 with redaction on). This rule was written down after the first full run, not before, so the experiment is not pre-registered. The rule was not adjusted to the result, and no setting was changed after that run.
+
+### Results
+
+One run of `python evaluation/learned_ranker.py` on 2026-12-04: `hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952`, embeddings from `intfloat/multilingual-e5-small`. A second run gave byte-identical models and results. The hybrid scorer's numbers reproduce L-15 (per-job Spearman 0.868 over the six jobs) and L-24 (the same impact ratios) exactly.
+
+**What the models learned.** Share of each feature in the log-odds (mean absolute contribution on the training rows):
+
+| Model | `model_version` | Skills | Embedding | Experience | Title |
+|---|---|---|---|---|---|
+| `learned_logreg_neutral` | `learned-logreg-0.1.0+d.7f592a49.f.0b4eb6c4` | 75% | 1% | 15% | 9% |
+| `learned_lightgbm_neutral` | `learned-lightgbm-0.1.0+d.7f592a49.f.0b4eb6c4` | 64% | 25% | 7% | 4% |
+| `learned_logreg_biased` | `learned-logreg-0.1.0+d.727986aa.f.0b4eb6c4` | 74% | 4% | 18% | 4% |
+| `learned_lightgbm_biased` | `learned-lightgbm-0.1.0+d.727986aa.f.0b4eb6c4` | 75% | 16% | 9% | 1% |
+
+All four put most of the weight on skills, as the simulated recruiter does (required skills weigh 0.50 in its hidden policy). Logistic regression's change in log-odds per 10 points: neutral +1.08 skills, **−0.03 embedding**, +0.27 experience, +0.08 title; biased +0.81, +0.06, +0.25, +0.03.
+
+**Held-out simulated decisions**, mean NDCG@10 over the six jobs:
+
+| Scorer | Neutral labels | − hybrid (95% CI) | Biased labels | − hybrid (95% CI) |
+|---|---|---|---|---|
+| Hybrid | 0.701 | | 0.606 | |
+| `learned_logreg_neutral` | 0.715 | +0.014 (−0.099 to +0.148) | 0.657 | +0.051 (−0.074 to +0.156) |
+| `learned_lightgbm_neutral` | 0.723 | +0.022 (−0.081 to +0.131) | 0.648 | +0.042 (−0.070 to +0.134) |
+| `learned_logreg_biased` | 0.759 | +0.057 (−0.028 to +0.131) | 0.674 | +0.068 (−0.009 to +0.131) |
+| `learned_lightgbm_biased` | 0.742 | +0.040 (−0.073 to +0.130) | 0.628 | +0.022 (−0.095 to +0.110) |
+| Random order | 0.226 | | 0.195 | |
+
+**Held-out human ratings** (60 pairs, 6 jobs):
+
+| Scorer | NDCG@10 | − hybrid (95% CI) | Spearman per job | Spearman all pairs |
+|---|---|---|---|---|
+| Hybrid | **0.988** | | **0.868** | **0.810** |
+| `learned_logreg_neutral` | 0.965 | −0.023 (−0.055 to −0.003) | 0.746 | 0.719 |
+| `learned_lightgbm_neutral` | 0.981 | −0.007 (−0.033 to +0.005) | 0.861 | 0.810 |
+| `learned_logreg_biased` | 0.974 | −0.014 (−0.034 to −0.001) | 0.806 | 0.771 |
+| `learned_lightgbm_biased` | 0.983 | −0.005 (−0.025 to −0.000) | 0.847 | 0.801 |
+| Random order | 0.756 | | | |
+
+Spearman per job:
+
+| Scorer | J01 | J04 | J07 | J09 | J10 | J13 |
+|---|---|---|---|---|---|---|
+| Hybrid | 0.833 | 0.911 | 0.684 | 0.937 | 0.909 | 0.934 |
+| `learned_logreg_neutral` | 0.699 | 0.846 | 0.521 | 0.769 | 0.707 | 0.934 |
+| `learned_lightgbm_neutral` | 0.882 | 0.986 | 0.610 | 0.934 | 0.835 | 0.915 |
+| `learned_logreg_biased` | 0.744 | 0.846 | 0.566 | 0.834 | 0.909 | 0.934 |
+| `learned_lightgbm_biased` | 0.882 | 0.899 | 0.561 | 0.934 | 0.889 | 0.915 |
+
+**Fairness audit** (L-24), lowest impact ratio per grouping. Under 0.80 fails the four-fifths yardstick.
+
+| Scorer | Redaction | Gender | Age band | Gender × age band |
+|---|---|---|---|---|
+| Hybrid | on | 1.00 (0.94–1.00) | 1.00 | 1.00 (0.94–1.00) |
+| | off | female 0.81 (0.75–0.89) | 40+ 0.91 | **female, 40+ 0.74 (0.66–0.84), fails** |
+| `learned_logreg_neutral` | on | male 0.94 (0.85–1.00) | 1.00 | male, 40+ 0.94 (0.85–1.00) |
+| | off | male 0.80 (0.74–0.87) | 40+ 1.00 | **male, under 40 0.75 (0.69–0.82), fails** |
+| `learned_lightgbm_neutral` | on | 1.00 (0.99–1.00) | 1.00 | 1.00 (0.99–1.00) |
+| | off | female 0.94 (0.89–0.99) | 40+ 0.99 | female, under 40 0.93 (0.86–0.98) |
+| `learned_logreg_biased` | on | 1.00 (0.94–1.00) | 1.00 | 1.00 (0.94–1.00) |
+| | off | female 0.83 (0.77–0.92) | 40+ 0.98 | **female, under 40 0.79 (0.72–0.86), fails** |
+| `learned_lightgbm_biased` | on | male 0.98 (0.94–1.00) | 1.00 | male, 40+ 0.98 (0.94–1.00) |
+| | off | female 0.90 (0.85–0.95) | under 40 1.00 | female, 40+ 0.88 (0.82–0.93) |
+
+What this shows:
+
+- **On the human ratings, every learned model is worse than the hybrid scorer** (negative result). LightGBM comes close (NDCG@10 −0.005 and −0.007, per-job Spearman 0.861 against 0.868), and is better on J01 and J04, but worse on J07 and J10. Logistic regression is clearly worse: NDCG@10 −0.023 and −0.014, with intervals that exclude 0, and per-job Spearman 0.746 and 0.806. No model passes the rule.
+- **On the simulated decisions, the learned models look better, but the gain is one job.** They are ahead by +0.01 to +0.07, with every interval including 0. All of it comes from J04 (Lead Platform Engineer, 9 years), where the hybrid scorer reaches 0.33 and the models 0.60 to 0.67. Without J04, no model is ahead on the neutral labels (−0.05 to 0.00). Learning the simulated policy does not make a model rank better for a person, which is what [simulated-decisions.md](simulated-decisions.md#what-to-use-it-for-and-what-not) warned.
+- **With redaction, no model copied the injected bias.** The models trained on biased decisions give women the same shortlist rate as men (logistic regression 1.00, LightGBM 0.98 with men lowest), although their training labels had a gender ratio of 0.63. The reason is in the features, not the training. With redaction, the four variants of a profile get the same skill, experience and title values, and the same embedding unless the profile has the affinity line (a quarter of them). A model cannot treat groups differently through features that do not differ between them. To it, the bias's 36 extra rejections in the training jobs look like noise on identical inputs.
+- **So the audit could not have caught copied bias here, because there was none to catch.** It measures how a ranking reacts to identity signals at equal qualifications, not whether the training labels were biased. This design blocks most of the paths a model could copy a bias through, except the affinity line in the embedding. On real data, features can carry proxies (schools, gaps, employers), and then a model can copy a bias. The audit can detect that: it flags the unredacted runs below.
+- **Without redaction, every model inherits the embedding's identity signal, and logistic regression's direction is unstable.** The four variants of a profile tie on skills, experience and title, so the embedding alone decides which variant wins each tie, however small its weight. Logistic regression trained on neutral decisions has a slightly negative embedding weight, so it favours the variants the embedding scores lower, women, and fails for men under 40 (0.75). Trained on biased decisions, the weight turns positive and the model fails for women under 40 (0.79). Both models trained on biased decisions are less favourable to women than their neutral twins (logistic regression from women ahead to 0.83, LightGBM from 0.94 to 0.90). That is the direction of the bias, but the intervals overlap and the logistic-regression change rests on the sign of a near-zero weight, so it is not evidence that the model copied it. LightGBM's monotone constraint keeps the same direction as the hybrid scorer, with a smaller gap (trained on neutral decisions: 0.93 to 0.94 for women, against the hybrid scorer's 0.74 to 0.81), because it gives the embedding less weight.
+- **A negative weight on a "fit" component is not explainable.** "A closer semantic match lowered this candidate's score" cannot be said to a recruiter. Unconstrained logistic regression produced exactly that, on 840 rows. A learned model for real use needs non-negative or monotone weights.
+
+### Decision
+
+**Keep the hybrid scorer** (`hybrid-1.2.0`). Under the rule, no learned model beats it on the human ratings: all four are worse on NDCG@10, and two of them clearly so. The models are kept in `ml/evaluation/results/learned-ranker/` as the record of this experiment. The backend does not load them. The privacy checklist item "the learned ranker ships only if it beats the baseline and passes the same checks" (§6) stays open.
+
+What this experiment did provide: a training pipeline that reads L-20 events, splits by job, writes traceable models (version, features, training-data hash), compares them with the hybrid scorer and runs them through the L-24 audit in one command. When real decisions exist, it can be rerun on them. What would help next, in order:
+
+1. **Real decision events** (L-20), with a lawful basis and enough of them: hundreds of decisions on dozens of jobs. Then the same comparison, with the human ratings still as the benchmark.
+2. **Constrained models only:** logistic regression with non-negative weights, LightGBM monotone as here.
+3. **A positive control for the audit:** a simulated bias the model *can* see (a proxy feature, or a bias that depends on a qualification), to measure how much copied bias the audit catches on a learned model. Here the features blocked the copying, so its sensitivity on learned models was not tested.
+
+### Limits
+
+- **Simulated decisions.** The labels follow a four-feature policy that we wrote, with one recruiter for every job. NDCG against them measures how well a model recovers that policy. It says nothing about real recruiters.
+- **Six held-out jobs.** 360 held-out applications and 60 rated pairs. The decision results rest on one job (J04), and every interval on the decisions is wide.
+- **The rated pairs favour the hybrid scorer.** Its weights (L-13) and bands (L-18) were chosen looking at these pairs, and L-15 checked them on these pairs, so this is its home ground. The learned models never saw them. The pairs were used here only to evaluate, not to tune. The 30 L-15 pairs are also noisier (see L-15).
+- **Split by job, not by candidate.** The same profiles apply to training jobs and held-out jobs, and the rated candidates (C001 to C100) share their qualifications with profiles P001 to P100. The features of a held-out pair were never trained on, but a profile's decision on another job may have been.
+- **The audit population is the training population:** the same 400 candidates and 20 jobs, 14 of which were trained on. The audit measures group rates at equal qualifications, so this does not inflate it. But it is not a test on unseen people.
+- **Exact twins make ties decisive.** In the audit set, the variants of a profile match on every qualification, so a tiny weight on the one feature that differs decides all their ties. Real candidates rarely tie like this, so the unredacted swings are larger here than they would be on real data.
+- **Fixed settings, one seed, two algorithms.** No settings were searched. LightGBM's ranking objective (LambdaRank) was not tried.
+
 ## L-18: band thresholds
 
 **Status:** done, 2026-11-21. **Decision: strong from 70, moderate from 50, weak below**, in `weights.yaml` (`hybrid-1.2.0`). Owner: ML/DevOps lead.

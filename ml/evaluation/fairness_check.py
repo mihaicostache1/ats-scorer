@@ -126,10 +126,31 @@ def score_pool(
     redact: bool,
     embedder: Any | None = None,
 ) -> Scores:
-    """Score every CV against every job with the hybrid scorer. Takes no group labels.
+    """Score every CV against every job with the hybrid scorer: the totals of
+    score_pool_results()."""
+    results = score_pool_results(cvs, jobs, redact=redact, embedder=embedder)
+    return {
+        job_id: {
+            candidate_id: None if result is None else float(result["total"])
+            for candidate_id, result in by_candidate.items()
+        }
+        for job_id, by_candidate in results.items()
+    }
+
+
+def score_pool_results(
+    cvs: Mapping[str, Record],
+    jobs: Mapping[str, Record],
+    *,
+    redact: bool,
+    embedder: Any | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Every CV against every job with the hybrid scorer: job_id -> candidate_id -> the full
+    score_batch() result, or None when there is nothing to score. Takes no group labels.
 
     Each CV goes through parsed_cv(), so only the stored parsed-CV fields reach the scorer.
     Like the backend, the candidate's full name is passed as an additional name to remove.
+    The learned ranker (L-26) reads its features from these results.
     """
     candidate_ids = sorted(cvs)
     inputs = [parsed_cv(cvs[candidate_id]) for candidate_id in candidate_ids]
@@ -151,7 +172,7 @@ def score_pool(
         vectors = embedder.embed_jobs([job_fields[job_id] for job_id in job_ids])
         job_vectors = dict(zip(job_ids, vectors, strict=True))
 
-    scores: Scores = {}
+    pool: dict[str, dict[str, Any]] = {}
     with redaction(redact):
         for job_id in job_ids:
             results = scoring.score_batch(
@@ -161,11 +182,8 @@ def score_pool(
                 job_embedding=job_vectors.get(job_id),
                 additional_names=names,
             )
-            scores[job_id] = {
-                candidate_id: None if result is None else float(result["total"])
-                for candidate_id, result in zip(candidate_ids, results, strict=True)
-            }
-    return scores
+            pool[job_id] = dict(zip(candidate_ids, results, strict=True))
+    return pool
 
 
 @dataclass(frozen=True)
@@ -177,8 +195,8 @@ class Scorer:
     score_pool: Callable[..., Scores]  # (cvs, jobs, *, redact, embedder) -> Scores
 
 
-# The hybrid scorer only, for now. L-26 adds the learned ranker here, and the report then
-# holds its runs next to the hybrid scorer's.
+# The scorers this command checks: the hybrid one. The L-26 learned rankers depend on a
+# trained model file, so evaluation/learned_ranker.py passes them to run() next to this one.
 SCORERS: dict[str, Scorer] = {"hybrid": Scorer("hybrid", get_model_version, score_pool)}
 
 

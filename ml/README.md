@@ -5,7 +5,7 @@
 | `ats_scoring/` | The scoring package the backend imports. Installed with `pip install -e ml/` |
 | `tests/` | Unit tests for `ats_scoring` |
 | `benchmarks/` | Speed measurement for the scorer and the skill normalizer |
-| `evaluation/` | Hand-rated candidate/job pairs and evaluation results ([how it works](../docs/ml/evaluation.md)), and the fairness report, shortlist rates by group with Fairlearn, `fairness_check.py` ([how it works](../docs/ml/fairness-check.md)) |
+| `evaluation/` | Hand-rated candidate/job pairs and evaluation results ([how it works](../docs/ml/evaluation.md)), and the fairness report, shortlist rates by group with Fairlearn, `fairness_check.py` ([how it works](../docs/ml/fairness-check.md)), and the learned-ranker experiment, `learned_ranker.py` ([the model](../docs/ml/learned-ranker.md), [the result](../docs/ml/experiments.md#l-26-learned-ranker-on-the-hybrid-components)) |
 | `synthetic/` | Script that generates the synthetic CV and job dataset ([README](synthetic/README.md)), and simulated recruiter decisions in the L-20 event format, with and without an injected bias, `simulate_decisions.py` ([how it works](../docs/ml/simulated-decisions.md)) |
 | `embedding_spike/` | Experiments behind the embedding-model decision ([README](embedding_spike/README.md)) |
 
@@ -24,6 +24,7 @@ pip install -e ml/                  # the package (scoring needs nothing more)
 pip install -e "ml/[dev]"           # plus pytest, ruff and jsonschema
 pip install -e "ml/[embeddings]"    # to compute embeddings: sentence-transformers and PyTorch, about 2 GB
 pip install -e "ml/[fairness]"      # the fairness report: Fairlearn and the synthetic generator
+pip install -e "ml/[ranker]"        # the learned-ranker experiment (L-26): LightGBM
 ```
 
 ### Use

@@ -30,11 +30,17 @@ fairness = [
     "Faker==40.41.0",
     "reportlab==5.0.1",
 ]
+# The learned-ranker experiment (L-26). Pinned, because each saved model records the
+# version that trained it, and another LightGBM may read or train a model differently.
+ranker = [
+    "lightgbm==4.7.0",
+]
 dev = [
     "pytest>=8.0.0",
     "ruff>=0.3.0",
     "jsonschema>=4.20.0",
     "ats-scoring[fairness]",
+    "ats-scoring[ranker]",
 ]
 
 [tool.setuptools]
