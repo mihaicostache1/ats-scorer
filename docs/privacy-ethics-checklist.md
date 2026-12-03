@@ -53,7 +53,7 @@ Drafted with AI assistance from public sources and not independently verified. C
 - [x] Every score stores the model version and component breakdown. `application_scores.model_version` is required, and a database check makes every scored row carry its explanation, with each component's contribution (B-18, [score-explanation.md](ml/score-explanation.md))
 - [x] Selection-rate ratios by group are checked on synthetic or consented test data before each scorer release (weeks 7-8). L-23 and L-24, run on `hybrid-1.2.0` on 2026-12-01 ([fairness-check.md](ml/fairness-check.md))
 - [ ] The learned ranker ships only if it beats the baseline and passes the same checks. Recruiter decisions can contain human bias, so they are not ground truth
-- [x] Known limits are written in `/docs/ml` (small synthetic data, proxies such as university or hobbies): [hybrid-scorer.md#limits](ml/hybrid-scorer.md#limits), [redaction.md#limits](ml/redaction.md#limits), [evaluation.md](ml/evaluation.md)
+- [x] Known limits are written in `/docs/ml` (small synthetic data, proxies such as university or hobbies): [hybrid-scorer.md#limits](ml/hybrid-scorer.md#limits), [redaction.md#limits](ml/redaction.md#limits), [evaluation.md](ml/evaluation.md). Collected, with intended and out-of-scope use, in the model card (L-27): [model-card.md](ml/model-card.md)
 - [x] A short risk assessment (DPIA-style) is written before real-data use: [risk-assessment.md](risk-assessment.md) (L-28). It lists what must be closed before real candidates are processed
 
 ### 7. Security

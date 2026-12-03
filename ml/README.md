@@ -11,7 +11,7 @@
 
 ## ats_scoring
 
-Scores how well a parsed CV fits a job. Version 1 (`hybrid-1.2.0`, L-13, L-14 and L-17) mixes skill overlap, embedding similarity, experience fit, title similarity and TF-IDF text similarity, and explains every score. Design, evaluation and timing: [docs/ml/hybrid-scorer.md](../docs/ml/hybrid-scorer.md).
+Scores how well a parsed CV fits a job. Version 1 (`hybrid-1.2.0`, L-13, L-14 and L-17) mixes skill overlap, embedding similarity, experience fit, title similarity and TF-IDF text similarity, and explains every score. Design, evaluation and timing: [docs/ml/hybrid-scorer.md](../docs/ml/hybrid-scorer.md). What it is for and not for, its evaluation, fairness results and limits in one place: the model card, [docs/ml/model-card.md](../docs/ml/model-card.md), with a JSON summary for the app in `ats_scoring/model_card.json` (`ats_scoring.schema.load_model_card()`).
 
 The CV is redacted first: `redact(parsed_cv)` removes the name, contact details, street address, photo references, birth date, graduation years and other dates, and gendered titles and pronouns, keeping city or region and country. `score()` and `Embedder` call it themselves. What it does and does not remove: [docs/ml/redaction.md](../docs/ml/redaction.md).
 
