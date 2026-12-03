@@ -1,9 +1,11 @@
 # Privacy and ethics checklist
 
-**Engineering guidance, not legal advice.** Owner: ML/DevOps lead · Last reviewed: 2026-11-29 · Review at every sprint review and before any real-data use.
+**Engineering guidance, not legal advice.** Owner: ML/DevOps lead · Last reviewed: 2026-12-04 (L-28) · Review at every sprint review and before any real-data use.
 Drafted with AI assistance from public sources and not independently verified. Check each rule against the official text. See [scope](scope.md) for the stories referenced below (US-xx).
 
 > **Core principle: the system ranks and explains. People decide.** No score ever rejects, hides or contacts a candidate by itself.
+
+**What a tick means** (from L-28): the control is built and tested in this repository. What a deployment must still do (confirm rules, name people, set up hosting) is in the residual risks of the [risk-assessment.md](risk-assessment.md).
 
 **Scope note.** While the project uses only synthetic or consented data, most legal duties below do not attach to you. They attach once a real employer uses the tool on real candidates. We build as if they already did.
 
@@ -20,34 +22,39 @@ Drafted with AI assistance from public sources and not independently verified. C
   - Redaction reduces proxy bias but does not remove it: schools, employers, languages and hobbies stay, and the rules are English-first. Limits: [redaction.md#limits](ml/redaction.md#limits)
   - Stored CVs must be re-embedded once when `hybrid-1.1.0` is deployed, because older embeddings were built from unredacted text
 - [ ] Special categories (health, ethnicity, religion, union membership, sexual orientation, political views) are never extracted or stored from CVs
-- [ ] No inference of protected traits (gender from a name, age from dates) and no emotion, personality, video or voice analysis
+- [x] No inference of protected traits (gender from a name, age from dates) and no emotion, personality, video or voice analysis. No code infers a trait or writes `candidates.protected_attributes`, and the scorer reads only redacted qualifications (L-14). The unused column should still be dropped (risk T4 in the [risk-assessment.md](risk-assessment.md))
 - [ ] Demographic data for fairness audits is voluntary, stored apart from candidate records, and never reachable by the scorer
+  - None is collected today: the fairness check uses synthetic groups. But `candidates.protected_attributes` sits on the candidate record and is in the candidate export, which goes against this rule (risk T4)
 
 ### 3. Humans decide
-- [ ] Scores are labelled advisory and every score is explained (US-09)
-- [ ] No auto-reject, auto-hide or threshold that removes candidates. The full list is always reachable (US-08)
-- [ ] Failed or low-confidence parses go to "needs manual review", never to the bottom of the ranking (US-08)
-- [ ] Every rejection has a human actor and a reason, and stores the score and model version shown at the time (US-10)
+- [x] Scores are labelled advisory and every score is explained (US-09). A database check makes every stored score carry its explanation (B-18), and the advisory note is shown in the ranked list, shortlist and score detail
+- [x] No auto-reject, auto-hide or threshold that removes candidates. The full list is always reachable (US-08). The ranked list shows every applicant by default, in three groups, and filters are set by the user (B-19)
+- [x] Failed or low-confidence parses go to "needs manual review", never to the bottom of the ranking (US-08). The `needs_manual_review` group (B-19)
+- [x] Every rejection has a human actor and a reason, and stores the score and model version shown at the time (US-10). A rejection needs a catalog reason, and stage history stores who moved it, the score and the `model_version` (B-20)
 - [ ] Review is meaningful, not a rubber stamp: reviewers can see the evidence and disagree with one click
+  - The evidence is there (explanations, CV download, full list). Whether recruiters really read beyond the top is not measured (risk W1)
 
 ### 4. Retention and deletion
-- [ ] Retention is set per organization. Proposed default: delete or anonymize 6 months after the process closes, confirmed against local rules (US-19)
-- [ ] Deletion removes the candidate row, CV files, parsed data, embeddings, scores and cached copies. Audit events keep only an ID (US-17)
+- [x] Retention is set per organization. Proposed default: delete or anonymize 6 months after the process closes, confirmed against local rules (US-19). Built in B-23 and B-29: 6 months by default, a list of candidates due, extensions with a recorded basis, and a daily run
+  - Scheduled deletion is opt-in (dry-run by default), and candidates with no closed application are never due (risks O1, O2). The 6 months must still be confirmed against local rules per deployment
+- [x] Deletion removes the candidate row, CV files, parsed data, embeddings, scores and cached copies. Audit events keep only an ID (US-17). B-21, against the L-22 test plan
 - [ ] Backup and log expiry is documented, and logs never contain CV text
-- [ ] Deletion is tested end to end, including the vector column and file storage
+  - Logs never contain CV text: tested in B-21. Backup and log expiry, and a restore runbook, are not documented yet (risk O3)
+- [x] Deletion is tested end to end, including the vector column and file storage. `test_delete_candidate` with a leak sweep over every text column (B-21)
   - Every place candidate data can live, and the test for each: [candidate-deletion-test-plan.md](candidate-deletion-test-plan.md) (L-22, implemented in B-21)
 
 ### 5. Candidate rights
-- [ ] Access and export (US-18), correction (US-05) and erasure (US-17) are possible
+- [x] Access and export (US-18), correction (US-05) and erasure (US-17) are possible. Export bundle (B-23), profile and parsed-profile correction (B-14), deletion (B-21)
 - [ ] A candidate can ask for a human-only assessment, and the procedure is written down
+  - The request can be recorded through the API, but the score is still shown and the web app does not use the flag, although the notice promises recruiters will not see a score (risk T1, blocks real use)
 - [ ] A named person answers requests within the legal deadline (one month under GDPR)
 
 ### 6. Fairness and accountability
 - [x] Every score stores the model version and component breakdown. `application_scores.model_version` is required, and a database check makes every scored row carry its explanation, with each component's contribution (B-18, [score-explanation.md](ml/score-explanation.md))
-- [ ] Selection-rate ratios by group are checked on synthetic or consented test data before each scorer release (weeks 7-8)
+- [x] Selection-rate ratios by group are checked on synthetic or consented test data before each scorer release (weeks 7-8). L-23 and L-24, run on `hybrid-1.2.0` on 2026-12-01 ([fairness-check.md](ml/fairness-check.md))
 - [ ] The learned ranker ships only if it beats the baseline and passes the same checks. Recruiter decisions can contain human bias, so they are not ground truth
 - [x] Known limits are written in `/docs/ml` (small synthetic data, proxies such as university or hobbies): [hybrid-scorer.md#limits](ml/hybrid-scorer.md#limits), [redaction.md#limits](ml/redaction.md#limits), [evaluation.md](ml/evaluation.md)
-- [ ] A short risk assessment (DPIA-style) is written before real-data use
+- [x] A short risk assessment (DPIA-style) is written before real-data use: [risk-assessment.md](risk-assessment.md) (L-28). It lists what must be closed before real candidates are processed
 
 ### 7. Security
 - [x] CV files are private, permission-checked and never served from a public path. Organization isolation is tested. Files are read only through the org-checked download endpoint, and `test_multitenancy.py` covers jobs, candidates, applications and CV documents
