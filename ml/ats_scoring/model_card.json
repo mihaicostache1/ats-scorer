@@ -1,0 +1,521 @@
+{
+  "card": "model_card",
+  "schema_version": "1.0",
+  "notice": "Engineering documentation, not a compliance certificate. It describes how the scorer was built and what it was tested on, mostly synthetic data. It is not a bias audit, a conformity assessment or legal advice.",
+  "updated": "2026-12-04",
+  "document": "docs/ml/model-card.md",
+  "model": {
+    "name": "Hybrid scorer",
+    "model_version": "hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952",
+    "scorer_version": "hybrid-1.2.0",
+    "status": "in_use",
+    "output": "A 0-100 ranking score for one candidate against one job, with a band (strong, moderate, weak) and a template-based explanation. Not a probability.",
+    "embedding_model": {
+      "model": "intfloat/multilingual-e5-small",
+      "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3"
+    }
+  },
+  "intended_use": [
+    "Order one job's applicants so a recruiter knows whose CV to read first (US-08).",
+    "Explain each score by skills, experience, title and overall similarity, so a recruiter can check it against the CV (US-09).",
+    "Run in this project's demo and staging, on synthetic or consented data."
+  ],
+  "out_of_scope_use": [
+    "Rejecting, hiding or contacting a candidate without a person deciding.",
+    "Reading a score or band as a chance of being hired or of passing screening.",
+    "Comparing scores across jobs, or across model versions.",
+    "Screening real candidates before the open privacy-checklist items are done: candidate notice, DPIA-style risk assessment, and a bias audit on real or consented data.",
+    "Evaluating employees (performance, promotion, dismissal), or inferring personality, emotion or protected traits.",
+    "CVs or jobs in languages other than English: redaction and the title rules are English-first.",
+    "Showing it as evidence of legal compliance, for example as a NYC Local Law 144 bias audit, which needs an independent audit on real data."
+  ],
+  "inputs": {
+    "read": [
+      "Parsed CV: headline, summary, skill list, position titles and bullets, degrees, certifications, total years of experience.",
+      "Job: title, description, required and nice-to-have skills, minimum years of experience.",
+      "Precomputed embeddings of the redacted CV and of the job (multilingual-e5-small)."
+    ],
+    "removed_before_scoring": [
+      "Name, contact details, street address and links.",
+      "Photo references, date of birth, age and personal labels (gender, nationality, marital status, religion).",
+      "Graduation years and all other dates (years of experience are computed first).",
+      "Gendered titles and pronouns, made neutral."
+    ],
+    "kept_known_proxies": [
+      "School and employer names, languages, volunteering and hobbies, which can correlate with protected traits.",
+      "Affinity-group lines such as 'Women in Business network', kept on purpose and measured by the fairness check.",
+      "Total years of experience, which tracks age. Only a minimum is checked; more years never lower a score.",
+      "City or region and country."
+    ]
+  },
+  "components": {
+    "source": "L-13/weights",
+    "items": [
+      {
+        "name": "skill_overlap",
+        "label": "Skill overlap",
+        "weight": 0.3
+      },
+      {
+        "name": "embedding_similarity",
+        "label": "Semantic similarity",
+        "weight": 0.35
+      },
+      {
+        "name": "experience_fit",
+        "label": "Experience fit",
+        "weight": 0.1
+      },
+      {
+        "name": "title_similarity",
+        "label": "Title similarity",
+        "weight": 0.15
+      },
+      {
+        "name": "text_similarity",
+        "label": "Text similarity (TF-IDF)",
+        "weight": 0.1
+      }
+    ]
+  },
+  "bands": {
+    "source": "L-18",
+    "items": [
+      {
+        "band": "strong",
+        "label": "Strong match",
+        "from": 70.0
+      },
+      {
+        "band": "moderate",
+        "label": "Moderate match",
+        "from": 50.0
+      },
+      {
+        "band": "weak",
+        "label": "Weak match",
+        "from": 0.0
+      }
+    ]
+  },
+  "evaluation_data": [
+    {
+      "id": "rated_pairs",
+      "description": "Candidate/job pairs rated 0-3 by a person, from the synthetic dataset: the quality benchmark.",
+      "synthetic": true,
+      "counts": {
+        "pairs": 60,
+        "jobs": 6,
+        "cvs": 45,
+        "raters": 1
+      },
+      "source": "L-15/pairs"
+    },
+    {
+      "id": "fairness_set",
+      "description": "Synthetic candidates, each qualification profile written once per group (gender x age band), differing only in identity signals.",
+      "synthetic": true,
+      "counts": {
+        "candidates": 400,
+        "profiles": 100,
+        "jobs": 20
+      },
+      "source": "L-24"
+    },
+    {
+      "id": "simulated_decisions",
+      "description": "Shortlist or reject decisions made by a script from a made-up policy, in a neutral and a biased variant. Used only for the learned ranker.",
+      "synthetic": true,
+      "counts": {
+        "applications": 1200,
+        "jobs": 20
+      },
+      "source": "L-26"
+    }
+  ],
+  "metrics": [
+    {
+      "id": "ndcg_at_10",
+      "label": "NDCG@10, mean per job",
+      "value": 0.988,
+      "interval95": null,
+      "dataset": "rated_pairs",
+      "model_version": "hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952",
+      "source": "L-26"
+    },
+    {
+      "id": "ndcg_at_10_random_order",
+      "label": "NDCG@10 of a random order (the level to beat)",
+      "value": 0.756,
+      "interval95": null,
+      "dataset": "rated_pairs",
+      "model_version": null,
+      "source": "L-26"
+    },
+    {
+      "id": "spearman_per_job",
+      "label": "Spearman correlation with the ratings, mean per job",
+      "value": 0.868,
+      "interval95": null,
+      "dataset": "rated_pairs",
+      "model_version": "hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952",
+      "source": "L-26"
+    },
+    {
+      "id": "spearman_all_pairs",
+      "label": "Spearman correlation with the ratings, all pairs",
+      "value": 0.81,
+      "interval95": null,
+      "dataset": "rated_pairs",
+      "model_version": "hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952",
+      "source": "L-26"
+    },
+    {
+      "id": "spearman_per_job_held_out",
+      "label": "Spearman per job on the jobs L-15 did not tune on (J04, J10, J13)",
+      "value": 0.918,
+      "interval95": null,
+      "dataset": "rated_pairs",
+      "model_version": "hybrid-1.1.0",
+      "source": "L-15"
+    },
+    {
+      "id": "spearman_per_job_l9",
+      "label": "Spearman per job on the first 30 pairs (L-9)",
+      "value": 0.809,
+      "interval95": null,
+      "dataset": "rated_pairs",
+      "model_version": "hybrid-1.0.0",
+      "source": "L-13"
+    },
+    {
+      "id": "baseline_spearman_per_job_l9",
+      "label": "The same for the L-7 baseline",
+      "value": 0.74,
+      "interval95": null,
+      "dataset": "rated_pairs",
+      "model_version": "tfidf-skills-0.1.0",
+      "source": "L-7"
+    },
+    {
+      "id": "band_kappa_check",
+      "label": "Band agreement with the ratings, weighted kappa, on jobs the bands were not picked on",
+      "value": 0.571,
+      "interval95": [
+        0.384,
+        0.722
+      ],
+      "dataset": "rated_pairs",
+      "model_version": "hybrid-1.2.0",
+      "source": "L-18"
+    },
+    {
+      "id": "strong_band_precision",
+      "label": "Share of strong matches rated 3 (would shortlist)",
+      "value": 1.0,
+      "interval95": null,
+      "dataset": "rated_pairs",
+      "model_version": "hybrid-1.2.0",
+      "source": "L-18"
+    },
+    {
+      "id": "strong_band_recall",
+      "label": "Share of pairs rated 3 that are strong matches",
+      "value": 0.278,
+      "interval95": null,
+      "dataset": "rated_pairs",
+      "model_version": "hybrid-1.2.0",
+      "source": "L-18"
+    }
+  ],
+  "fairness": {
+    "description": "Shortlist rate of each synthetic group (top 10 per job) divided by the highest group's rate. Under the four-fifths yardstick, a ratio under 0.8 fails. Redaction off exists only in the check, to show what redaction prevents.",
+    "model_version": "hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952",
+    "top_k": 10,
+    "four_fifths_threshold": 0.8,
+    "source": "L-24",
+    "results": [
+      {
+        "grouping": "gender",
+        "redaction": true,
+        "lowest_group": "female",
+        "reference_group": "female",
+        "impact_ratio": 1.0,
+        "interval95": [
+          0.942,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "grouping": "age_band",
+        "redaction": true,
+        "lowest_group": "40_plus",
+        "reference_group": "40_plus",
+        "impact_ratio": 1.0,
+        "interval95": [
+          1.0,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "grouping": "gender+age_band",
+        "redaction": true,
+        "lowest_group": "female+40_plus",
+        "reference_group": "female+40_plus",
+        "impact_ratio": 1.0,
+        "interval95": [
+          0.942,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "grouping": "gender",
+        "redaction": false,
+        "lowest_group": "female",
+        "reference_group": "male",
+        "impact_ratio": 0.81,
+        "interval95": [
+          0.747,
+          0.887
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "grouping": "age_band",
+        "redaction": false,
+        "lowest_group": "40_plus",
+        "reference_group": "under_40",
+        "impact_ratio": 0.914,
+        "interval95": [
+          0.827,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "grouping": "gender+age_band",
+        "redaction": false,
+        "lowest_group": "female+40_plus",
+        "reference_group": "male+under_40",
+        "impact_ratio": 0.745,
+        "interval95": [
+          0.661,
+          0.838
+        ],
+        "passes_four_fifths": false
+      }
+    ]
+  },
+  "learned_ranker": {
+    "status": "experiment_not_used",
+    "decision": "Keep the hybrid scorer. No learned model beat it on the human ratings, and they were trained on simulated decisions. The models are not used by the backend.",
+    "source": "L-26",
+    "models": [
+      {
+        "name": "learned_logreg_neutral",
+        "algorithm": "logreg",
+        "trained_on": "neutral",
+        "model_version": "learned-logreg-0.1.0+d.7f592a49.f.0b4eb6c4",
+        "ndcg_at_10": 0.965,
+        "ndcg_at_10_minus_hybrid": -0.023,
+        "interval95": [
+          -0.055,
+          -0.003
+        ]
+      },
+      {
+        "name": "learned_lightgbm_neutral",
+        "algorithm": "lightgbm",
+        "trained_on": "neutral",
+        "model_version": "learned-lightgbm-0.1.0+d.7f592a49.f.0b4eb6c4",
+        "ndcg_at_10": 0.981,
+        "ndcg_at_10_minus_hybrid": -0.007,
+        "interval95": [
+          -0.033,
+          0.005
+        ]
+      },
+      {
+        "name": "learned_logreg_biased",
+        "algorithm": "logreg",
+        "trained_on": "biased",
+        "model_version": "learned-logreg-0.1.0+d.727986aa.f.0b4eb6c4",
+        "ndcg_at_10": 0.974,
+        "ndcg_at_10_minus_hybrid": -0.014,
+        "interval95": [
+          -0.034,
+          -0.001
+        ]
+      },
+      {
+        "name": "learned_lightgbm_biased",
+        "algorithm": "lightgbm",
+        "trained_on": "biased",
+        "model_version": "learned-lightgbm-0.1.0+d.727986aa.f.0b4eb6c4",
+        "ndcg_at_10": 0.983,
+        "ndcg_at_10_minus_hybrid": -0.005,
+        "interval95": [
+          -0.025,
+          0.0
+        ]
+      }
+    ]
+  },
+  "limits": [
+    "Evaluated on synthetic CVs and jobs only, which are cleaner and more uniform than real ones. Parsing errors are not part of the test.",
+    "60 rated pairs on 6 jobs, rated by one person who also built the scorer. Differences of a few hundredths are within noise.",
+    "The same score means different things in different jobs: a fixed band cut does not fit every job.",
+    "Skills match as text after a small alias table: synonyms outside it do not match.",
+    "Redaction is rule-based and English-first. It reduces proxy bias but does not remove it.",
+    "The fairness check covers two synthetic groupings (gender, age band) with signals we wrote. It says nothing about other traits or real populations.",
+    "The embedding range was measured on synthetic CVs. Check it on real CVs before reading the semantic score as an absolute number."
+  ],
+  "human_oversight": [
+    {
+      "design": "Every score carries its explanation and a fixed advisory note: it ranks candidates for this job, can be wrong and rejects no one.",
+      "where": "L-17 explanation; score detail (F-15)"
+    },
+    {
+      "design": "Nothing is hidden or rejected automatically. The ranked list shows every applicant by default; filters such as a minimum score are chosen by the user.",
+      "where": "US-08; GET /jobs/{id}/ranked-candidates (B-19)"
+    },
+    {
+      "design": "A CV that cannot be scored goes to a 'Needs manual review' group, never to the bottom of the ranking with a zero.",
+      "where": "score_batch() returns None; needs_manual_review group"
+    },
+    {
+      "design": "Only a person moves an application between stages. A rejection needs a reason from a fixed list, and the score and model version shown at that moment are stored with the decision.",
+      "where": "US-10; POST /applications/{id}/stage; L-20 decision events"
+    },
+    {
+      "design": "A candidate's request for human-only assessment can be recorded and filtered on. It does not stop scoring: the recruiter must honour it.",
+      "where": "PATCH /applications/{id}/human-only-assessment"
+    },
+    {
+      "design": "Scores from different model versions are never sorted together; an older score shows as 'rescoring' until the new one is stored.",
+      "where": "L-21 versioning policy; B-18, B-22"
+    },
+    {
+      "design": "Admins can see the fairness report for each scorer release, and every decision is in the audit log.",
+      "where": "Fairness dashboard (F-23, B-25); audit log (B-26, F-22)"
+    }
+  ],
+  "versions": [
+    {
+      "version": "tfidf-skills-0.1.0",
+      "date": "2026-10-13",
+      "tickets": [
+        "L-7"
+      ],
+      "status": "baseline",
+      "change": "Baseline: 0.6 skill overlap plus 0.4 TF-IDF similarity. Kept for comparison."
+    },
+    {
+      "version": "hybrid-1.0.0",
+      "date": "2026-11-10",
+      "tickets": [
+        "L-13"
+      ],
+      "status": "superseded",
+      "change": "Five components with fixed weights: skills, semantic similarity, experience, title, TF-IDF."
+    },
+    {
+      "version": "hybrid-1.1.0",
+      "date": "2026-11-16",
+      "tickets": [
+        "L-14",
+        "L-15"
+      ],
+      "status": "superseded",
+      "change": "Redaction before scoring and embedding. L-15 searched the weights and kept them."
+    },
+    {
+      "version": "hybrid-1.2.0",
+      "date": "2026-11-26",
+      "tickets": [
+        "L-16",
+        "L-17",
+        "L-18",
+        "L-21"
+      ],
+      "status": "current",
+      "change": "Batch scoring, the explanation payload and bands (strong from 70, moderate from 50). model_version gains hashes of the settings, embedding model and vocabularies. Same totals as 1.1.0."
+    },
+    {
+      "version": "learned-ranker-0.1.0",
+      "date": "2026-12-04",
+      "tickets": [
+        "L-26"
+      ],
+      "status": "experiment",
+      "change": "Logistic regression and LightGBM on four hybrid components, trained on simulated decisions. Not adopted."
+    }
+  ],
+  "change_log": [
+    {
+      "date": "2026-12-04",
+      "change": "First model card (L-27), for hybrid-1.2.0."
+    }
+  ],
+  "sources": {
+    "L-7": {
+      "experiment": "L-7",
+      "title": "TF-IDF and skills baseline",
+      "date": "2026-10-15",
+      "file": "ml/evaluation/results/2026-10-15_tfidf-skills-0.1.0.json",
+      "write_up": "docs/ml/evaluation.md#results-so-far"
+    },
+    "L-13": {
+      "experiment": "L-13",
+      "title": "Hybrid scorer v1",
+      "date": "2026-11-07",
+      "file": "ml/evaluation/results/2026-11-07_hybrid-1.0.0.json",
+      "write_up": "docs/ml/hybrid-scorer.md#evaluation-l-9-set-30-pairs-3-jobs-1-rater"
+    },
+    "L-13/weights": {
+      "experiment": "L-13",
+      "title": "Hybrid scorer weights, kept by L-15",
+      "date": "2026-11-07",
+      "file": "ml/ats_scoring/weights.yaml",
+      "write_up": "docs/ml/hybrid-scorer.md#weights"
+    },
+    "L-15": {
+      "experiment": "L-15",
+      "title": "Tuning the hybrid scorer's weights",
+      "date": "2026-11-17",
+      "file": "ml/evaluation/results/2026-11-17_weight-tuning.json",
+      "write_up": "docs/ml/experiments.md#l-15-tuning-the-hybrid-scorers-weights"
+    },
+    "L-18": {
+      "experiment": "L-18",
+      "title": "Band thresholds",
+      "date": "2026-11-21",
+      "file": "ml/evaluation/results/2026-11-21_band-thresholds.json",
+      "write_up": "docs/ml/experiments.md#l-18-band-thresholds"
+    },
+    "L-24": {
+      "experiment": "L-24",
+      "title": "Fairness report: shortlist rates by group",
+      "date": "2026-12-01",
+      "file": "ml/evaluation/results/2026-12-01_hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952_fairness.json",
+      "write_up": "docs/ml/fairness-check.md#result-on-hybrid-120-2026-12-01"
+    },
+    "L-26": {
+      "experiment": "L-26",
+      "title": "Learned ranker on the hybrid components",
+      "date": "2026-12-04",
+      "file": "ml/evaluation/results/2026-12-04_learned-ranker.json",
+      "write_up": "docs/ml/experiments.md#l-26-learned-ranker-on-the-hybrid-components"
+    },
+    "L-15/pairs": {
+      "experiment": "L-15",
+      "title": "Rated pairs (L-9, extended in L-15)",
+      "date": "2026-11-17",
+      "file": "ml/evaluation/pairs.csv",
+      "write_up": "docs/ml/evaluation.md#the-evaluation-set"
+    }
+  }
+}
