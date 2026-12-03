@@ -51,6 +51,7 @@ packages = ["ats_scoring"]
 ats_scoring = [
     "py.typed",
     "weights.yaml",
+    "model_card.json",
     "schemas/*.json",
     "schemas/fixtures/valid/*.json",
     "schemas/fixtures/invalid/*.json",
