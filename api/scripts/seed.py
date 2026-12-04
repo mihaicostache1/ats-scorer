@@ -13,6 +13,9 @@ from app.models.organization import Organization
 from app.models.user import User
 from app.services.pipeline_service import seed_default_stages
 
+# The demo users' password. A public demo (L-30) sets its own in DEMO_PASSWORD.
+DEMO_PASSWORD = os.environ.get("DEMO_PASSWORD") or "DevOnly123!"
+
 
 def seed_db():
     db = SessionLocal()
@@ -40,7 +43,7 @@ def seed_db():
                 user = User(
                     org_id=org.id,
                     email=email,
-                    hashed_password=hash_password("DevOnly123!"),
+                    hashed_password=hash_password(DEMO_PASSWORD),
                     full_name=f"Demo {role.capitalize()}",
                     role=role,
                 )
