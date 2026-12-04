@@ -34,4 +34,10 @@ RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/wh
     && pip install --no-cache-dir "/app/ml[embeddings]" \
        "torch==$(python -c 'from importlib.metadata import version; print(version("torch"))')"
 
+# The embedding worker with the pinned model inside the image (demo deploy, L-30): no volume or
+# download at start. Same model and revision as weights.yaml, which Embedder checks on load.
+FROM embedding-worker AS embedding-worker-model
+RUN python -m ats_scoring.embeddings download --to /models/multilingual-e5-small
+ENV ATS_EMBEDDING_MODEL_DIR=/models/multilingual-e5-small
+
 FROM api-base AS runtime

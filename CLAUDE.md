@@ -10,6 +10,7 @@ Monorepo for a multi-tenant, AI-assisted Applicant Tracking System:
 - `web/` — Next.js (App Router) + TypeScript + Tailwind + shadcn/ui (base-ui) frontend
 - `ml/` — `synthetic/` (synthetic CV/job generator) and `embedding_spike/` (model comparison experiments); not part of the runtime
 - `docs/` — scope, ERD, privacy checklist, and the **frozen API contract** (`openapi.yaml`, `api_spec.md`)
+- `deploy/` — the demo deploy (L-30): Compose stack + Caddy on one VM, auto-deployed from `main` by `.github/workflows/deploy-demo.yml`; guide and measurements in `docs/demo-deploy.md`
 
 Postgres (pgvector/pg17) and Redis run in Docker; API and web are normally run natively.
 

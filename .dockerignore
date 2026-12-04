@@ -1,5 +1,8 @@
 .git
 .env
+**/.env
+# The demo deploy config (L-30) is not part of any image.
+deploy
 .venv
 **/__pycache__
 **/*.egg-info

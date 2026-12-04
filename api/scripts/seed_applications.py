@@ -35,6 +35,7 @@ Natively (from api/, after `pip install -r requirements-dev.txt`), the defaults 
 import argparse
 import asyncio
 import json
+import os
 import pathlib
 import random
 import sys
@@ -49,7 +50,10 @@ from ats_scoring import MODEL_VERSION
 
 from app.services.job_queue import SCORE_JOB, redis_settings
 
-PASSWORD = "DevOnly123!"  # The dev-only demo password from scripts/seed.py.
+# The demo password from scripts/seed.py: DEMO_PASSWORD, or the dev-only default.
+PASSWORD = os.environ.get("DEMO_PASSWORD") or "DevOnly123!"
+# Uploads are rate-limited per user (UPLOAD_USER_RATE_LIMIT, 15/minute by default).
+UPLOAD_ATTEMPTS = 10
 PROCESSING = {"queued", "extracting", "extracted"}
 DEFAULT_DATA = pathlib.Path(__file__).resolve().parents[2] / "ml" / "synthetic" / "output"
 
@@ -124,14 +128,19 @@ def ensure_candidate(
 
 
 def upload_cv(client: httpx.Client, candidate_id: str, cv: dict[str, Any]) -> None:
-    with cv["pdf_path"].open("rb") as file:
-        check(
-            client.post(
+    """Upload one PDF, waiting out the upload rate limit when the API answers 429."""
+    for _ in range(UPLOAD_ATTEMPTS):
+        with cv["pdf_path"].open("rb") as file:
+            response = client.post(
                 f"/candidates/{candidate_id}/cv",
                 files={"file": (cv["pdf_path"].name, file, "application/pdf")},
-            ),
-            f"Upload {cv['pdf_path'].name}",
-        )
+            )
+        if response.status_code != 429:
+            break
+        wait = float(response.headers.get("Retry-After") or 10)
+        log(f"  Upload rate limit reached, waiting {wait:.0f}s...")
+        time.sleep(wait)
+    check(response, f"Upload {cv['pdf_path'].name}")
 
 
 def apply(client: httpx.Client, candidate_id: str, job_id: str) -> bool:
