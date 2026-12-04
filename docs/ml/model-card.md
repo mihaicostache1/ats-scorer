@@ -177,7 +177,7 @@ Every stored score carries a `model_version`: the scorer version, then hashes of
 | `hybrid-1.0.0` | 2026-11-10 | L-13 | Superseded | Five components with fixed weights |
 | `hybrid-1.1.0` | 2026-11-16 | L-14, L-15 | Superseded | Redaction before scoring and embedding. L-15 searched the weights and kept them |
 | `hybrid-1.2.0` | 2026-11-26 | L-16, L-17, L-18, L-21 | **Current** | Batch scoring, explanation payload, bands, and `model_version` with hashes. Same totals as 1.1.0 |
-| `learned-ranker-0.1.0` | 2026-12-04 | L-26 | Experiment | Learned from simulated decisions. Not adopted |
+| `learned-ranker-0.1.0` | 2026-12-04 | L-26, L-29 | Experiment | Learned from simulated decisions. Not adopted: fails the L-29 quality criterion |
 
 Dates are when each version was merged.
 
@@ -187,6 +187,7 @@ Changes to this card, newest first.
 
 | Date | Change |
 |---|---|
+| 2026-12-04 | L-29: the learned ranker's ship decision (not shipped) added to its version row |
 | 2026-12-04 | First version (L-27), for `hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952` |
 
 ## Keeping this card current

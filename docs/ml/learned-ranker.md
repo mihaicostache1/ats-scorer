@@ -1,6 +1,6 @@
 # Learned ranker (L-26)
 
-**Status:** experiment only, version 0.1.0 (2026-12-04). Not used by the backend and not to be shipped: it is trained on simulated decisions. Result and decision: [experiments.md](experiments.md#l-26-learned-ranker-on-the-hybrid-components). Owner: ML/DevOps lead. Depends on L-9 (rated pairs), L-13 (hybrid scorer), L-24 (fairness audit) and L-25 (simulated decisions).
+**Status:** experiment only, version 0.1.0 (2026-12-04). Not used by the backend and not to be shipped: it is trained on simulated decisions. Result: [experiments.md](experiments.md#l-26-learned-ranker-on-the-hybrid-components). Ship decision (L-29): **not shipped**, judged against criteria fixed in advance ([experiments.md](experiments.md#l-29-ship-decision-for-the-learned-ranker)). Owner: ML/DevOps lead. Depends on L-9 (rated pairs), L-13 (hybrid scorer), L-24 (fairness audit) and L-25 (simulated decisions).
 
 | Part | Where |
 |---|---|
