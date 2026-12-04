@@ -2,6 +2,54 @@
 
 One section per experiment on the scorer, newest first. Each says what was tried, how, what came out and what was decided. How the evaluation works: [evaluation.md](evaluation.md).
 
+## L-29: ship decision for the learned ranker
+
+**Status:** done, 2026-12-04. **Decision: the learned ranker does not ship.** No model meets the quality criterion, and the precondition of training on real decisions is not met either. This is recorded as a negative result: no per-organization flag is built, and no learned `model_version` is added to production scoring. Every organization keeps `hybrid-1.2.0`. Owner: ML/DevOps lead. Depends on L-21 (model versioning), L-26 (the experiment) and L-27 (model card).
+
+### Criteria
+
+This ticket names the three criteria. The thresholds are not new: they are copied unchanged from rules on record before this decision, so they cannot have been tuned to the result.
+
+| # | Criterion | How it is tested | Where the threshold comes from |
+|---|---|---|---|
+| Q | Beats the hybrid scorer on held-out jobs by an agreed margin | On the six held-out rated jobs, mean per-job NDCG@10 against the **human ratings** at least **+0.01** above the hybrid scorer's, **and** mean per-job Spearman not lower (0.868). The simulated decisions do not count | L-15's decision rule, used again as L-26's |
+| F | Keeps impact ratios at or above the 0.8 yardstick | The L-24 audit with **redaction on**, which is how production scores (`redact()` runs inside `score()`): the lowest impact ratio in every grouping (gender, age band, gender × age band) at least **0.80**. Redaction off is reported but not judged | The four-fifths yardstick in the [privacy checklist](../privacy-ethics-checklist.md) and [fairness-check.md](fairness-check.md), and L-26's rule |
+| E | Explainable | Each feature's contribution to one candidate's score can be shown (`Ranker.contributions()`), **and** a higher component never lowers the score: non-negative weights for logistic regression, monotone constraints for LightGBM | L-26's finding that "a learned model for real use needs non-negative or monotone weights" |
+| P | Precondition: trained on real decisions | Training labels are real recruiter decisions (L-20 events with a lawful basis), not the L-25 simulation | L-26's decision ("it could not ship from simulated data") |
+
+The decision is not blind: the L-26 numbers existed before it was written. Copying the thresholds unchanged is what guards against moving the goalposts.
+
+### Result
+
+From the L-26 run ([result](../../ml/evaluation/results/2026-12-04_learned-ranker.json), [fairness audit](../../ml/evaluation/results/2026-12-04_hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952_fairness_learned-ranker.json), [model files](../../ml/evaluation/results/learned-ranker/)). Hybrid scorer: NDCG@10 0.988, per-job Spearman 0.868, lowest impact ratio with redaction on 1.00.
+
+| Model | Q: NDCG@10 − hybrid (≥ +0.01) | Q: Spearman per job (≥ 0.868) | F: lowest impact ratio, redaction on (≥ 0.80) | E: explainable | P: real decisions | Ships |
+|---|---|---|---|---|---|---|
+| `learned_logreg_neutral` | −0.023 (−0.055 to −0.003): **fails** | 0.746: **fails** | 0.94, men (0.85–1.00): passes | **Fails**: embedding weight is negative (−0.03 log-odds per 10 points) | **No** | No |
+| `learned_lightgbm_neutral` | −0.007 (−0.033 to +0.005): **fails** | 0.861: **fails** | 1.00 (0.99–1.00): passes | Passes: monotone in all four features, SHAP contributions | **No** | No |
+| `learned_logreg_biased` | −0.014 (−0.034 to −0.001): **fails** | 0.806: **fails** | 1.00 (0.94–1.00): passes | Passes: all four weights positive | **No** | No |
+| `learned_lightgbm_biased` | −0.005 (−0.025 to −0.000): **fails** | 0.847: **fails** | 0.98, men (0.94–1.00): passes | Passes: monotone in all four features, SHAP contributions | **No** | No |
+
+- **Quality decides it.** All four models are below the hybrid scorer on NDCG@10, not above it. The closest one, LightGBM trained on biased decisions, is 0.015 short of the margin, and no model reaches the hybrid scorer's Spearman.
+- **Fairness passes, but it is not evidence that a learned model is fair.** With redaction on, the features hardly differ between the groups, so there was no route for bias to be copied (see L-26). On real data, features carry proxies, and the audit would have to be repeated.
+- **Explainability passes for three models, with a caveat.** Their contributions are log-odds (logistic regression) or SHAP values (LightGBM), not the hybrid scorer's weight × component. The L-17 explanation payload and the score panel would need a new format before a recruiter could read them.
+
+### Decision
+
+**Negative result: the learned ranker does not ship.** So, as the ticket says for this case:
+
+- **No per-organization flag.** The backend loads no learned model, and every organization scores with `hybrid-1.2.0`.
+- **No new model version in production.** The four `learned-*-0.1.0+…` versions stay experiment-only. The [model card](model-card.md#model-versions) lists `learned-ranker-0.1.0` as an experiment that was not adopted. [model-versioning.md](model-versioning.md) is unchanged.
+- **The models stay** in `ml/evaluation/results/learned-ranker/` as the record, with the training command, so the experiment can be rerun.
+
+**What would reopen it:** L-20 decision events from real use, with a lawful basis and enough of them (hundreds of decisions on dozens of jobs). Then rerun `evaluation/learned_ranker.py` on them, with constrained models only, and judge the result against this same table. A model that passes all four rows would also need:
+
+1. a per-organization setting that defaults to the hybrid scorer;
+2. its `model_version` stored on every score, as L-21 already does, with rankings never mixing versions (B-18);
+3. an explanation format for learned contributions in the API and the score panel;
+4. a new model-card version, with its own fairness report;
+5. a bias audit on real or consented data before real use (risk B1 in the [risk-assessment.md](../risk-assessment.md)).
+
 ## L-26: learned ranker on the hybrid components
 
 **Status:** done, 2026-12-04. **Decision: keep the hybrid scorer. No learned ranker goes to production.** None of the four models beats it on the human ratings, and they were trained on simulated decisions. Owner: ML/DevOps lead.

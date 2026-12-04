@@ -218,7 +218,8 @@ HUMAN_OVERSIGHT = [
 ]
 DECISION_LEARNED = (
     "Keep the hybrid scorer. No learned model beat it on the human ratings, and they were "
-    "trained on simulated decisions. The models are not used by the backend."
+    "trained on simulated decisions. The models are not used by the backend, and L-29 "
+    "decided not to ship them."
 )
 VERSIONS = [
     {
@@ -256,13 +257,17 @@ VERSIONS = [
     {
         "version": "learned-ranker-0.1.0",
         "date": "2026-12-04",
-        "tickets": ["L-26"],
+        "tickets": ["L-26", "L-29"],
         "status": "experiment",
         "change": "Logistic regression and LightGBM on four hybrid components, trained on "
-        "simulated decisions. Not adopted.",
+        "simulated decisions. Not adopted: fails the L-29 quality criterion.",
     },
 ]
 CHANGE_LOG = [
+    {
+        "date": "2026-12-04",
+        "change": "L-29: the learned ranker's ship decision (not shipped) added to its version.",
+    },
     {"date": "2026-12-04", "change": "First model card (L-27), for hybrid-1.2.0."},
 ]
 
