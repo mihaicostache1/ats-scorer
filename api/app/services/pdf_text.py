@@ -77,7 +77,9 @@ class _Block:
 def tesseract_ocr(png: bytes) -> str:
     """Send the rendered CV page through pipes so it never becomes a temporary file."""
     try:
-        result = subprocess.run(
+        # Bandit B603: a fixed argument list without a shell. The program comes from our settings,
+        # and the untrusted page goes in on stdin, never on the command line.
+        result = subprocess.run(  # nosec B603
             [settings.TESSERACT_CMD or "tesseract", "stdin", "stdout", "-l", settings.OCR_LANGUAGE],
             input=png,
             capture_output=True,

@@ -1,0 +1,68 @@
+{
+  "about": "npm audit advisories that are triaged (L-31): each entry names its B-32 ticket, why it is accepted until then, and a date by which to fix or re-triage it. npm-audit-check.mjs fails on any advisory not listed here and on any entry past its review_by date. Decisions: docs/security-scans.md",
+  "entries": [
+    {
+      "ticket": "B-32.1",
+      "packages": ["next", "zod"],
+      "reason": "Runtime: next ships in the web image. Includes two unauthenticated RCEs (image optimizer with SVG, 'use cache' with typed arrays). We use neither next/image nor 'use cache', but /_next/image is served anyway and public/ holds SVGs, so treat it as exploitable on the demo. Fix: next >= 16.4.5 (npm proposes 16.5.0) and zod >= 4.6.6, both semver-compatible. Short review date on purpose.",
+      "review_by": "2026-12-19",
+      "ids": [
+        "GHSA-2464-fhr4-w9xw",
+        "GHSA-673q-mjm6-r5xr",
+        "GHSA-p3m5-59mp-jv5r",
+        "GHSA-7qx7-33qx-rqx2",
+        "GHSA-f3mh-rxg3-f5g2",
+        "GHSA-mfr8-8qww-v76h",
+        "GHSA-pc58-hwjq-p385",
+        "GHSA-rhh4-g77r-r9qj",
+        "GHSA-vc7v-qv4w-wrv8",
+        "GHSA-mrhx-c7xc-m3w5"
+      ]
+    },
+    {
+      "ticket": "B-32.2",
+      "packages": [
+        "shadcn CLI: hono, @hono/node-server, body-parser, qs, ip-address, undici, systeminformation, cross-spawn, minimatch",
+        "eslint, typescript-eslint: cross-spawn, minimatch",
+        "vitest: @vitest/mocker",
+        "jsdom: ws",
+        "@hookform/resolvers: ajv's fast-uri"
+      ],
+      "reason": "Build and test tooling only: none of it is in the web image's standalone server (its node_modules hold next, react, sharp and msw only). The shadcn CLI's MCP server, express and dotenvx are never started by the app or CI; cross-spawn's advisories are Windows-only; vitest runs in jsdom without its browser or UI server; ajv is not imported (we use the zod resolver). Fix: move shadcn to devDependencies and update it to > 4.23.0, vitest >= 4.1.12 (stays on 4 for Node 20), then npm audit fix without --force for the rest.",
+      "review_by": "2027-01-15",
+      "ids": [
+        "GHSA-jpvv-r467-5p4w",
+        "GHSA-qv5m-9pm6-hqp3",
+        "GHSA-3gg2-335m-rxc6",
+        "GHSA-46wx-v44x-9hh2",
+        "GHSA-4h7h-rv7c-7m2v",
+        "GHSA-4m76-xfj5-7975",
+        "GHSA-h7mg-cq63-vhpq",
+        "GHSA-27r3-jxmh-p828",
+        "GHSA-6pq8-jhm2-2vcw",
+        "GHSA-rxp7-6hxx-x8q5",
+        "GHSA-2m5v-pch6-74hx",
+        "GHSA-4qv8-2p9j-2685",
+        "GHSA-4w7w-5xrc-9h26",
+        "GHSA-55wc-3pg8-jfw6",
+        "GHSA-9fm3-97px-rjf6",
+        "GHSA-f72v-6w45-q472",
+        "GHSA-qrxm-fqhp-jwvm",
+        "GHSA-xjj6-f33q-929c",
+        "GHSA-3f7j-7jwc-fxfj",
+        "GHSA-ghv9-86vm-4v8m",
+        "GHSA-m6qr-m48x-3xhh",
+        "GHSA-w3gc-668g-rf8f",
+        "GHSA-c859-jr93-m5j4",
+        "GHSA-g3hv-75wg-m249",
+        "GHSA-qxg6-89mg-rqv8",
+        "GHSA-xp26-3454-mjgp",
+        "GHSA-37g9-w4hg-h9qr",
+        "GHSA-333x-w4r6-6crp",
+        "GHSA-w74x-v6f9-j3xg",
+        "GHSA-wjr9-j795-jxcr",
+        "GHSA-xhq7-xmqj-769h"
+      ]
+    }
+  ]
+}

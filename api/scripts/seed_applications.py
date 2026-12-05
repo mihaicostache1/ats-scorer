@@ -223,7 +223,8 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    rng = random.Random(42)  # Same spread on every run.
+    # Same spread on every run. Bandit B311: demo data, not anything secret.
+    rng = random.Random(42)  # nosec B311
     cvs = load_cvs(args.data, args.limit)
     families = job_families(args.data)
 

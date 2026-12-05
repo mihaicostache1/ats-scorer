@@ -67,7 +67,8 @@ def random_ndcg_at_k(ratings: list[float], k: int = K, shuffles: int = 1000) -> 
     """Average NDCG@k of random orders: the level a scorer has to beat."""
     if len(ratings) < 2 or max(ratings) == 0:
         return None
-    rng = random.Random(0)
+    # Bandit B311: a seeded generator for a repeatable random baseline, not for anything secret.
+    rng = random.Random(0)  # nosec B311
     values = [
         float(ndcg_score([ratings], [[rng.random() for _ in ratings]], k=k))
         for _ in range(shuffles)
