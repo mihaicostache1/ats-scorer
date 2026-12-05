@@ -1,6 +1,6 @@
 # Fairness report: shortlist rates by group (L-23, L-24)
 
-**Status:** implemented with Fairlearn (`MetricFrame`). Report schema 1.0 and a sample published 2026-12-01, hybrid scorer only. Comparisons with the learned ranker are added once L-26 exists. Owner: ML/DevOps lead. Depends on L-14 (redaction) and L-16 (`score_batch`).
+**Status:** implemented with Fairlearn (`MetricFrame`). Report schema 1.0 and a sample published 2026-12-01, hybrid scorer only. The L-26 learned-ranker experiment ran its four models through this check on 2026-12-04 ([below](#learned-ranker-l-26)). Owner: ML/DevOps lead. Depends on L-14 (redaction) and L-16 (`score_batch`).
 
 | Part | Where |
 |---|---|
@@ -118,7 +118,9 @@ The report is one JSON file per run of the command. It is valid under [fairness_
 
 ### Learned ranker (L-26)
 
-The report already has room for it: a ranking to check is a `Scorer` in `SCORERS` (`fairness_check.py`), with a name, its `model_version` and a function that scores every CV against every job. L-26 adds `"learned"` there. Its runs then appear as `learned-redacted` and `learned-unredacted` next to the hybrid ones, and the dashboard compares by `scorer`. No schema change is needed. If the learned ranker cannot run without redaction, its `unredacted` run is left out, and the schema allows that. Recruiter decisions can carry human bias, so a learned ranker trained on them needs this comparison before it ships (privacy checklist §6). The simulated decisions ([simulated-decisions.md](simulated-decisions.md), L-25) let you test this before real decisions exist. They have a `neutral` variant and a `biased` one with a known impact ratio of 0.7 for women. A ranker trained on `biased` should show the gap here, and one trained on `neutral` should not.
+A ranking to check is a `Scorer` (`fairness_check.py`): a name, its `model_version` and a function that scores every CV against every job. `run()` takes a list of them. `SCORERS` holds only the hybrid scorer, because a learned ranker needs a trained model file. [evaluation/learned_ranker.py](../../ml/evaluation/learned_ranker.py) passes the hybrid scorer and its four models (`learned_logreg_neutral`, `learned_lightgbm_biased`, ...) to `run()`. Their runs appear as `learned_logreg_neutral-redacted` and so on, next to the hybrid ones, and the dashboard compares them by `scorer`. No schema change was needed. The models read their features from the hybrid scorer's components (`score_pool_results()`), so with redaction off they get the components of the unredacted CV.
+
+Recruiter decisions can carry human bias, so a learned ranker trained on them needs this comparison before it ships (privacy checklist §6). The L-26 experiment trained each model on the `neutral` and the `biased` simulated decisions ([simulated-decisions.md](simulated-decisions.md), L-25; impact ratio 0.63 for women in the biased labels). The result ([experiments.md](experiments.md#l-26-learned-ranker-on-the-hybrid-components)): **with redaction, no model shows the gap**, whether trained on neutral or biased decisions (lowest ratio 0.94 to 1.00). The features barely differ between a profile's variants, so a model has nothing to copy the bias through, and the check, which compares groups at equal qualifications, sees nothing. It does not test whether the training labels were biased. Without redaction, every model inherits the embedding's identity signal, and two logistic-regression runs fail the four-fifths rule, once against men and once against women, depending on the sign of a tiny embedding weight.
 
 ## What it cannot show
 

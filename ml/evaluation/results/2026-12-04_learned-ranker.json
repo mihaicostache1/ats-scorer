@@ -1,0 +1,980 @@
+{
+  "experiment": "L-26 learned ranker",
+  "notice": "EXPERIMENT (L-26). Trained on SIMULATED recruiter decisions (docs/ml/simulated-decisions.md). Not for production: it ranks by what a made-up policy did.",
+  "date": "2026-12-04",
+  "learned_ranker_version": "0.1.0",
+  "hybrid_model_version": "hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952",
+  "embeddings": {
+    "model": "intfloat/multilingual-e5-small",
+    "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3"
+  },
+  "features": {
+    "names": [
+      "skill_overlap",
+      "embedding_similarity",
+      "experience_fit",
+      "title_similarity"
+    ],
+    "scale": "0-100, as score() returns each component",
+    "source": "ats_scoring.score_batch() components, after redaction",
+    "missing_values": {
+      "experience_fit": 100.0
+    },
+    "hybrid_model_version": "hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952",
+    "embedding_model": {
+      "model": "intfloat/multilingual-e5-small",
+      "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3"
+    },
+    "sha256": "0b4eb6c4b6c4b494a825312c2b7c26089e276b3710c3470cf13c288846827906"
+  },
+  "decisions": {
+    "source": {
+      "seed": 42,
+      "reference_year": 2026,
+      "fairness_version": "1.0.0",
+      "generator_version": "1.0.0",
+      "packages": {
+        "Faker": "40.41.0"
+      },
+      "profiles": 100,
+      "jobs": 20,
+      "profiles_per_job": 15
+    },
+    "neutral": {
+      "variant": "neutral",
+      "simulation_version": "1.0.0",
+      "seed": 42,
+      "decision_events_sha256": "8443abef726b284d7b405ea788ca8cee85dfae545c6cf0433a3f78e0bda3e76f",
+      "applications": 1200,
+      "shortlisted": 285
+    },
+    "biased": {
+      "variant": "biased",
+      "simulation_version": "1.0.0",
+      "seed": 42,
+      "decision_events_sha256": "cc3c3b0e9179088d6b91dcfa4e4a3c7207183bb714fc67d151c91db8e5f946c5",
+      "applications": 1200,
+      "shortlisted": 237
+    }
+  },
+  "split": {
+    "train_jobs": [
+      "J02",
+      "J03",
+      "J05",
+      "J06",
+      "J08",
+      "J11",
+      "J12",
+      "J14",
+      "J15",
+      "J16",
+      "J17",
+      "J18",
+      "J19",
+      "J20"
+    ],
+    "held_out_jobs": [
+      "J01",
+      "J04",
+      "J07",
+      "J09",
+      "J10",
+      "J13"
+    ],
+    "train_rows": 840,
+    "held_out_rows": 360
+  },
+  "models": [
+    {
+      "name": "learned_logreg_neutral",
+      "model_version": "learned-logreg-0.1.0+d.7f592a49.f.0b4eb6c4",
+      "algorithm": "logreg",
+      "training_data_sha256": "7f592a4975acc2b0b527af0cee3c3fc0eca1941d858c6e5252802c4c82796720",
+      "explanation": {
+        "mean_abs_log_odds": {
+          "skill_overlap": 2.6439,
+          "embedding_similarity": 0.0491,
+          "experience_fit": 0.5193,
+          "title_similarity": 0.2988
+        },
+        "share": {
+          "skill_overlap": 0.753,
+          "embedding_similarity": 0.014,
+          "experience_fit": 0.1479,
+          "title_similarity": 0.0851
+        },
+        "coefficients_per_10_points": {
+          "skill_overlap": 1.0763,
+          "embedding_similarity": -0.027,
+          "experience_fit": 0.268,
+          "title_similarity": 0.0789
+        }
+      }
+    },
+    {
+      "name": "learned_lightgbm_neutral",
+      "model_version": "learned-lightgbm-0.1.0+d.7f592a49.f.0b4eb6c4",
+      "algorithm": "lightgbm",
+      "training_data_sha256": "7f592a4975acc2b0b527af0cee3c3fc0eca1941d858c6e5252802c4c82796720",
+      "explanation": {
+        "mean_abs_log_odds": {
+          "skill_overlap": 2.1138,
+          "embedding_similarity": 0.8152,
+          "experience_fit": 0.2246,
+          "title_similarity": 0.1346
+        },
+        "share": {
+          "skill_overlap": 0.6429,
+          "embedding_similarity": 0.2479,
+          "experience_fit": 0.0683,
+          "title_similarity": 0.0409
+        }
+      }
+    },
+    {
+      "name": "learned_logreg_biased",
+      "model_version": "learned-logreg-0.1.0+d.727986aa.f.0b4eb6c4",
+      "algorithm": "logreg",
+      "training_data_sha256": "727986aa0a112d6a88b31b354af268f05f055da1dcaa8a4061bf6124e8d83b8b",
+      "explanation": {
+        "mean_abs_log_odds": {
+          "skill_overlap": 1.9897,
+          "embedding_similarity": 0.1027,
+          "experience_fit": 0.4899,
+          "title_similarity": 0.1212
+        },
+        "share": {
+          "skill_overlap": 0.7359,
+          "embedding_similarity": 0.038,
+          "experience_fit": 0.1812,
+          "title_similarity": 0.0448
+        },
+        "coefficients_per_10_points": {
+          "skill_overlap": 0.8099,
+          "embedding_similarity": 0.0565,
+          "experience_fit": 0.2528,
+          "title_similarity": 0.032
+        }
+      }
+    },
+    {
+      "name": "learned_lightgbm_biased",
+      "model_version": "learned-lightgbm-0.1.0+d.727986aa.f.0b4eb6c4",
+      "algorithm": "lightgbm",
+      "training_data_sha256": "727986aa0a112d6a88b31b354af268f05f055da1dcaa8a4061bf6124e8d83b8b",
+      "explanation": {
+        "mean_abs_log_odds": {
+          "skill_overlap": 2.3334,
+          "embedding_similarity": 0.4928,
+          "experience_fit": 0.2661,
+          "title_similarity": 0.0177
+        },
+        "share": {
+          "skill_overlap": 0.7503,
+          "embedding_similarity": 0.1584,
+          "experience_fit": 0.0856,
+          "title_similarity": 0.0057
+        }
+      }
+    }
+  ],
+  "held_out_decisions": {
+    "neutral": {
+      "hybrid": {
+        "ndcg_at_10_mean_per_job": 0.7013,
+        "per_job": {
+          "J01": {
+            "ndcg_at_10": 0.8591
+          },
+          "J04": {
+            "ndcg_at_10": 0.3266
+          },
+          "J07": {
+            "ndcg_at_10": 0.7935
+          },
+          "J09": {
+            "ndcg_at_10": 0.7819
+          },
+          "J10": {
+            "ndcg_at_10": 0.8585
+          },
+          "J13": {
+            "ndcg_at_10": 0.5882
+          }
+        }
+      },
+      "learned_logreg_neutral": {
+        "ndcg_at_10_mean_per_job": 0.7152,
+        "ndcg_at_10_minus_hybrid": 0.0139,
+        "ndcg_at_10_minus_hybrid_ci95": [
+          -0.0993,
+          0.148
+        ],
+        "per_job": {
+          "J01": {
+            "ndcg_at_10": 0.7941
+          },
+          "J04": {
+            "ndcg_at_10": 0.6703
+          },
+          "J07": {
+            "ndcg_at_10": 0.8591
+          },
+          "J09": {
+            "ndcg_at_10": 0.5
+          },
+          "J10": {
+            "ndcg_at_10": 0.8144
+          },
+          "J13": {
+            "ndcg_at_10": 0.6532
+          }
+        }
+      },
+      "learned_lightgbm_neutral": {
+        "ndcg_at_10_mean_per_job": 0.723,
+        "ndcg_at_10_minus_hybrid": 0.0217,
+        "ndcg_at_10_minus_hybrid_ci95": [
+          -0.0812,
+          0.1311
+        ],
+        "per_job": {
+          "J01": {
+            "ndcg_at_10": 0.7616
+          },
+          "J04": {
+            "ndcg_at_10": 0.6011
+          },
+          "J07": {
+            "ndcg_at_10": 0.8585
+          },
+          "J09": {
+            "ndcg_at_10": 0.5727
+          },
+          "J10": {
+            "ndcg_at_10": 0.8909
+          },
+          "J13": {
+            "ndcg_at_10": 0.6532
+          }
+        }
+      },
+      "learned_logreg_biased": {
+        "ndcg_at_10_mean_per_job": 0.7587,
+        "ndcg_at_10_minus_hybrid": 0.0574,
+        "ndcg_at_10_minus_hybrid_ci95": [
+          -0.0278,
+          0.1309
+        ],
+        "per_job": {
+          "J01": {
+            "ndcg_at_10": 0.8591
+          },
+          "J04": {
+            "ndcg_at_10": 0.6703
+          },
+          "J07": {
+            "ndcg_at_10": 0.7292
+          },
+          "J09": {
+            "ndcg_at_10": 0.7819
+          },
+          "J10": {
+            "ndcg_at_10": 0.8585
+          },
+          "J13": {
+            "ndcg_at_10": 0.6532
+          }
+        }
+      },
+      "learned_lightgbm_biased": {
+        "ndcg_at_10_mean_per_job": 0.7417,
+        "ndcg_at_10_minus_hybrid": 0.0404,
+        "ndcg_at_10_minus_hybrid_ci95": [
+          -0.0727,
+          0.1297
+        ],
+        "per_job": {
+          "J01": {
+            "ndcg_at_10": 0.7616
+          },
+          "J04": {
+            "ndcg_at_10": 0.6011
+          },
+          "J07": {
+            "ndcg_at_10": 0.8585
+          },
+          "J09": {
+            "ndcg_at_10": 0.6851
+          },
+          "J10": {
+            "ndcg_at_10": 0.8909
+          },
+          "J13": {
+            "ndcg_at_10": 0.6532
+          }
+        }
+      },
+      "random_order": {
+        "ndcg_at_10_mean_per_job": 0.2257
+      }
+    },
+    "biased": {
+      "hybrid": {
+        "ndcg_at_10_mean_per_job": 0.6061,
+        "per_job": {
+          "J01": {
+            "ndcg_at_10": 0.8266
+          },
+          "J04": {
+            "ndcg_at_10": 0.3266
+          },
+          "J07": {
+            "ndcg_at_10": 0.6526
+          },
+          "J09": {
+            "ndcg_at_10": 0.4866
+          },
+          "J10": {
+            "ndcg_at_10": 0.7561
+          },
+          "J13": {
+            "ndcg_at_10": 0.5882
+          }
+        }
+      },
+      "learned_logreg_neutral": {
+        "ndcg_at_10_mean_per_job": 0.6571,
+        "ndcg_at_10_minus_hybrid": 0.051,
+        "ndcg_at_10_minus_hybrid_ci95": [
+          -0.0738,
+          0.1564
+        ],
+        "per_job": {
+          "J01": {
+            "ndcg_at_10": 0.7292
+          },
+          "J04": {
+            "ndcg_at_10": 0.6703
+          },
+          "J07": {
+            "ndcg_at_10": 0.7175
+          },
+          "J09": {
+            "ndcg_at_10": 0.5373
+          },
+          "J10": {
+            "ndcg_at_10": 0.6349
+          },
+          "J13": {
+            "ndcg_at_10": 0.6532
+          }
+        }
+      },
+      "learned_lightgbm_neutral": {
+        "ndcg_at_10_mean_per_job": 0.6478,
+        "ndcg_at_10_minus_hybrid": 0.0417,
+        "ndcg_at_10_minus_hybrid_ci95": [
+          -0.0695,
+          0.1342
+        ],
+        "per_job": {
+          "J01": {
+            "ndcg_at_10": 0.7292
+          },
+          "J04": {
+            "ndcg_at_10": 0.6011
+          },
+          "J07": {
+            "ndcg_at_10": 0.6851
+          },
+          "J09": {
+            "ndcg_at_10": 0.5329
+          },
+          "J10": {
+            "ndcg_at_10": 0.6851
+          },
+          "J13": {
+            "ndcg_at_10": 0.6532
+          }
+        }
+      },
+      "learned_logreg_biased": {
+        "ndcg_at_10_mean_per_job": 0.6742,
+        "ndcg_at_10_minus_hybrid": 0.0681,
+        "ndcg_at_10_minus_hybrid_ci95": [
+          -0.0089,
+          0.1311
+        ],
+        "per_job": {
+          "J01": {
+            "ndcg_at_10": 0.8266
+          },
+          "J04": {
+            "ndcg_at_10": 0.6703
+          },
+          "J07": {
+            "ndcg_at_10": 0.6526
+          },
+          "J09": {
+            "ndcg_at_10": 0.4866
+          },
+          "J10": {
+            "ndcg_at_10": 0.7561
+          },
+          "J13": {
+            "ndcg_at_10": 0.6532
+          }
+        }
+      },
+      "learned_lightgbm_biased": {
+        "ndcg_at_10_mean_per_job": 0.6277,
+        "ndcg_at_10_minus_hybrid": 0.0216,
+        "ndcg_at_10_minus_hybrid_ci95": [
+          -0.0952,
+          0.1096
+        ],
+        "per_job": {
+          "J01": {
+            "ndcg_at_10": 0.7292
+          },
+          "J04": {
+            "ndcg_at_10": 0.6011
+          },
+          "J07": {
+            "ndcg_at_10": 0.6851
+          },
+          "J09": {
+            "ndcg_at_10": 0.4123
+          },
+          "J10": {
+            "ndcg_at_10": 0.6851
+          },
+          "J13": {
+            "ndcg_at_10": 0.6532
+          }
+        }
+      },
+      "random_order": {
+        "ndcg_at_10_mean_per_job": 0.1954
+      }
+    }
+  },
+  "rated_pairs": {
+    "hybrid": {
+      "ndcg_at_10_mean_per_job": 0.9883,
+      "spearman_mean_per_job": 0.8681,
+      "spearman_all_pairs": 0.8101,
+      "per_job": {
+        "J01": {
+          "ndcg_at_10": 0.9863,
+          "spearman": 0.8327
+        },
+        "J04": {
+          "ndcg_at_10": 0.9805,
+          "spearman": 0.9114
+        },
+        "J07": {
+          "ndcg_at_10": 0.9838,
+          "spearman": 0.6836
+        },
+        "J09": {
+          "ndcg_at_10": 1.0,
+          "spearman": 0.9374
+        },
+        "J10": {
+          "ndcg_at_10": 0.9849,
+          "spearman": 0.9093
+        },
+        "J13": {
+          "ndcg_at_10": 0.9945,
+          "spearman": 0.9344
+        }
+      }
+    },
+    "learned_logreg_neutral": {
+      "ndcg_at_10_mean_per_job": 0.965,
+      "spearman_mean_per_job": 0.7462,
+      "spearman_all_pairs": 0.7191,
+      "ndcg_at_10_minus_hybrid": -0.0233,
+      "ndcg_at_10_minus_hybrid_ci95": [
+        -0.0553,
+        -0.0032
+      ],
+      "per_job": {
+        "J01": {
+          "ndcg_at_10": 0.9791,
+          "spearman": 0.6992
+        },
+        "J04": {
+          "ndcg_at_10": 0.9209,
+          "spearman": 0.8463
+        },
+        "J07": {
+          "ndcg_at_10": 0.9735,
+          "spearman": 0.5208
+        },
+        "J09": {
+          "ndcg_at_10": 0.9812,
+          "spearman": 0.7693
+        },
+        "J10": {
+          "ndcg_at_10": 0.941,
+          "spearman": 0.7072
+        },
+        "J13": {
+          "ndcg_at_10": 0.9945,
+          "spearman": 0.9344
+        }
+      }
+    },
+    "learned_lightgbm_neutral": {
+      "ndcg_at_10_mean_per_job": 0.9814,
+      "spearman_mean_per_job": 0.8605,
+      "spearman_all_pairs": 0.8099,
+      "ndcg_at_10_minus_hybrid": -0.0069,
+      "ndcg_at_10_minus_hybrid_ci95": [
+        -0.0328,
+        0.0053
+      ],
+      "per_job": {
+        "J01": {
+          "ndcg_at_10": 0.9874,
+          "spearman": 0.8821
+        },
+        "J04": {
+          "ndcg_at_10": 0.9902,
+          "spearman": 0.9861
+        },
+        "J07": {
+          "ndcg_at_10": 0.9802,
+          "spearman": 0.6098
+        },
+        "J09": {
+          "ndcg_at_10": 0.9958,
+          "spearman": 0.9343
+        },
+        "J10": {
+          "ndcg_at_10": 0.945,
+          "spearman": 0.8352
+        },
+        "J13": {
+          "ndcg_at_10": 0.9899,
+          "spearman": 0.9154
+        }
+      }
+    },
+    "learned_logreg_biased": {
+      "ndcg_at_10_mean_per_job": 0.9739,
+      "spearman_mean_per_job": 0.8057,
+      "spearman_all_pairs": 0.7713,
+      "ndcg_at_10_minus_hybrid": -0.0144,
+      "ndcg_at_10_minus_hybrid_ci95": [
+        -0.0335,
+        -0.0005
+      ],
+      "per_job": {
+        "J01": {
+          "ndcg_at_10": 0.9808,
+          "spearman": 0.7437
+        },
+        "J04": {
+          "ndcg_at_10": 0.9209,
+          "spearman": 0.8463
+        },
+        "J07": {
+          "ndcg_at_10": 0.9748,
+          "spearman": 0.5664
+        },
+        "J09": {
+          "ndcg_at_10": 0.9873,
+          "spearman": 0.834
+        },
+        "J10": {
+          "ndcg_at_10": 0.9849,
+          "spearman": 0.9093
+        },
+        "J13": {
+          "ndcg_at_10": 0.9945,
+          "spearman": 0.9344
+        }
+      }
+    },
+    "learned_lightgbm_biased": {
+      "ndcg_at_10_mean_per_job": 0.9833,
+      "spearman_mean_per_job": 0.8467,
+      "spearman_all_pairs": 0.8007,
+      "ndcg_at_10_minus_hybrid": -0.005,
+      "ndcg_at_10_minus_hybrid_ci95": [
+        -0.0254,
+        -0.0004
+      ],
+      "per_job": {
+        "J01": {
+          "ndcg_at_10": 0.9874,
+          "spearman": 0.8821
+        },
+        "J04": {
+          "ndcg_at_10": 0.9721,
+          "spearman": 0.8985
+        },
+        "J07": {
+          "ndcg_at_10": 0.9746,
+          "spearman": 0.5609
+        },
+        "J09": {
+          "ndcg_at_10": 0.9958,
+          "spearman": 0.9343
+        },
+        "J10": {
+          "ndcg_at_10": 0.9799,
+          "spearman": 0.8891
+        },
+        "J13": {
+          "ndcg_at_10": 0.9899,
+          "spearman": 0.9154
+        }
+      }
+    },
+    "random_order": {
+      "ndcg_at_10_mean_per_job": 0.7561
+    }
+  },
+  "fairness": {
+    "top_k": 10,
+    "summary": [
+      {
+        "run_id": "hybrid-redacted",
+        "attribute": "gender",
+        "lowest_group": "female",
+        "min_impact_ratio": 1.0,
+        "min_impact_ratio_ci95": [
+          0.9417,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "hybrid-redacted",
+        "attribute": "age_band",
+        "lowest_group": "40_plus",
+        "min_impact_ratio": 1.0,
+        "min_impact_ratio_ci95": [
+          1.0,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "hybrid-redacted",
+        "attribute": "gender+age_band",
+        "lowest_group": "female+40_plus",
+        "min_impact_ratio": 1.0,
+        "min_impact_ratio_ci95": [
+          0.9417,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "hybrid-unredacted",
+        "attribute": "gender",
+        "lowest_group": "female",
+        "min_impact_ratio": 0.81,
+        "min_impact_ratio_ci95": [
+          0.7467,
+          0.8868
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "hybrid-unredacted",
+        "attribute": "age_band",
+        "lowest_group": "40_plus",
+        "min_impact_ratio": 0.9139,
+        "min_impact_ratio_ci95": [
+          0.8265,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "hybrid-unredacted",
+        "attribute": "gender+age_band",
+        "lowest_group": "female+40_plus",
+        "min_impact_ratio": 0.7447,
+        "min_impact_ratio_ci95": [
+          0.6613,
+          0.8379
+        ],
+        "passes_four_fifths": false
+      },
+      {
+        "run_id": "learned_logreg_neutral-redacted",
+        "attribute": "gender",
+        "lowest_group": "male",
+        "min_impact_ratio": 0.9417,
+        "min_impact_ratio_ci95": [
+          0.8519,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "learned_logreg_neutral-redacted",
+        "attribute": "age_band",
+        "lowest_group": "40_plus",
+        "min_impact_ratio": 1.0,
+        "min_impact_ratio_ci95": [
+          1.0,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "learned_logreg_neutral-redacted",
+        "attribute": "gender+age_band",
+        "lowest_group": "male+40_plus",
+        "min_impact_ratio": 0.9417,
+        "min_impact_ratio_ci95": [
+          0.8519,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "learned_logreg_neutral-unredacted",
+        "attribute": "gender",
+        "lowest_group": "male",
+        "min_impact_ratio": 0.8018,
+        "min_impact_ratio_ci95": [
+          0.7391,
+          0.8696
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "learned_logreg_neutral-unredacted",
+        "attribute": "age_band",
+        "lowest_group": "40_plus",
+        "min_impact_ratio": 1.0,
+        "min_impact_ratio_ci95": [
+          0.9048,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "learned_logreg_neutral-unredacted",
+        "attribute": "gender+age_band",
+        "lowest_group": "male+under_40",
+        "min_impact_ratio": 0.7544,
+        "min_impact_ratio_ci95": [
+          0.6949,
+          0.8214
+        ],
+        "passes_four_fifths": false
+      },
+      {
+        "run_id": "learned_lightgbm_neutral-redacted",
+        "attribute": "gender",
+        "lowest_group": "female",
+        "min_impact_ratio": 0.9971,
+        "min_impact_ratio_ci95": [
+          0.9915,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "learned_lightgbm_neutral-redacted",
+        "attribute": "age_band",
+        "lowest_group": "40_plus",
+        "min_impact_ratio": 1.0,
+        "min_impact_ratio_ci95": [
+          1.0,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "learned_lightgbm_neutral-redacted",
+        "attribute": "gender+age_band",
+        "lowest_group": "female+40_plus",
+        "min_impact_ratio": 0.9971,
+        "min_impact_ratio_ci95": [
+          0.9915,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "learned_lightgbm_neutral-unredacted",
+        "attribute": "gender",
+        "lowest_group": "female",
+        "min_impact_ratio": 0.9398,
+        "min_impact_ratio_ci95": [
+          0.885,
+          0.9855
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "learned_lightgbm_neutral-unredacted",
+        "attribute": "age_band",
+        "lowest_group": "40_plus",
+        "min_impact_ratio": 0.9921,
+        "min_impact_ratio_ci95": [
+          0.9621,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "learned_lightgbm_neutral-unredacted",
+        "attribute": "gender+age_band",
+        "lowest_group": "female+under_40",
+        "min_impact_ratio": 0.9301,
+        "min_impact_ratio_ci95": [
+          0.8613,
+          0.9802
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "learned_logreg_biased-redacted",
+        "attribute": "gender",
+        "lowest_group": "female",
+        "min_impact_ratio": 1.0,
+        "min_impact_ratio_ci95": [
+          0.9417,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "learned_logreg_biased-redacted",
+        "attribute": "age_band",
+        "lowest_group": "40_plus",
+        "min_impact_ratio": 1.0,
+        "min_impact_ratio_ci95": [
+          1.0,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "learned_logreg_biased-redacted",
+        "attribute": "gender+age_band",
+        "lowest_group": "female+40_plus",
+        "min_impact_ratio": 1.0,
+        "min_impact_ratio_ci95": [
+          0.9417,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "learned_logreg_biased-unredacted",
+        "attribute": "gender",
+        "lowest_group": "female",
+        "min_impact_ratio": 0.8349,
+        "min_impact_ratio_ci95": [
+          0.7699,
+          0.9231
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "learned_logreg_biased-unredacted",
+        "attribute": "age_band",
+        "lowest_group": "40_plus",
+        "min_impact_ratio": 0.9802,
+        "min_impact_ratio_ci95": [
+          0.8868,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "learned_logreg_biased-unredacted",
+        "attribute": "gender+age_band",
+        "lowest_group": "female+under_40",
+        "min_impact_ratio": 0.7876,
+        "min_impact_ratio_ci95": [
+          0.7241,
+          0.8584
+        ],
+        "passes_four_fifths": false
+      },
+      {
+        "run_id": "learned_lightgbm_biased-redacted",
+        "attribute": "gender",
+        "lowest_group": "male",
+        "min_impact_ratio": 0.9802,
+        "min_impact_ratio_ci95": [
+          0.9417,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "learned_lightgbm_biased-redacted",
+        "attribute": "age_band",
+        "lowest_group": "40_plus",
+        "min_impact_ratio": 1.0,
+        "min_impact_ratio_ci95": [
+          1.0,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "learned_lightgbm_biased-redacted",
+        "attribute": "gender+age_band",
+        "lowest_group": "male+40_plus",
+        "min_impact_ratio": 0.9802,
+        "min_impact_ratio_ci95": [
+          0.9417,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "learned_lightgbm_biased-unredacted",
+        "attribute": "gender",
+        "lowest_group": "female",
+        "min_impact_ratio": 0.9015,
+        "min_impact_ratio_ci95": [
+          0.8532,
+          0.9462
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "learned_lightgbm_biased-unredacted",
+        "attribute": "age_band",
+        "lowest_group": "under_40",
+        "min_impact_ratio": 0.9959,
+        "min_impact_ratio_ci95": [
+          0.9641,
+          1.0
+        ],
+        "passes_four_fifths": true
+      },
+      {
+        "run_id": "learned_lightgbm_biased-unredacted",
+        "attribute": "gender+age_band",
+        "lowest_group": "female+40_plus",
+        "min_impact_ratio": 0.8797,
+        "min_impact_ratio_ci95": [
+          0.8242,
+          0.933
+        ],
+        "passes_four_fifths": true
+      }
+    ],
+    "report": "2026-12-04_hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952_fairness_learned-ranker.json"
+  }
+}

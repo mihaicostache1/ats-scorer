@@ -1,0 +1,66 @@
+# Demo deploy (L-30): on every push to main, update the demo VM and check it over HTTPS.
+# Skipped until the repository variable DEMO_DOMAIN is set. Setup: docs/demo-deploy.md
+name: Deploy demo
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One deploy at a time; a newer push waits for the running one instead of cancelling it.
+concurrency:
+  group: deploy-demo
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: vars.DEMO_DOMAIN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: demo
+      url: https://${{ vars.DEMO_DOMAIN }}
+    env:
+      DOMAIN: ${{ vars.DEMO_DOMAIN }}
+    steps:
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.DEMO_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEMO_SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          # Pinned host key: the job refuses a VM it does not recognise.
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Deploy ${{ github.sha }}
+        env:
+          SSH_TARGET: ${{ secrets.DEMO_SSH_USER }}@${{ secrets.DEMO_SSH_HOST }}
+          SHA: ${{ github.sha }}
+        run: |
+          ssh -o BatchMode=yes "$SSH_TARGET" \
+            "cd ~/ats-scorer && git fetch --quiet origin main && git checkout --quiet --detach $SHA && deploy/deploy.sh"
+
+      - name: Check the demo over HTTPS
+        run: |
+          for attempt in $(seq 1 12); do
+            if curl -fsS --max-time 10 "https://$DOMAIN/health" | tee /tmp/health.json; then
+              break
+            fi
+            echo "Attempt $attempt failed, retrying in 10 s"
+            sleep 10
+          done
+          echo
+          grep -q '"status":"healthy"' /tmp/health.json
+          grep -q '"environment":"demo"' /tmp/health.json
+          for path in / /login; do
+            curl -fsS -o /dev/null --max-time 10 \
+              -w "$path %{http_code} in %{time_total}s\n" "https://$DOMAIN$path"
+          done
+          # Plain HTTP must redirect to HTTPS.
+          code=$(curl -s -o /dev/null -w '%{http_code}' "http://$DOMAIN/")
+          test "$code" = 308

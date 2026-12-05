@@ -1,0 +1,125 @@
+{
+  "model": "learned_ranker",
+  "notice": "EXPERIMENT (L-26). Trained on SIMULATED recruiter decisions (docs/ml/simulated-decisions.md). Not for production: it ranks by what a made-up policy did.",
+  "learned_ranker_version": "0.1.0",
+  "model_version": "learned-logreg-0.1.0+d.727986aa.f.0b4eb6c4",
+  "name": "learned_logreg_biased",
+  "algorithm": "logreg",
+  "features": {
+    "names": [
+      "skill_overlap",
+      "embedding_similarity",
+      "experience_fit",
+      "title_similarity"
+    ],
+    "scale": "0-100, as score() returns each component",
+    "source": "ats_scoring.score_batch() components, after redaction",
+    "missing_values": {
+      "experience_fit": 100.0
+    },
+    "hybrid_model_version": "hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952",
+    "embedding_model": {
+      "model": "intfloat/multilingual-e5-small",
+      "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3"
+    },
+    "sha256": "0b4eb6c4b6c4b494a825312c2b7c26089e276b3710c3470cf13c288846827906"
+  },
+  "training_data": {
+    "sha256": "727986aa0a112d6a88b31b354af268f05f055da1dcaa8a4061bf6124e8d83b8b",
+    "hash_of": "the training table as CSV: job_id, candidate_id, features (4 decimals), label; one row per application, sorted",
+    "rows": 840,
+    "shortlisted": 172,
+    "jobs": [
+      "J02",
+      "J03",
+      "J05",
+      "J06",
+      "J08",
+      "J11",
+      "J12",
+      "J14",
+      "J15",
+      "J16",
+      "J17",
+      "J18",
+      "J19",
+      "J20"
+    ],
+    "held_out_jobs": [
+      "J01",
+      "J04",
+      "J07",
+      "J09",
+      "J10",
+      "J13"
+    ],
+    "decisions": {
+      "variant": "biased",
+      "simulation_version": "1.0.0",
+      "seed": 42,
+      "decision_events_sha256": "cc3c3b0e9179088d6b91dcfa4e4a3c7207183bb714fc67d151c91db8e5f946c5",
+      "applications": 1200,
+      "shortlisted": 237
+    },
+    "dataset": {
+      "seed": 42,
+      "reference_year": 2026,
+      "fairness_version": "1.0.0",
+      "generator_version": "1.0.0",
+      "packages": {
+        "Faker": "40.41.0"
+      },
+      "profiles": 100,
+      "jobs": 20,
+      "profiles_per_job": 15
+    }
+  },
+  "params": {
+    "C": 1.0,
+    "max_iter": 1000
+  },
+  "libraries": {
+    "scikit-learn": "1.9.1"
+  },
+  "parameters": {
+    "scaler_mean": [
+      35.8931428571429,
+      57.39050000000004,
+      86.34052380952386,
+      65.22804761904767
+    ],
+    "scaler_scale": [
+      27.83541154423144,
+      21.052366352401204,
+      25.160144848018003,
+      41.736519814045536
+    ],
+    "coefficients": [
+      2.2544940478229862,
+      0.11889564360188576,
+      0.636165079107731,
+      0.13366014214464725
+    ],
+    "intercept": -2.818043475250979
+  },
+  "explanation": {
+    "mean_abs_log_odds": {
+      "skill_overlap": 1.9897,
+      "embedding_similarity": 0.1027,
+      "experience_fit": 0.4899,
+      "title_similarity": 0.1212
+    },
+    "share": {
+      "skill_overlap": 0.7359,
+      "embedding_similarity": 0.038,
+      "experience_fit": 0.1812,
+      "title_similarity": 0.0448
+    },
+    "coefficients_per_10_points": {
+      "skill_overlap": 0.8099,
+      "embedding_similarity": 0.0565,
+      "experience_fit": 0.2528,
+      "title_similarity": 0.032
+    }
+  }
+}

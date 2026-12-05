@@ -1,0 +1,145 @@
+# Demo deploy (L-30): the whole stack on one VM, behind Caddy for HTTPS.
+# Run it through deploy.sh, which reads deploy/.env (created on the VM by `deploy.sh init`,
+# never committed). Setup and measurements: docs/demo-deploy.md
+name: ats-demo
+
+x-app-env: &app-env
+  DATABASE_URL: postgresql+psycopg://ats_app:${POSTGRES_APP_PASSWORD:?run deploy.sh init}@postgres:5432/ats
+  REDIS_URL: redis://redis:6379/0
+  ENVIRONMENT: demo
+  LOG_LEVEL: INFO
+  SECRET_KEY: ${SECRET_KEY:?run deploy.sh init}
+  COOKIE_SECURE: "true"
+  # Web and API share one origin through Caddy, so the browser needs no CORS.
+  CORS_ORIGINS: "[]"
+  INVITE_ACCEPT_URL: https://${DOMAIN:?run deploy.sh init}/accept-invite
+  STORAGE_LOCAL_DIR: /data/storage
+  # Synthetic demo CVs only. At the default 0.75 every synthetic CV needs review (.env.example).
+  CV_REVIEW_CONFIDENCE_THRESHOLD: "0.5"
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ats
+      POSTGRES_DB: ats
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run deploy.sh init}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?run deploy.sh init}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init_app_role.sql:/docker-entrypoint-initdb.d/init_app_role.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ats -d ats"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 1g
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    mem_limit: 256m
+
+  api:
+    build:
+      context: ..
+      dockerfile: api/Dockerfile
+      target: runtime
+    restart: unless-stopped
+    # Applies migrations with the owner login, then serves with the app role.
+    command: ["sh", "start-staging.sh"]
+    environment:
+      <<: *app-env
+      DATABASE_MIGRATION_URL: postgresql+psycopg://ats:${POSTGRES_PASSWORD}@postgres:5432/ats
+      # Only Caddy can reach the API, so trust its X-Forwarded-For: rate limits see client IPs.
+      FORWARDED_ALLOW_IPS: "*"
+    volumes:
+      - cvdata:/data/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    mem_limit: 1g
+
+  # CV extraction, parsing, embeddings and scoring, with the pinned model in the image.
+  worker:
+    build:
+      context: ..
+      dockerfile: api/Dockerfile
+      target: embedding-worker-model
+    restart: unless-stopped
+    command: ["arq", "app.worker.WorkerSettings"]
+    environment:
+      <<: *app-env
+    volumes:
+      - cvdata:/data/storage
+    depends_on:
+      api:
+        condition: service_healthy # the API has applied the migrations
+    healthcheck:
+      # Healthy while the worker refreshes its health key in Redis (every 60 s).
+      test: ["CMD", "arq", "--check", "app.worker.WorkerSettings"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    mem_limit: 3g
+
+  web:
+    build:
+      context: ../web
+      args:
+        NEXT_PUBLIC_API_URL: https://${DOMAIN}/api/v1
+        NEXT_PUBLIC_MOCK_API: "false"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:3000/"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    mem_limit: 512m
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?run deploy.sh init}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    mem_limit: 256m
+
+volumes:
+  pgdata:
+  redisdata:
+  cvdata:
+  caddy_data:
+  caddy_config:

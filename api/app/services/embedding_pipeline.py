@@ -41,6 +41,11 @@ def _embedder() -> Embedder:
     return Embedder(settings.ATS_EMBEDDING_MODEL_DIR or None)
 
 
+def load_embedder() -> None:
+    """Load the model now. It stays cached for the life of the process."""
+    _embedder()
+
+
 def embed_batch(
     sessions: sessionmaker[Session],
     kind: EmbeddingKind,
