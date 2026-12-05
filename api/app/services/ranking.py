@@ -5,7 +5,6 @@ from datetime import datetime
 from operator import itemgetter
 from typing import Any
 
-from ats_scoring import MODEL_VERSION
 from ats_scoring.explanation import TEMPLATES
 from ats_scoring.skills import normalize_skill
 from fastapi import HTTPException
@@ -34,6 +33,7 @@ from app.schemas.ranking import (
     ScoreStatus,
 )
 from app.services.candidate_qualifications import redacted_qualifications
+from app.services.scorer_models import selected_model_version
 from app.services.scoring_inputs import (
     PROCESSING_CV_STATUSES,
     candidate_inputs,
@@ -65,6 +65,7 @@ def _outcomes(org_id: uuid.UUID, *columns: Any) -> Select[Any]:
             ApplicationScore.band,
             ApplicationScore.model_version,
             ApplicationScore.computed_at,
+            selected_model_version(org_id).label("active_model_version"),
             *columns,
         )
         .select_from(Application)
@@ -119,7 +120,7 @@ def _score_status(row: Any, job_hash: str) -> ScoreStatus:
     has_score = row.stored_status == "scored"
     if row.cv_status in PROCESSING_CV_STATUSES or row.stored_status is None:
         return ScoreStatus.RESCORING if has_score else ScoreStatus.PENDING
-    if row.model_version != MODEL_VERSION or (
+    if row.model_version != row.active_model_version or (
         candidate_inputs(row.Candidate, row.cv_status, job_hash).inputs_hash != row.inputs_hash
     ):
         return ScoreStatus.RESCORING if has_score else ScoreStatus.PENDING

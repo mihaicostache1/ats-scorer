@@ -963,6 +963,67 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/scorer-models": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Scorer Models
+     * @description List the organization's registered models and the bundled hybrid available for activation. Admin only.
+     */
+    get: operations["listScorerModels"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/scorer-models/active": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get the Active Scorer Model */
+    get: operations["getActiveScorerModel"];
+    /**
+     * Activate a Scorer Model
+     * @description Change the organization's active model and schedule rescoring. Admin only.
+     */
+    put: operations["activateScorerModel"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/scorer-models/evaluation": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get the Scorer Evaluation Summary
+     * @description Return the packaged model card. Its model.model_version identifies the configuration evaluated.
+     */
+    get: operations["getScorerEvaluation"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/audit/events": {
     parameters: {
       query?: never;
@@ -1007,6 +1068,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    ScorerModelResponse: {
+      version: string;
+      type: string;
+      config_hash: string;
+      active: boolean;
+    };
     AuditEventResponse: {
       /** Format: uuid */
       id: string;
@@ -4087,6 +4154,118 @@ export interface operations {
       401: components["responses"]["401Unauthorized"];
       403: components["responses"]["403Forbidden"];
       404: components["responses"]["404NotFound"];
+    };
+  };
+  listScorerModels: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Model metadata with the active version first. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ScorerModelResponse"][];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+    };
+  };
+  getActiveScorerModel: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The organization's active model metadata. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ScorerModelResponse"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+    };
+  };
+  activateScorerModel: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          version: string;
+        };
+      };
+    };
+    responses: {
+      /** @description The active model and number of rescore requests scheduled. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            model: components["schemas"]["ScorerModelResponse"];
+            jobs_scheduled: number;
+          };
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403Forbidden"];
+      404: components["responses"]["404NotFound"];
+      /** @description The selected model cannot be loaded by this deployment. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invalid activation request. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  getScorerEvaluation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The model card summary defined by ml/ats_scoring/schemas/model_card.schema.json. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
     };
   };
   listAuditEvents: {

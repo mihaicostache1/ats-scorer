@@ -7,8 +7,8 @@ from datetime import datetime, timedelta
 from time import monotonic
 from typing import Any
 
-from ats_scoring import MODEL_VERSION
-from sqlalchemy import Select, func, literal, or_, select
+from ats_scoring import MODEL_VERSION, parse_model_version
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -19,6 +19,8 @@ from app.models.application import Application
 from app.models.candidate import Candidate
 from app.models.job import Job
 from app.models.job_rescore import JobRescore
+from app.models.organization import Organization
+from app.services.scorer_models import selected_model_version
 from app.services.scoring_pipeline import ScoringRun, run_job_scoring
 
 _DEBOUNCE = timedelta(seconds=5)
@@ -34,17 +36,32 @@ def schedule_rescores(
 ) -> int:
     """Keep the latest request for each job in the caller's write transaction."""
     jobs = job_ids.subquery()
-    job_id = jobs.c[0]
+    target = Job.__table__
+    # Serialize selection with activation. Read the selected versions in a new
+    # statement so a switch that held the lock is visible after we acquire it.
+    org_ids = db.scalars(
+        select(Organization.id)
+        .where(
+            Organization.id.in_(select(target.c.org_id).where(target.c.id.in_(select(jobs.c[0]))))
+        )
+        .order_by(Organization.id)
+        .with_for_update(read=True)
+    ).all()
+    if not org_ids:
+        return 0
+
     now = func.clock_timestamp()
     request = insert(JobRescore).from_select(
         ["job_id", "request_id", "model_version", "run_after", "wait_for_embeddings_until"],
         select(
-            job_id,
+            target.c.id,
             func.gen_random_uuid(),
-            literal(MODEL_VERSION),
+            selected_model_version(target.c.org_id),
             now + _DEBOUNCE,
             now + (_EMBEDDING_GRACE_PERIOD if wait_for_embeddings else _DEBOUNCE),
-        ).order_by(job_id),
+        )
+        .where(target.c.id.in_(select(jobs.c[0])), target.c.org_id.in_(org_ids))
+        .order_by(target.c.id),
     )
     scheduled = request.on_conflict_do_update(
         index_elements=[JobRescore.job_id],
@@ -67,16 +84,27 @@ class _Lease:
     job_id: uuid.UUID
     org_id: uuid.UUID
     request_id: uuid.UUID
+    model_version: str
     until: datetime
 
 
 def _claim(sessions: sessionmaker[Session]) -> _Lease | None:
     with sessions.begin() as db:
+        # A hybrid variant can change weights and thresholds. Scorer code,
+        # vocabulary and embedding model must match the installed release.
+        version = parse_model_version(MODEL_VERSION)
+        supported = JobRescore.model_version == MODEL_VERSION
+        if version is not None:
+            supported = JobRescore.model_version.startswith(
+                f"{version.scorer}+w.", autoescape=True
+            ) & JobRescore.model_version.endswith(
+                f".e.{version.embedding}.t.{version.taxonomy}", autoescape=True
+            )
         query = (
             select(JobRescore, Job.org_id, func.now())
             .join(Job, Job.id == JobRescore.job_id)
             .where(
-                JobRescore.model_version == MODEL_VERSION,
+                supported,
                 JobRescore.run_after <= func.now(),
                 or_(JobRescore.lease_until.is_(None), JobRescore.lease_until <= func.now()),
             )
@@ -110,7 +138,7 @@ def _claim(sessions: sessionmaker[Session]) -> _Lease | None:
         until = now + _LEASE
         work.lease_until = until
         work.attempts += 1
-        return _Lease(work.job_id, org_id, work.request_id, until)
+        return _Lease(work.job_id, org_id, work.request_id, work.model_version, until)
 
 
 def _finish(sessions: sessionmaker[Session], lease: _Lease, result: ScoringRun | None) -> None:
@@ -147,7 +175,11 @@ def _drain_rescores(sessions: sessionmaker[Session]) -> int:
             break
         try:
             result = run_job_scoring(
-                sessions, lease.org_id, lease.job_id, request_id=lease.request_id
+                sessions,
+                lease.org_id,
+                lease.job_id,
+                request_id=lease.request_id,
+                model_version=lease.model_version,
             )
         except Exception as exc:
             result = None

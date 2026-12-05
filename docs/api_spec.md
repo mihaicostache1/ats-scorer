@@ -781,6 +781,13 @@ Admins and recruiters can read any application in their organization. A viewer c
 details for applications in screening, interview, offer, or hired stages. Out-of-scope applications
 return `404`. See the [OpenAPI draft](openapi.yaml) for the complete response schema.
 
+## Scorer model registry (B-27)
+
+- `GET /api/v1/scorer-models` lists the organization's registered models and the bundled hybrid available in the deployment. Administrators receive each model's `version`, `type`, `config_hash`, and `active` flag.
+- `GET /api/v1/scorer-models/active` returns the active model's metadata to authenticated organization members.
+- `PUT /api/v1/scorer-models/active` accepts `{"version": "<model-version>"}` from an administrator. It switches the organization to that version, records an audit event, and schedules B-22 work for open jobs and jobs with existing rescore requests. The response includes `model` and `jobs_scheduled`. Selecting the active version again returns zero jobs scheduled. An unknown version returns `404`. A registered version the deployment cannot load returns `409`.
+- `GET /api/v1/scorer-models/evaluation` returns the packaged [model card summary](../ml/ats_scoring/model_card.json) to authenticated users. The card's `model.model_version` identifies the evaluated configuration.
+
 ## Audit log (B-26)
 
 `GET /api/v1/audit/events` lists audit events for the current organization. The endpoint
