@@ -20,6 +20,13 @@ from app.models.candidate import Candidate
 from app.models.cv_document import CvDocument
 from app.models.job import Job
 from app.models.job_rescore import JobRescore
+from app.models.organization import Organization
+from app.services.scorer_models import (
+    ModelUnavailable,
+    load_scorer_config,
+    selected_model,
+    selected_model_version,
+)
 from app.services.scoring_inputs import (
     PROCESSING_CV_STATUSES,
     candidate_inputs,
@@ -42,8 +49,8 @@ class _ApplicationInputs:
     current_model: str | None
     current_hash: str | None
 
-    def already_scored(self) -> bool:
-        return self.current_model == MODEL_VERSION and self.current_hash == self.inputs_hash
+    def already_scored(self, version: str) -> bool:
+        return self.current_model == version and self.current_hash == self.inputs_hash
 
 
 @dataclass(frozen=True)
@@ -127,6 +134,7 @@ def _publish(
     org_id: uuid.UUID,
     job_id: uuid.UUID,
     job_hash: str,
+    model_version: str,
     pending: dict[uuid.UUID, _ApplicationInputs],
     explanations: dict[uuid.UUID, ScoreExplanation],
     request_id: uuid.UUID | None,
@@ -157,6 +165,17 @@ def _publish(
             select(Application.id).where(*targets).order_by(Application.id).with_for_update()
         ).all()
 
+        # Hold the selection stable until publication. Take this after the input
+        # locks, in the same order as edits that schedule a rescore.
+        if (
+            db.scalar(
+                select(Organization.id).where(Organization.id == org_id).with_for_update(read=True)
+            )
+            is None
+            or db.scalar(select(selected_model_version(org_id))) != model_version
+        ):
+            return ScoringRun(0)
+
         if (
             request_id is not None
             and db.scalar(
@@ -171,10 +190,7 @@ def _publish(
         applications, waiting_for_cv = _applications(db, job, job_hash, ids)
         for current in applications:
             original = pending[current.id]
-            if current.inputs_hash != original.inputs_hash or current.already_scored():
-                continue
-            if current.current_id != original.current_id and current.current_model != MODEL_VERSION:
-                # A publish from another scorer version superseded this task during inference.
+            if current.inputs_hash != original.inputs_hash or current.already_scored(model_version):
                 continue
             if current.current_id is not None:
                 db.execute(
@@ -195,7 +211,7 @@ def _publish(
                     score=explanation.total if explanation else None,
                     band=explanation.band if explanation else None,
                     explanation=explanation.model_dump(mode="json") if explanation else None,
-                    model_version=MODEL_VERSION,
+                    model_version=model_version,
                     inputs_hash=current.inputs_hash,
                 )
             )
@@ -216,16 +232,24 @@ def run_job_scoring(
     job_id: uuid.UUID,
     *,
     request_id: uuid.UUID | None = None,
+    model_version: str | None = None,
 ) -> ScoringRun:
     """Score a job and report if any applications were skipped during CV processing."""
     with sessions() as db:
         job = _job(db, job_id, org_id)
         if job is None:
             return ScoringRun(0)
+        model = selected_model(db, org_id)
+        version = model.version if model is not None else MODEL_VERSION
+        if model_version is not None and model_version != version:
+            if model is None and request_id is None:
+                raise ModelUnavailable(f"This worker ships {version}.")
+            return ScoringRun(0)
+        config = load_scorer_config(model)
         job_fields, job_embedding = job_inputs(job)
         job_hash = scoring_digest(job_fields, job_embedding)
         applications, waiting_for_cv = _applications(db, job, job_hash)
-        pending = {item.id: item for item in applications if not item.already_scored()}
+        pending = {item.id: item for item in applications if not item.already_scored(version)}
     if not pending:
         return ScoringRun(0, waiting_for_cv)
 
@@ -238,6 +262,7 @@ def run_job_scoring(
             additional_names=[item.names for item in eligible],
             candidate_embeddings=[item.embedding for item in eligible],
             job_embedding=job_embedding,
+            config=config,
         )
         for item, result in zip(eligible, results, strict=True):
             if result is None:
@@ -245,8 +270,8 @@ def run_job_scoring(
             try:
                 explanation = ScoreExplanation.model_validate(result["explanation"])
                 if (
-                    result["model_version"] != MODEL_VERSION
-                    or explanation.model_version != MODEL_VERSION
+                    result["model_version"] != version
+                    or explanation.model_version != version
                     or explanation.total != result["total"]
                 ):
                     raise ValueError("Score explanation disagrees with the score or model version")
@@ -256,21 +281,29 @@ def run_job_scoring(
                 )
                 raise
             explanations[item.id] = explanation
-    result = _publish(sessions, org_id, job_id, job_hash, pending, explanations, request_id)
+    result = _publish(
+        sessions, org_id, job_id, job_hash, version, pending, explanations, request_id
+    )
     return ScoringRun(result.written, waiting_for_cv or result.waiting_for_cv)
 
 
 async def score_job(ctx: dict[str, Any], org_id: str, job_id: str, model_version: str) -> int:
-    """Arq task for a tenant's job pinned to the model version selected by the enqueuer."""
-    if model_version != MODEL_VERSION:
+    """Arq task for a tenant's job pinned to the enqueuer's selected version."""
+    sessions: sessionmaker[Session] = ctx.get("sessions") or SessionLocal
+    try:
+        result = await asyncio.to_thread(
+            run_job_scoring,
+            sessions,
+            uuid.UUID(org_id),
+            uuid.UUID(job_id),
+            model_version=model_version,
+        )
+    except ModelUnavailable as exc:
         logger.warning(
-            "Deferring scoring for job_id=%s requested_model=%s worker_model=%s",
+            "Deferring scoring for job_id=%s requested_model=%s: %s",
             job_id,
             model_version,
-            MODEL_VERSION,
+            exc,
         )
-        raise Retry(defer=_VERSION_RETRY_DELAY_SECONDS)
-    sessions: sessionmaker[Session] = ctx.get("sessions") or SessionLocal
-    return await asyncio.to_thread(
-        score_job_applications, sessions, uuid.UUID(org_id), uuid.UUID(job_id)
-    )
+        raise Retry(defer=_VERSION_RETRY_DELAY_SECONDS) from exc
+    return result.written

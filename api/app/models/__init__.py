@@ -18,6 +18,7 @@ from app.models.organization import Organization
 from app.models.pipeline_stage import PipelineStage
 from app.models.retention_purge_report import RetentionPurgeReport
 from app.models.score import Score
+from app.models.scorer_model import ScorerModel
 from app.models.user import User
 from app.models.user_invitation import UserInvitation
 
@@ -39,6 +40,7 @@ __all__ = [
     "DecisionEvent",
     "FairnessReport",
     "Score",
+    "ScorerModel",
     "AuditEvent",
     "ConsentRecord",
     "CvDocument",

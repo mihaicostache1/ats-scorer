@@ -23,6 +23,7 @@ from app.models.user import User
 from app.schemas.auth import LoginRequest, OrgRegisterRequest, TokenResponse
 from app.services.audit_service import log_audit_event
 from app.services.pipeline_service import seed_default_stages
+from app.services.scorer_models import register_hybrid
 
 # ---------------------------------------------------------------------------
 # Cookie helpers
@@ -101,6 +102,7 @@ def register_org_and_admin(
         # The org row must exist before its default pipeline stages reference it.
         db.flush()
         seed_default_stages(db, org.id)
+        register_hybrid(db, org.id).active = True
         db.commit()
     except IntegrityError:
         db.rollback()

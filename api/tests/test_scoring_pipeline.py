@@ -3,6 +3,7 @@
 import asyncio
 import uuid
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import timedelta
 from threading import Barrier, Event
 from typing import Any
@@ -12,7 +13,7 @@ import pytest
 from arq import Retry
 from ats_scoring import EMBEDDING_MODEL_VERSION, MODEL_VERSION, ScoreExplanation
 from ats_scoring.config import DEFAULT_CONFIG
-from ats_scoring.schema import ScoreResult, load_score_explanation_schema
+from ats_scoring.schema import ScoreResult, load_model_card, load_score_explanation_schema
 from httpx import AsyncClient
 from jsonschema import Draft202012Validator
 from pydantic import ValidationError
@@ -31,6 +32,7 @@ from app.services import embedding_pipeline, rescoring
 from app.services import scoring_pipeline as pipeline
 from app.services.candidate_deletion import request_candidate_deletion
 from app.services.job_queue import SCORE_JOB
+from app.services.scorer_models import register_hybrid
 from app.worker import WorkerSettings
 from scripts import rescore
 
@@ -279,6 +281,116 @@ async def test_model_rescore_schedules_open_jobs_and_waits_for_matching_worker(
     assert current.model_version == MODEL_VERSION and current.is_current
     [closed_score] = _history(committed_db, closed_application)
     assert closed_score.id == previous_score_ids[1] and closed_score.is_current
+
+
+async def test_model_activation_replaces_in_flight_work_and_preserves_score_versions(
+    async_client: AsyncClient,
+    db_engine: Engine,
+    committed_db: Session,
+    create_user: Callable[..., User],
+    login_as: Callable[[User], None],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    admin, other_admin = create_user(), create_user()
+    recruiter = create_user("recruiter", org_id=admin.org_id)
+    job = _job(committed_db, admin.org_id)
+    job.status = "open"
+    job.required_skills = ["Python"]
+    closed = _job(committed_db, admin.org_id)
+    closed.status = "closed"
+    unrelated = _job(committed_db, other_admin.org_id)
+    unrelated.status = "open"
+    application = _application(committed_db, job)
+    review = _application(committed_db, job, status="needs_review")
+    config = replace(
+        DEFAULT_CONFIG,
+        weights={name: float(name == "skill_overlap") for name in DEFAULT_CONFIG.weights},
+    )
+    variant = register_hybrid(committed_db, admin.org_id, config)
+    assert register_hybrid(committed_db, admin.org_id, config).version == variant.version
+    version, config_hash = variant.version, variant.config_hash
+    committed_db.commit()
+    sessions = sessionmaker(bind=db_engine)
+    assert pipeline.score_job_applications(sessions, admin.org_id, job.id) == 2
+    [original] = _history(committed_db, application)
+    assert original.model_version == MODEL_VERSION and original.score < 100
+
+    url = "/api/v1/scorer-models"
+    assert (await async_client.get(f"{url}/evaluation")).status_code == 401
+    login_as(recruiter)
+    assert (await async_client.put(f"{url}/active", json={"version": version})).status_code == 403
+    assert (await async_client.get(f"{url}/evaluation")).json() == load_model_card()
+    login_as(other_admin)
+    assert (await async_client.put(f"{url}/active", json={"version": version})).status_code == 404
+    login_as(admin)
+    assert (await async_client.get(url)).json()[1] == {
+        "version": version,
+        "type": "hybrid",
+        "config_hash": config_hash,
+        "active": False,
+    }
+
+    job.description = "Provide Python support"
+    committed_db.commit()
+    actual = pipeline.score_batch
+    started, release = Event(), Event()
+
+    def pause_inference(*args: Any, **kwargs: Any) -> list[ScoreResult | None]:
+        started.set()
+        assert release.wait(10)
+        return actual(*args, **kwargs)
+
+    monkeypatch.setattr(pipeline, "score_batch", pause_inference)
+    task = asyncio.create_task(
+        pipeline.score_job({"sessions": sessions}, str(admin.org_id), str(job.id), MODEL_VERSION)
+    )
+    try:
+        assert await asyncio.to_thread(started.wait, 10)
+        changed = await async_client.put(f"{url}/active", json={"version": version})
+        assert changed.status_code == 200, changed.text
+        assert changed.json() == {
+            "model": {
+                "version": version,
+                "type": "hybrid",
+                "config_hash": config_hash,
+                "active": True,
+            },
+            "jobs_scheduled": 1,
+        }
+    finally:
+        release.set()
+    assert await task == 0
+    monkeypatch.setattr(pipeline, "score_batch", actual)
+    [request] = committed_db.scalars(select(JobRescore)).all()
+    assert (request.job_id, request.model_version) == (job.id, version)
+    request_id = request.request_id
+    repeated = await async_client.put(f"{url}/active", json={"version": version})
+    assert repeated.json()["jobs_scheduled"] == 0
+    assert committed_db.scalar(select(JobRescore.request_id)) == request_id
+
+    ranking_url = f"/api/v1/jobs/{job.id}/ranked-candidates"
+    ranking = (await async_client.get(ranking_url)).json()
+    [stale] = ranking["unranked"]["items"]
+    assert (stale["status"], stale["model_version"]) == ("rescoring", MODEL_VERSION)
+    monkeypatch.setattr(rescoring.settings, "ATS_EMBEDDING_MODEL_DIR", "")
+    _make_due(committed_db)
+    assert await rescoring.rescore_pending({"sessions": sessions}) == 2
+    previous, current = _history(committed_db, application)
+    assert previous.model_version == MODEL_VERSION and not previous.is_current
+    assert current.is_current and current.score == 100
+    assert current.explanation["model_version"] == current.model_version == version
+    assert _history(committed_db, review)[-1].model_version == version
+    ranking = (await async_client.get(ranking_url)).json()
+    [ranked] = ranking["ranked"]["items"]
+    assert (ranked["status"], ranked["model_version"]) == ("scored", version)
+
+    switched_back = await async_client.put(f"{url}/active", json={"version": MODEL_VERSION})
+    assert switched_back.json()["jobs_scheduled"] == 1
+    _make_due(committed_db)
+    assert await rescoring.rescore_pending({"sessions": sessions}) == 2
+    history = _history(committed_db, application)
+    assert [score.model_version for score in history] == [MODEL_VERSION, version, MODEL_VERSION]
+    assert [score.is_current for score in history] == [False, False, True]
 
 
 async def test_late_embedding_rescores_an_outcome_after_fallback(
