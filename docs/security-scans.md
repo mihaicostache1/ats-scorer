@@ -65,6 +65,7 @@ The npm allowlist gives B-32.1 a review date of **2026-12-19**. After that date,
 | B404 `import subprocess` | `services/pdf_text.py` | **Skipped everywhere.** The import is not the risk; every call is still checked |
 | B603 `subprocess` call | `services/pdf_text.py`, Tesseract | **`# nosec`.** A fixed argument list without a shell. The program comes from our settings, and the untrusted CV page goes in on stdin |
 | B311 `random` | `evaluate.py`, `scripts/seed_applications.py` | **`# nosec`.** Seeded generators for a repeatable baseline and demo data, nothing secret |
+| B106 hardcoded password (low severity, medium confidence) | `scripts/benchmark_performance.py`, the benchmark admin (B-31, merged after the first run) | **`# nosec`.** `"unused"` is a placeholder in `hashed_password`, not a password. It is not an Argon2 hash, so `verify_password` rejects every password and nobody can sign in as that user |
 
 ### gitleaks: 7 findings in 141 commits, all false positives
 
