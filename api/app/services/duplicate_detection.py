@@ -3,16 +3,19 @@
 import re
 import unicodedata
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
 from rapidfuzz import fuzz
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from app.models.candidate import Candidate
 from app.schemas.duplicate import PossibleDuplicate
 
 NAME_SIMILARITY_THRESHOLD = 85
+_NAME_SEPARATORS = re.compile(r"[\W_]+")
 
 
 def normalize_email(value: str) -> str:
@@ -32,10 +35,20 @@ def normalize_phone(value: str) -> str:
 
 def normalize_name(value: str) -> str:
     """Ignore accents, casing, punctuation, spacing and the order of name tokens."""
-    value = unicodedata.normalize("NFKD", value.casefold())
-    value = "".join(char for char in value if not unicodedata.combining(char))
-    value = "".join(char if char.isalnum() else " " for char in value)
-    return " ".join(sorted(value.split()))
+    value = value.casefold()
+    if not value.isascii():
+        value = unicodedata.normalize("NFKD", value)
+        value = "".join(char for char in value if not unicodedata.combining(char))
+    return " ".join(sorted(_NAME_SEPARATORS.sub(" ", value).split()))
+
+
+def _normalized_values(
+    values: tuple[object, object], normalize: Callable[[str], str], *, minimum: int = 1
+) -> frozenset[str]:
+    strings = {value for value in values if isinstance(value, str)}
+    return frozenset(
+        normalized for value in strings if len(normalized := normalize(value)) >= minimum
+    )
 
 
 @dataclass(frozen=True)
@@ -53,30 +66,16 @@ class _Identity:
         full_name: str,
         email: str,
         phone: str | None,
-        contact: object,
+        parsed_name: object,
+        parsed_email: object,
+        parsed_phone: object,
     ) -> "_Identity":
-        contact = contact if isinstance(contact, dict) else {}
-        emails = (email, contact.get("email"))
-        phones = (phone, contact.get("phone"))
-        names = (full_name, contact.get("name"))
         return cls(
             id=candidate_id,
             full_name=full_name,
-            emails=frozenset(
-                normalized
-                for value in emails
-                if isinstance(value, str) and (normalized := normalize_email(value))
-            ),
-            phones=frozenset(
-                normalized
-                for value in phones
-                if isinstance(value, str) and (normalized := normalize_phone(value))
-            ),
-            names=frozenset(
-                normalized
-                for value in names
-                if isinstance(value, str) and len(normalized := normalize_name(value)) >= 3
-            ),
+            emails=_normalized_values((email, parsed_email), normalize_email),
+            phones=_normalized_values((phone, parsed_phone), normalize_phone),
+            names=_normalized_values((full_name, parsed_name), normalize_name, minimum=3),
         )
 
 
@@ -85,31 +84,36 @@ class DuplicateDetector:
 
     def __init__(self, db: Session, org_id: uuid.UUID) -> None:
         self.org_id = org_id
+        fields = [Candidate.parsed_data["contact"][field] for field in ("name", "email", "phone")]
         rows = (
             db.query(
                 Candidate.id,
                 Candidate.full_name,
                 Candidate.email,
                 Candidate.phone,
-                Candidate.parsed_data["contact"].label("contact"),
+                *(
+                    case((func.jsonb_typeof(field) == "string", field.as_string()))
+                    for field in fields
+                ),
             )
             .filter(Candidate.org_id == org_id)
             .all()
         )
-        self.identities = [
-            _Identity.build(row.id, row.full_name, row.email, row.phone, row.contact)
-            for row in rows
-        ]
+        self.identities = [_Identity.build(*row) for row in rows]
 
     def find(self, candidate: Candidate) -> list[PossibleDuplicate]:
         if candidate.org_id != self.org_id:
             return []
+        contact = candidate.parsed_data.get("contact")
+        contact = contact if isinstance(contact, dict) else {}
         subject = _Identity.build(
             candidate.id,
             candidate.full_name,
             candidate.email,
             candidate.phone,
-            candidate.parsed_data.get("contact"),
+            contact.get("name"),
+            contact.get("email"),
+            contact.get("phone"),
         )
         matches = []
         for other in self.identities:

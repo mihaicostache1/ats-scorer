@@ -5,10 +5,11 @@ from datetime import datetime
 from operator import itemgetter
 from typing import Any
 
+from ats_scoring import EMBEDDING_MODEL_VERSION
 from ats_scoring.explanation import TEMPLATES
 from ats_scoring.skills import normalize_skill
 from fastapi import HTTPException
-from sqlalchemy import Select, and_, or_, select
+from sqlalchemy import ColumnElement, Select, and_, case, func, or_, select
 from sqlalchemy.orm import Session, load_only
 
 from app.core.shortlist import shortlisted_application
@@ -35,13 +36,30 @@ from app.schemas.ranking import (
 from app.services.candidate_qualifications import redacted_qualifications
 from app.services.scorer_models import selected_model_version
 from app.services.scoring_inputs import (
+    COMPACT_INPUTS_PREFIX,
     PROCESSING_CV_STATUSES,
-    candidate_inputs,
-    job_inputs,
+    embedding_values,
+    job_fields,
+    ranking_inputs_hash,
     scoring_digest,
 )
 
 _REVIEW = (CvStatus.NEEDS_REVIEW.value, CvStatus.FAILED.value)
+
+
+def _embedding_columns(
+    model: type[Candidate] | type[Job], compact: ColumnElement[bool]
+) -> tuple[ColumnElement[Any], ColumnElement[Any]]:
+    compatible = model.embedding_model_version == EMBEDDING_MODEL_VERSION
+    return (
+        case(
+            (
+                compact & compatible,
+                func.encode(func.sha256(func.vector_send(model.embedding)), "hex"),
+            )
+        ),
+        case((~compact & compatible, model.embedding)),
+    )
 
 
 def _outcomes(org_id: uuid.UUID, *columns: Any) -> Select[Any]:
@@ -53,6 +71,9 @@ def _outcomes(org_id: uuid.UUID, *columns: Any) -> Select[Any]:
         .correlate(Application)
         .scalar_subquery()
     )
+    compact = ApplicationScore.inputs_hash.startswith(COMPACT_INPUTS_PREFIX)
+    candidate_hash, candidate_vector = _embedding_columns(Candidate, compact)
+    job_hash, job_vector = _embedding_columns(Job, compact)
     return (
         select(
             Application.id.label("application_id"),
@@ -66,6 +87,11 @@ def _outcomes(org_id: uuid.UUID, *columns: Any) -> Select[Any]:
             ApplicationScore.model_version,
             ApplicationScore.computed_at,
             selected_model_version(org_id).label("active_model_version"),
+            compact.label("compact"),
+            candidate_hash.label("candidate_embedding_hash"),
+            candidate_vector.label("legacy_candidate_embedding"),
+            job_hash.label("job_embedding_hash"),
+            job_vector.label("legacy_job_embedding"),
             *columns,
         )
         .select_from(Application)
@@ -97,8 +123,6 @@ def _outcomes(org_id: uuid.UUID, *columns: Any) -> Select[Any]:
                 Job.required_skills,
                 Job.preferred_skills,
                 Job.min_experience_years,
-                Job.embedding,
-                Job.embedding_model_version,
             ),
             load_only(
                 Candidate.id,
@@ -106,22 +130,36 @@ def _outcomes(org_id: uuid.UUID, *columns: Any) -> Select[Any]:
                 Candidate.parsed_data,
                 Candidate.parsed_data_original,
                 Candidate.embedding_name_aliases,
-                Candidate.embedding,
-                Candidate.embedding_model_version,
             ),
         )
         .execution_options(populate_existing=True)
     )
 
 
-def _score_status(row: Any, job_hash: str) -> ScoreStatus:
+def _score_status(row: Any, job_hashes: dict[bool, str]) -> ScoreStatus:
     if row.cv_status in _REVIEW:
         return ScoreStatus.NEEDS_MANUAL_REVIEW
     has_score = row.stored_status == "scored"
     if row.cv_status in PROCESSING_CV_STATUSES or row.stored_status is None:
         return ScoreStatus.RESCORING if has_score else ScoreStatus.PENDING
-    if row.model_version != row.active_model_version or (
-        candidate_inputs(row.Candidate, row.cv_status, job_hash).inputs_hash != row.inputs_hash
+    if row.model_version != row.active_model_version:
+        return ScoreStatus.RESCORING if has_score else ScoreStatus.PENDING
+    compact = row.compact
+    if compact not in job_hashes:
+        job_embedding = (
+            row.job_embedding_hash if compact else embedding_values(row.legacy_job_embedding)
+        )
+        job_hashes[compact] = scoring_digest(job_fields(row.Job), job_embedding)
+    embedding = (
+        row.candidate_embedding_hash
+        if compact
+        else embedding_values(row.legacy_candidate_embedding)
+    )
+    if (
+        ranking_inputs_hash(
+            row.Candidate, row.cv_status, job_hashes[compact], embedding, compact=compact
+        )
+        != row.inputs_hash
     ):
         return ScoreStatus.RESCORING if has_score else ScoreStatus.PENDING
     return ScoreStatus.SCORED if has_score else ScoreStatus.NEEDS_MANUAL_REVIEW
@@ -147,7 +185,7 @@ def get_score_detail(
     row = db.execute(query).one_or_none()
     if row is None:
         return None
-    status = _score_status(row, scoring_digest(*job_inputs(row.Job)))
+    status = _score_status(row, {})
     visible = status in (ScoreStatus.SCORED, ScoreStatus.RESCORING)
     return ScoreResponse.model_validate(
         {
@@ -171,12 +209,12 @@ def compare_job_applications(
         raise HTTPException(404, "An application was not found for this job.")
 
     by_id = {row.application_id: row for row in rows}
-    job_hash = scoring_digest(*job_inputs(rows[0].Job))
+    job_hashes: dict[bool, str] = {}
     items = []
     for application_id in application_ids:
         row = by_id[application_id]
         skills, years = redacted_qualifications(row.Candidate)
-        summary = _summary(row, _score_status(row, job_hash))
+        summary = _summary(row, _score_status(row, job_hashes))
         explanation = row.explanation if summary["score"] is not None else None
         items.append(
             ComparedApplication.model_validate(
@@ -226,8 +264,8 @@ def get_decision_snapshot(
         ).first()
         return (legacy.overall_score, None, legacy.model_version) if legacy else (None, None, None)
 
-    job_hash = scoring_digest(*job_inputs(row.Job))
-    score_status = _score_status(row, job_hash)
+    job_hashes: dict[bool, str] = {}
+    score_status = _score_status(row, job_hashes)
     if score_status == ScoreStatus.RESCORING:
         return row.score, None, row.model_version
     if score_status != ScoreStatus.SCORED:
@@ -237,7 +275,7 @@ def get_decision_snapshot(
     rank = 1 + sum(
         other.score is not None
         and _score_order(other.score, other.applied_at, other.application_id) > order
-        and _score_status(other, job_hash) == ScoreStatus.SCORED
+        and _score_status(other, job_hashes) == ScoreStatus.SCORED
         for other in outcomes
     )
     return row.score, rank, row.model_version
@@ -287,11 +325,9 @@ def list_ranked_candidates(
     }
     has_fit_filter = any(v is not None for v in (min_score, required_skill, min_experience_years))
     skill = normalize_skill(required_skill) if required_skill is not None else None
-    job_hash = None
+    job_hashes: dict[bool, str] = {}
     for row in db.execute(query):
-        if job_hash is None:
-            job_hash = scoring_digest(*job_inputs(row.Job))
-        status = _score_status(row, job_hash)
+        status = _score_status(row, job_hashes)
         if has_fit_filter and status != ScoreStatus.SCORED:
             continue
         if min_score is not None and row.score < min_score:

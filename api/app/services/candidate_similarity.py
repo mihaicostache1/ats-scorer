@@ -15,6 +15,14 @@ def find_similar_candidates(db: Session, source: Candidate, limit: int) -> list[
     if embedding is None or not any(embedding):
         return []
 
+    # The default breadth of 40 can underfill requests for 50 even in a single
+    # tenant. Iterative scans can continue when the tenant/version filters discard hits.
+    db.execute(
+        select(
+            func.set_config("hnsw.ef_search", "120", True),
+            func.set_config("hnsw.iterative_scan", "strict_order", True),
+        )
+    )
     distance = Candidate.embedding.cosine_distance(list(embedding)).label("distance")
     rows = db.execute(
         select(Candidate, distance)
