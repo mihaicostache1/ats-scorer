@@ -1,0 +1,10 @@
+# Bandit (L-31): checks skipped everywhere, each with its reason. A single finding that does not
+# apply is marked `# nosec <id>` on its line, with the reason in a comment above it.
+# Decisions: docs/security-scans.md
+skips:
+  # assert_used: our asserts state invariants for mypy's type narrowing, not checks of input.
+  # The API, worker and scripts never run with `python -O`, which is what would remove them.
+  - B101
+  # import_subprocess: importing the module is not a risk in itself. Each call is still checked
+  # (B602 to B607).
+  - B404
