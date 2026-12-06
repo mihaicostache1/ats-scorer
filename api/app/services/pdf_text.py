@@ -4,6 +4,7 @@ Everything here is pure (bytes in, text out) so it can run in a worker thread an
 tested without a database or a queue.
 """
 
+import math
 import re
 import subprocess
 from collections.abc import Callable
@@ -24,6 +25,9 @@ OcrFunction = Callable[[bytes], str]
 MIN_CHARS_PER_PAGE = 50
 # A CV is short. A long document is refused so that one job cannot run for minutes.
 MAX_PAGES = 50
+MAX_TEXT_BYTES = 256 * 1024
+_MAX_PAGE_POINTS = 3_000
+_MAX_OCR_PIXELS = 20_000_000
 _OCR_DPI = 300
 
 # Column detection (see _find_gutter).
@@ -84,7 +88,7 @@ def tesseract_ocr(png: bytes) -> str:
             input=png,
             capture_output=True,
             check=True,
-            timeout=settings.OCR_PAGE_TIMEOUT_SECONDS or None,
+            timeout=settings.OCR_PAGE_TIMEOUT_SECONDS,
         )
     except FileNotFoundError:
         raise OcrUnavailableError("Tesseract is not installed") from None
@@ -204,13 +208,26 @@ def extract_text(data: bytes, ocr: OcrFunction | None = tesseract_ocr) -> Extrac
             )
 
         pages: list[str] = []
+        text_bytes = 0
         ocr_pages = 0
         ocr_failed = False
         try:
             for number in range(page_count):
                 page = document.load_page(number)  # type: ignore[no-untyped-call]
+                width, height = page.rect.width, page.rect.height
+                if not all(
+                    math.isfinite(side) and 0 < side <= _MAX_PAGE_POINTS for side in (width, height)
+                ):
+                    raise PdfExtractionError(
+                        "page_too_large", "A PDF page exceeds the page size limit."
+                    )
                 text = _clean(_page_text(page))
                 if ocr is not None and _visible_chars(text) < MIN_CHARS_PER_PAGE:
+                    pixels = math.ceil(width * _OCR_DPI / 72) * math.ceil(height * _OCR_DPI / 72)
+                    if pixels > _MAX_OCR_PIXELS:
+                        raise PdfExtractionError(
+                            "page_too_large", "A PDF page exceeds the OCR size limit."
+                        )
                     try:
                         recognised = _clean(ocr(page.get_pixmap(dpi=_OCR_DPI).tobytes("png")))
                     except OcrUnavailableError:
@@ -220,7 +237,14 @@ def extract_text(data: bytes, ocr: OcrFunction | None = tesseract_ocr) -> Extrac
                             text = recognised
                             ocr_pages += 1
                 if text:
+                    text_bytes += len(text.encode("utf-8")) + 2
+                    if text_bytes > MAX_TEXT_BYTES:
+                        raise PdfExtractionError(
+                            "text_too_large", "The PDF contains too much text."
+                        )
                     pages.append(text)
+        except (PdfExtractionError, MemoryError):
+            raise
         except Exception as exc:
             raise PdfExtractionError(
                 "invalid_pdf", "The PDF is damaged and its pages could not be read."

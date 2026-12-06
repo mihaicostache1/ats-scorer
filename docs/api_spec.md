@@ -77,6 +77,10 @@ All paginated list endpoints return an `items` list and a `pagination` metadata 
 
 ### 2.1 Auth & User Management
 
+Unsafe API methods require an exact trusted `Origin` header or a trusted `Referer` when `Origin` is absent. Browser clients send this automatically. Command-line clients should set `Origin` to the canonical API origin, with its scheme and any non-default port. An untrusted or missing origin returns `403`. The check also covers login, signup, invitation redemption, refresh, and logout.
+
+Hosted deployments use Secure session cookies and explicit HTTPS CORS origins. See the [security review](security-review.md#deployment-notes) for deployment settings.
+
 #### `POST /api/v1/auth/login`
 Authenticates recruiter or admin credentials.
 

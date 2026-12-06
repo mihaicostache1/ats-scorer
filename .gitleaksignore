@@ -3,3 +3,6 @@
 # The fake JWT of the first web mocks (removed when auth moved to httpOnly cookies, B-5). Its
 # signature is the literal text "mock_signature_not_real", so it cannot authenticate anywhere.
 c181a4cebf63f272a04b8b954363b88f5240f2d3:web/src/mocks/fixtures/auth.ts:generic-api-key:7
+
+# This match is the URL path for FastAPI's development OpenAPI schema.
+0e9165de3839a4a9cfb577e70c9f8bec3e9c73d8:api/app/main.py:generic-api-key:34

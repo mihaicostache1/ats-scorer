@@ -113,7 +113,6 @@ def invite_user(
         target_id=invitation.id,
         user_id=admin.id,
         details={
-            "email": invitation.email,
             "role": invitation.role,
             "superseded_invitation_ids": [str(item.id) for item in previous],
         },

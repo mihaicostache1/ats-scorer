@@ -3,6 +3,7 @@
 import uuid
 
 from fastapi import HTTPException, Request, Response, status
+from jwt import InvalidTokenError
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -59,8 +60,18 @@ def _set_auth_cookies(response: Response, access_token: str, refresh_token: str)
 
 def _clear_auth_cookies(response: Response) -> None:
     """Expire both auth cookies."""
-    response.delete_cookie(settings.ACCESS_COOKIE_NAME)
-    response.delete_cookie(settings.REFRESH_COOKIE_NAME, path="/api/v1/auth/refresh")
+    for key, path in (
+        (settings.ACCESS_COOKIE_NAME, "/"),
+        (settings.REFRESH_COOKIE_NAME, "/api/v1/auth/refresh"),
+    ):
+        response.delete_cookie(
+            key,
+            path=path,
+            domain=settings.COOKIE_DOMAIN or None,
+            secure=settings.COOKIE_SECURE,
+            httponly=True,
+            samesite=settings.COOKIE_SAMESITE,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -113,7 +124,7 @@ def register_org_and_admin(
 
     db.refresh(org)
     db.refresh(admin)
-    logger.info("Registered new org=%s admin_user=%s", org.slug, admin.id)
+    logger.info("Registered organization=%s", org.id)
 
     log_audit_event(
         db=db,
@@ -122,7 +133,6 @@ def register_org_and_admin(
         target_entity="organization",
         target_id=org.id,
         user_id=admin.id,
-        details={"name": org.name, "slug": org.slug},
         request=request,
     )
     log_audit_event(
@@ -132,7 +142,7 @@ def register_org_and_admin(
         target_entity="user",
         target_id=admin.id,
         user_id=admin.id,
-        details={"email": admin.email, "role": admin.role},
+        details={"role": admin.role},
         request=request,
     )
     db.commit()
@@ -148,10 +158,7 @@ def register_org_and_admin(
 def login(
     payload: LoginRequest, db: Session, response: Response, request: Request | None = None
 ) -> TokenResponse:
-    """Authenticate credentials and issue tokens.
-
-    The plain password is *never* logged; only the email is referenced in logs.
-    """
+    """Authenticate credentials and issue tokens."""
     # Email identifies one account globally; lower() also handles legacy mixed-case rows.
     user = db.query(User).filter(func.lower(User.email) == payload.email).first()
 
@@ -161,7 +168,7 @@ def login(
     password_ok = verify_password(payload.password, stored_hash)
 
     if not user or not password_ok or not user.is_active:
-        logger.warning("Failed login attempt for email=%s", payload.email)
+        logger.warning("Login credentials rejected")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
@@ -188,7 +195,6 @@ def login(
         target_entity="user",
         target_id=user.id,
         user_id=user.id,
-        details={"email": user.email},
         request=request,
     )
     db.commit()
@@ -198,8 +204,6 @@ def login(
 
 def refresh(refresh_token_value: str | None, db: Session, response: Response) -> TokenResponse:
     """Issue a new access token from a valid refresh token."""
-    from jose import JWTError
-
     credentials_exc = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Invalid or expired refresh token",
@@ -208,14 +212,11 @@ def refresh(refresh_token_value: str | None, db: Session, response: Response) ->
         raise credentials_exc
 
     try:
-        payload = decode_refresh_token(refresh_token_value)
-        user_id: str | None = payload.get("sub")
-        if not user_id:
-            raise credentials_exc
-    except JWTError:
+        user_id = uuid.UUID(decode_refresh_token(refresh_token_value)["sub"])
+    except (InvalidTokenError, ValueError):
         raise credentials_exc from None
 
-    user = db.query(User).filter(User.id == uuid.UUID(user_id)).first()
+    user = db.query(User).filter(User.id == user_id).first()
     if not user or not user.is_active:
         raise credentials_exc
 

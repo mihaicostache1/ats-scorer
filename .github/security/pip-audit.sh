@@ -47,10 +47,9 @@ for item in json.load(open(sys.argv[1]))["install"]:
 EOF
 echo "$target: $(wc -l <"$work/pins.txt" | tr -d ' ') packages resolved"
 
-ignores=()
+audit_args=(-r "$work/pins.txt" --no-deps --disable-pip --progress-spinner off --desc on)
 while read -r id _; do
-  ignores+=(--ignore-vuln "$id")
+  audit_args+=(--ignore-vuln "$id")
 done < <(grep -Ev '^\s*(#|$)' "$here/pip-audit-ignore.txt")
 
-pip-audit -r "$work/pins.txt" --no-deps --disable-pip --progress-spinner off --desc on \
-  "${ignores[@]}"
+pip-audit "${audit_args[@]}"

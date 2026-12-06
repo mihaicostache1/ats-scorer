@@ -256,6 +256,7 @@ async def benchmark(org: uuid.UUID, user: uuid.UUID, job: uuid.UUID, uploads: in
         async with AsyncClient(
             transport=ASGITransport(app=app),
             base_url="http://benchmark/api/v1",
+            headers={"Origin": "http://benchmark"},
             cookies={settings.ACCESS_COOKIE_NAME: token},
         ) as client:
             for page in (1, 200):

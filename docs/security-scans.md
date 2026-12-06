@@ -2,6 +2,8 @@
 
 CI scans the dependencies, the Python code and the git history on every pull request, and the demo deployment after every deploy. A finding either becomes a B-32 ticket or is ignored with a written reason. The ignore lists sit next to each tool, so the reason sits next to the finding it covers. Owner: ML/DevOps lead. Depends on L-30.
 
+The [B-32 security review](security-review.md) records the current dispositions and verification results.
+
 | Tool | What it checks | Workflow | When | Triaged findings live in |
 |---|---|---|---|---|
 | pip-audit | Known advisories in the Python dependencies of the API, the worker, `ml/` and the synthetic generator | [security.yml](../.github/workflows/security.yml) | Every PR, push to `main`, weekly | [pip-audit-ignore.txt](../.github/security/pip-audit-ignore.txt) |

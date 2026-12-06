@@ -202,4 +202,6 @@ def test_candidate_access_logs_omit_search_terms(caplog: pytest.LogCaptureFixtur
         )
     assert "GET /api/v1/candidates HTTP/1.1" in caplog.text
     assert "zelda.qm.deltest" not in caplog.text
-    assert "GET /api/v1/jobs?page=2 HTTP/1.1" in caplog.text
+    assert "GET /api/v1/jobs HTTP/1.1" in caplog.text
+    assert "page=2" not in caplog.text
+    assert "127.0.0.1" not in caplog.text

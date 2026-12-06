@@ -54,7 +54,11 @@ def rate_limiter(rate_redis: Redis) -> Generator[RateLimiter, None, None]:
 async def async_client(db_engine, rate_limiter: RateLimiter) -> AsyncGenerator[AsyncClient, None]:
     """Async HTTP client fixture using httpx and ASGITransport."""
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+    async with AsyncClient(
+        transport=transport,
+        base_url="http://testserver",
+        headers={"Origin": "http://testserver"},
+    ) as client:
         yield client
 
 

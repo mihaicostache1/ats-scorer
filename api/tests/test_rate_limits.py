@@ -24,7 +24,9 @@ PDF = b"%PDF-1.4\n%%EOF\n"
 
 def _client_at(ip: str) -> AsyncClient:
     return AsyncClient(
-        transport=ASGITransport(app=app, client=(ip, 12345)), base_url="http://testserver"
+        transport=ASGITransport(app=app, client=(ip, 12345)),
+        base_url="http://testserver",
+        headers={"Origin": "http://testserver"},
     )
 
 

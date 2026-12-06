@@ -228,7 +228,10 @@ def main() -> None:
     cvs = load_cvs(args.data, args.limit)
     families = job_families(args.data)
 
-    with httpx.Client(base_url=args.api, timeout=60) as client:
+    origin = httpx.URL(args.api).copy_with(path="/", query=None, fragment=None)
+    with httpx.Client(
+        base_url=args.api, timeout=60, headers={"Origin": str(origin).removesuffix("/")}
+    ) as client:
         me = check(
             client.post("/auth/login", json={"email": args.email, "password": PASSWORD}),
             "Log in (run `make seed` first)",
