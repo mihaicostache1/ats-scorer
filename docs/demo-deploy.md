@@ -9,6 +9,7 @@ The demo runs the whole stack on one Oracle Cloud Always Free VM: web, API, work
 | Build, start, wait until healthy, report memory | [deploy/deploy.sh](../deploy/deploy.sh) |
 | Demo organization | [deploy/seed-demo.sh](../deploy/seed-demo.sh) |
 | Auto-deploy | [.github/workflows/deploy-demo.yml](../.github/workflows/deploy-demo.yml) |
+| Security scan after each deploy (OWASP ZAP baseline, L-31) | [.github/workflows/zap-baseline.yml](../.github/workflows/zap-baseline.yml), triage in [security-scans.md](security-scans.md) |
 
 The Render and Supabase staging setup ([staging-deploy.md](staging-deploy.md), L-8) stays as it is. It has no worker.
 

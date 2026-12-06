@@ -1,0 +1,10 @@
+# ZAP baseline rules (L-31): what to do with each alert of the demo scan. Tab-separated, three
+# columns: the rule ID, the action, and the reason with its B-32 ticket. Decisions:
+# docs/security-scans.md
+#
+#   INFO    triaged and ticketed: shown in the report, does not fail the scan
+#   IGNORE  does not apply to us, for the reason given
+#   FAIL    must never come back: fails the scan
+#
+# A rule that is not listed is a warning, and warnings fail the scan until they are triaged here.
+# Rule IDs: https://www.zaproxy.org/docs/alerts/

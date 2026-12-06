@@ -11,6 +11,7 @@ Monorepo for a multi-tenant, AI-assisted Applicant Tracking System:
 - `ml/` — `synthetic/` (synthetic CV/job generator) and `embedding_spike/` (model comparison experiments); not part of the runtime
 - `docs/` — scope, ERD, privacy checklist, and the **frozen API contract** (`openapi.yaml`, `api_spec.md`)
 - `deploy/` — the demo deploy (L-30): Compose stack + Caddy on one VM, auto-deployed from `main` by `.github/workflows/deploy-demo.yml`; guide and measurements in `docs/demo-deploy.md`
+- `.github/security/` — security scans (L-31): `security.yml` runs pip-audit, npm audit, Bandit and gitleaks on every PR, `zap-baseline.yml` scans the demo. Each fails on an untriaged finding; triaged ones (B-32 ticket or written reason) are listed here, in `.gitleaks.toml` and `.gitleaksignore`. Process and decisions in `docs/security-scans.md`
 
 Postgres (pgvector/pg17) and Redis run in Docker; API and web are normally run natively.
 

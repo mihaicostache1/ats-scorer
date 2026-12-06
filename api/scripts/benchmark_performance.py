@@ -83,7 +83,8 @@ def seed(reuse: bool) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID]:
             role="admin",
             email="benchmark@example.test",
             full_name="Benchmark Admin",
-            hashed_password="unused",
+            # Bandit B106: a placeholder, not an Argon2 hash, so no password signs in as this user.
+            hashed_password="unused",  # nosec B106,
         )
         job = Job(
             org_id=org.id,
