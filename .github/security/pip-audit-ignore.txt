@@ -1,15 +1,3 @@
-# pip-audit advisories that are triaged and skipped (L-31). Each advisory ID is on its own line,
-# under a comment that says why it does not apply and which ticket removes it.
-# Decisions: docs/security-scans.md
-#
-# Remove a line as soon as its advisory no longer shows up, and re-check each one by the date given.
-
-# python-jose 3.5.0 (no fix): HMAC accepts a DER public key, so a token signed with the public key
-# passes when the algorithms are not restricted. Ours: HS256 with a random SECRET_KEY, no key pair,
-# and decode() always passes algorithms=[ALGORITHM]. B-32.3 replaces python-jose. Review by 2027-03-01.
-GHSA-3qf3-8w2g-rqmx
-
-# ecdsa 0.19.2 (no fix, out of scope for the project): Minerva timing attack on P-256 signing.
-# Pulled in by python-jose only; we never sign or generate keys with ECDSA. Goes with B-32.3.
-# Review by 2027-03-01.
-GHSA-wj6h-64fc-37mp
+# One advisory ID per line. Record the scope and expiry next to any accepted finding.
+# B-32 removed the python-jose and ecdsa entries after replacing python-jose with PyJWT.
+# Review history: docs/security-review.md

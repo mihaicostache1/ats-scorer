@@ -32,7 +32,7 @@ test("review, correct and save a parsed CV using only the keyboard", async ({ pa
     await page.keyboard.press("Enter");
     await expect(field(page, "Phone")).toBeFocused();
 
-    await page.keyboard.press("Control+A");
+    await page.keyboard.press("ControlOrMeta+A");
     await page.keyboard.type("+1-555-0100");
     await page.keyboard.press("Control+S");
 
@@ -46,7 +46,7 @@ test("review, correct and save a parsed CV using only the keyboard", async ({ pa
 
   await test.step("invalid data is not sent, and focus goes to the problem", async () => {
     await field(page, "Skill 1 as written").focus();
-    await page.keyboard.press("Control+A");
+    await page.keyboard.press("ControlOrMeta+A");
     await page.keyboard.press("Backspace");
     await page.keyboard.press("Control+S");
 

@@ -466,8 +466,12 @@ async def test_delete_candidate(
         skills=[Skill(raw="Python", normalized="Python")],
         summary=f"Original {marker}",
     )
+
     # Extract the real PDF and exercise parser publication with a stable structured result.
-    monkeypatch.setattr(cv_extraction, "parse_cv_text", lambda _: parsed)
+    async def simulated_parse(_: str) -> ParsedCV:
+        return parsed
+
+    monkeypatch.setattr(cv_extraction, "parse_text", simulated_parse)
     assert await cv_extraction.extract_cv_text(ctx, str(failed_doc)) == "failed"
     assert await cv_extraction.extract_cv_text(ctx, str(parsed_doc)) == "parsed"
     login_as(admin)

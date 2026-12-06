@@ -69,6 +69,7 @@ test.describe("when the operating system is light", () => {
     await page.goto("/login");
     await themeButton(page).focus();
     await page.keyboard.press("Enter");
+    await expect(page.getByRole("menuitemradio", { name: "Light" })).toBeFocused();
     await page.keyboard.press("ArrowDown"); // Light -> Dark
     await page.keyboard.press("Enter");
 

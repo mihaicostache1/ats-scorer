@@ -71,6 +71,7 @@ async def on_shutdown(ctx: dict[str, Any]) -> None:
 class WorkerSettings:
     """Configuration read by the ``arq`` command."""
 
+    max_jobs = 2
     functions = [
         func(
             extract_cv_text,

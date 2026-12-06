@@ -8,3 +8,10 @@
 #
 # A rule that is not listed is a warning, and warnings fail the scan until they are triaged here.
 # Rule IDs: https://www.zaproxy.org/docs/alerts/
+10024	FAIL	B-32 credential forms use POST and signed-out URLs must exclude submitted credentials
+10049	INFO	B-32 dynamic responses prevent storage; versioned static assets are cacheable
+10055	FAIL	B-32 production uses a nonce policy and an explicit worker source policy
+10109	INFO	B-32 expected for client-rendered Next.js routes; the hosted baseline includes the AJAX spider
+10111	INFO	B-32 the public sign-in form is intentional; rule 10024 guards credentials in URLs
+10202	INFO	B-32 API writes enforce trusted Origin or Referer and browser-origin rejection is regression-tested
+90004	FAIL	B-32 production web responses and static assets send cross-origin isolation headers

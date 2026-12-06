@@ -18,13 +18,17 @@ class StorageError(Exception):
     """A storage key is invalid or the file it names is missing."""
 
 
+class StorageLimitError(StorageError):
+    """The stored file exceeds the caller's read limit."""
+
+
 class Storage(Protocol):
     """Minimal blob store. Keys are opaque strings chosen by the application."""
 
     def save(self, key: str, data: bytes) -> None:
         """Store ``data`` under ``key``."""
 
-    def read(self, key: str) -> bytes:
+    def read(self, key: str, *, max_bytes: int | None = None) -> bytes:
         """Return the bytes stored under ``key``; raise ``StorageError`` if missing."""
 
     def delete(self, key: str) -> None:
@@ -62,11 +66,18 @@ class LocalDiskStorage:
         finally:
             staging.unlink(missing_ok=True)
 
-    def read(self, key: str) -> bytes:
+    def read(self, key: str, *, max_bytes: int | None = None) -> bytes:
         path = self._path(key)
         if not path.is_file():
             raise StorageError(f"No file stored under key: {key!r}")
-        return path.read_bytes()
+        try:
+            with path.open("rb") as file:
+                data = file.read(max_bytes + 1 if max_bytes is not None else -1)
+        except OSError as exc:
+            raise StorageError("The stored file could not be read.") from exc
+        if max_bytes is not None and len(data) > max_bytes:
+            raise StorageLimitError("The stored file exceeds the read limit.")
+        return data
 
     def delete(self, key: str) -> None:
         self._path(key).unlink(missing_ok=True)

@@ -3,7 +3,7 @@
 import uuid
 
 from fastapi import Cookie, Depends, HTTPException, status
-from jose import JWTError
+from jwt import InvalidTokenError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -33,14 +33,11 @@ def get_current_user(
         raise credentials_exc
 
     try:
-        payload = decode_access_token(access_token)
-        user_id: str | None = payload.get("sub")
-        if user_id is None:
-            raise credentials_exc
-    except JWTError:
+        user_id = uuid.UUID(decode_access_token(access_token)["sub"])
+    except (InvalidTokenError, ValueError):
         raise credentials_exc from None
 
-    user = db.query(User).filter(User.id == uuid.UUID(user_id)).first()
+    user = db.query(User).filter(User.id == user_id).first()
     if user is None or not user.is_active:
         raise credentials_exc
     return user

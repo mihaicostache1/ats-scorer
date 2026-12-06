@@ -12,6 +12,7 @@ x-app-env: &app-env
   COOKIE_SECURE: "true"
   # Web and API share one origin through Caddy, so the browser needs no CORS.
   CORS_ORIGINS: "[]"
+  PUBLIC_API_ORIGIN: https://${DOMAIN:?run deploy.sh init}
   INVITE_ACCEPT_URL: https://${DOMAIN:?run deploy.sh init}/accept-invite
   STORAGE_LOCAL_DIR: /data/storage
   # Synthetic demo CVs only. At the default 0.75 every synthetic CV needs review (.env.example).
