@@ -44,7 +44,7 @@ def main() -> None:
     mode, memory, cpu, input_bytes = sys.argv[1:]
     if mode not in ("pdf", "text"):
         raise SystemExit(2)
-    limits = (
+    limits: tuple[tuple[int, int], ...] = (
         (resource.RLIMIT_CPU, int(cpu)),
         (resource.RLIMIT_FSIZE, MAX_RESULT_BYTES),
         (resource.RLIMIT_NOFILE, 64),
