@@ -32,7 +32,7 @@ jobs:
     env:
       DOMAIN: ${{ vars.DEMO_DOMAIN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # -j adds the Ajax spider, which runs the client-side app in a browser, so routes rendered by
       # React are found too. Posting forms is turned off, so the crawl creates nothing on the demo.
@@ -53,7 +53,7 @@ jobs:
 
       - name: Upload the report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: zap-baseline-report
           path: |
