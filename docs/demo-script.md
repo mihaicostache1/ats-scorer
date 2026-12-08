@@ -72,7 +72,16 @@ You need Docker running and Node 20.
    ```
    Then open <http://localhost:3000>. The API is on <http://localhost:8000>.
 
-`make demo-data` takes several minutes. Most of it is the worker parsing and scoring 300 CVs, and it prints progress while it waits.
+`make demo-data` prints progress while it waits. Measured on 2026-12-08 on an Apple silicon MacBook, with the worker running without the embedding model:
+
+| Step | Time |
+|---|---|
+| Generating the 300 CVs and 20 jobs | First run only, skipped after that |
+| Migrations, organization, users, fairness report, 5 jobs | 4 s |
+| 300 uploads and 450 applications, with the worker parsing as they arrive | 1 min 52 s in all (about 0.4 s per CV, 4 at a time) |
+| Scoring 450 applications for 5 jobs | 1 s |
+
+With the embedding model, as on the VM, the worker also embeds every CV, so expect it to take longer.
 
 ### Troubleshooting the setup
 
