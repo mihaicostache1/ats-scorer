@@ -30,23 +30,27 @@ test("review, correct and save a parsed CV using only the keyboard", async ({ pa
   await test.step("a field to check can be reached and corrected from the keyboard", async () => {
     await page.getByRole("button", { name: "Contact · phone · 50%" }).focus();
     await page.keyboard.press("Enter");
-    await expect(field(page, "Phone")).toBeFocused();
+    const phone = field(page, "Phone");
+    await expect(phone).toBeFocused();
 
-    await page.keyboard.press("ControlOrMeta+A");
+    await page.keyboard.press("End");
+    await page.keyboard.press("Shift+Home");
     await page.keyboard.type("+1-555-0100");
+    await expect(phone).toHaveValue("+1-555-0100");
     await page.keyboard.press("Control+S");
 
     await expect(page.getByText("Corrections saved")).toBeVisible();
     await expect(page.getByText(/Last reviewed/)).toBeVisible();
     // The server now trusts that value, so it is no longer flagged.
     await expect(page.getByText("2 fields to check")).toBeVisible();
-    await expect(field(page, "Phone")).toHaveValue("+1-555-0100");
-    await expect(field(page, "Phone")).not.toHaveAccessibleDescription(/Low confidence/);
+    await expect(phone).toHaveValue("+1-555-0100");
+    await expect(phone).not.toHaveAccessibleDescription(/Low confidence/);
   });
 
   await test.step("invalid data is not sent, and focus goes to the problem", async () => {
     await field(page, "Skill 1 as written").focus();
-    await page.keyboard.press("ControlOrMeta+A");
+    await page.keyboard.press("End");
+    await page.keyboard.press("Shift+Home");
     await page.keyboard.press("Backspace");
     await page.keyboard.press("Control+S");
 
