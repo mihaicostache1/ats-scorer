@@ -8,6 +8,7 @@ The demo runs the whole stack on one Oracle Cloud Always Free VM: web, API, work
 | HTTPS and routing | [deploy/Caddyfile](../deploy/Caddyfile) |
 | Build, start, wait until healthy, report memory | [deploy/deploy.sh](../deploy/deploy.sh) |
 | Demo organization | [deploy/seed-demo.sh](../deploy/seed-demo.sh) |
+| Larkfield Software, the organization of the 10-minute demo (L-32) | `scripts/demo-data.sh --vm`, script in [demo-script.md](demo-script.md) |
 | Auto-deploy | [.github/workflows/deploy-demo.yml](../.github/workflows/deploy-demo.yml) |
 | Security scan after each deploy (OWASP ZAP baseline, L-31) | [.github/workflows/zap-baseline.yml](../.github/workflows/zap-baseline.yml), triage in [security-scans.md](security-scans.md) |
 

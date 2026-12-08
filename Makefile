@@ -1,6 +1,6 @@
 PYTHON ?= python
 
-.PHONY: seed seed-applications backfill-embeddings rescore
+.PHONY: seed seed-applications demo-data backfill-embeddings rescore
 seed:
 	@echo "Generating synthetic data (if not already present)..."
 	cd ml/synthetic && python -m venv .venv
@@ -16,6 +16,11 @@ seed-applications:
 	docker cp ml/synthetic/output/. ats-api:/tmp/synthetic
 	docker cp api/scripts/seed_applications.py ats-api:/app/api/scripts/seed_applications.py
 	docker exec ats-api python -m scripts.seed_applications --data /tmp/synthetic
+
+# The L-32 demo organization: Larkfield Software, 5 jobs, 300 candidates, decisions and a fairness
+# report. Needs the Compose stack running. The demo script and setup: docs/demo-script.md
+demo-data:
+	bash scripts/demo-data.sh
 
 backfill-embeddings:
 	cd api && $(PYTHON) -m scripts.backfill_embeddings
