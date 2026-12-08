@@ -38,8 +38,11 @@ fi
 echo "== Checking the stack"
 running="$("${compose[@]}" ps --services --status running)"
 for service in postgres redis worker; do
-  grep -qx "$service" <<<"$running" ||
+  if ! grep -qx "$service" <<<"$running"; then
+    [ "${1:-}" = "--vm" ] &&
+      die "The demo stack (deploy/compose.yaml) is not running here. Run --vm on the demo VM, over SSH."
     die "The $service service is not running. Start the stack first (docs/demo-script.md, Setup)."
+  fi
 done
 if "${compose[@]}" ps --services --status restarting | grep -qx worker; then
   die "The worker keeps restarting. Its log says why: ${compose[*]} logs --tail 20 worker

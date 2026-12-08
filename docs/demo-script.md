@@ -34,21 +34,7 @@ It's safe to run again: everything is matched by name or email and reused, and d
 
 ## Setup
 
-Do this once. Pick where to run it:
-
-- **The demo VM (L-30)** is best for presenting: a real HTTPS address, and the worker has the embedding model built in.
-- **Your laptop** works too.
-
-### On the demo VM
-
-Over SSH, in the repo checkout the deploy uses:
-
-```bash
-cd ~/ats-scorer
-scripts/demo-data.sh --vm
-```
-
-The checkout is the commit that was last deployed, so the script matches the running stack. Then open `https://<demo domain>`.
+Do this once, on your laptop. Once the demo VM (L-30) is set up, it can host the demo instead: see [On the demo VM](#on-the-demo-vm-optional).
 
 ### On your laptop
 
@@ -60,7 +46,7 @@ You need Docker running and Node 20.
    ATS_WORKER_BUILD_TARGET=embedding-worker
    ATS_WORKER_EMBEDDING_MODEL_DIR=/models/multilingual-e5-small
    ```
-   Without it the demo still works. Scores then come from skills, experience, title and shared words. The fairness report still describes the scorer with embeddings.
+   Without it the demo still works. Scores then come from skills, experience, title and shared words, and the explanation and comparison show the meaning part as "Not computed". The fairness report still describes the scorer with embeddings. For the recording, prefer the model, so it shows the full scorer.
 3. Start the back end, then build the data. Leave out `web`: its image uses the mock API.
    ```bash
    docker compose up -d --build postgres redis api worker
@@ -81,7 +67,18 @@ You need Docker running and Node 20.
 | 300 uploads and 450 applications, with the worker parsing as they arrive | 1 min 52 s in all (about 0.4 s per CV, 4 at a time) |
 | Scoring 450 applications for 5 jobs | 1 s |
 
-With the embedding model, as on the VM, the worker also embeds every CV, so expect it to take longer.
+With the embedding model, the worker also embeds every CV, so expect it to take longer.
+
+### On the demo VM (optional)
+
+When the VM from [demo-deploy.md](demo-deploy.md#one-time-setup) is running, it can host the demo, at a real HTTPS address and with the embedding model built in. Over SSH, in the repo checkout the deploy uses:
+
+```bash
+cd ~/ats-scorer
+scripts/demo-data.sh --vm
+```
+
+The checkout is the commit that was last deployed, so the script matches the running stack. Then open `https://<demo domain>` and sign in with the `DEMO_PASSWORD` from `deploy/.env` on the VM.
 
 ### Troubleshooting the setup
 
@@ -95,7 +92,7 @@ With the embedding model, as on the VM, the worker also embeds every CV, so expe
 
 - [ ] **Three separate browser sessions**, because each persona needs its own cookies: one normal window, one private window, and a second browser. Sign in as Maya, Daniel and Priya, one per session, and leave each on its starting page (below).
 - [ ] In Maya's session, open **Jobs > Senior Backend Engineer > Ranked candidates** and check that it lists candidates and not "Not scored yet".
-- [ ] In Priya's session, open `<API>/api/v1/fairness-reports/latest` in a tab and check that it returns JSON. `<API>` is `https://<demo domain>` on the VM, and `http://localhost:8000` locally.
+- [ ] In Priya's session, open `<API>/api/v1/fairness-reports/latest` in a tab and check that it returns JSON. `<API>` is `http://localhost:8000` on a laptop, and `https://<demo domain>` on the VM.
 - [ ] Zoom the browser to 125% and close notifications. Keep the fallback recording open in a tab.
 
 ## The script (10 minutes)
@@ -167,7 +164,7 @@ With the embedding model, as on the VM, the worker also embeds every CV, so expe
 
 ### Recording the fallback
 
-Record a full rehearsal, following this script, after `make demo-data` on the VM:
+Record a full rehearsal, following this script, after `make demo-data` on your laptop (or on the VM, once it is set up):
 
 1. Use a 1440×900 window at 125% zoom, with notifications off and no bookmarks bar.
 2. On macOS, press Cmd+Shift+5 and choose *Record Selected Portion* over the browser, with the microphone on if you narrate.
