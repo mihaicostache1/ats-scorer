@@ -11,7 +11,6 @@ The [B-32 security review](security-review.md) records the current dispositions 
 | Bandit | Risky patterns in `api/app`, `api/scripts`, `ml/ats_scoring` | security.yml | Same | [bandit.yaml](../.github/security/bandit.yaml) (skipped checks), `# nosec` on single lines |
 | gitleaks | Secrets anywhere in the git history, deleted files included | security.yml | Same | [.gitleaks.toml](../.gitleaks.toml) (paths), [.gitleaksignore](../.gitleaksignore) (single findings) |
 | OWASP ZAP baseline | The demo's public pages: headers, cookies, information leaks. Passive, no attacks, no sign-in | [zap-baseline.yml](../.github/workflows/zap-baseline.yml) | After each successful demo deploy, weekly, by hand | [zap-rules.tsv](../.github/security/zap-rules.tsv) |
-| Dependabot | Weekly update PRs for npm, pip, the Docker base images and the Actions | [dependabot.yml](../.github/dependabot.yml) | Mondays | `ignore` entries in the file |
 
 Every scan **fails on a finding that is not triaged yet**, so nothing new slips through unnoticed. Already-triaged findings don't fail it. The weekly runs matter because advisories are published without any change on our side.
 
@@ -102,9 +101,7 @@ docker run --rm -v "$PWD/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:2.17.1 \
 
 ## Limits
 
-- **The Python versions are not locked.** pip-audit audits what a fresh install resolves on the CI runner (Linux x86-64). The images resolve again at build time, on arm64 for the VM. The versions usually match, but nothing guarantees it. For the same reason, Dependabot can do little with `>=` ranges in `requirements.txt` and `pyproject.toml`. A lock file (pip-tools or uv) would fix both. It is a follow-up for the ML/DevOps lead, not a B-32 ticket.
-- **Dependabot and `-e ../ml`.** `api/requirements.txt` installs the local `ml/` package and the spaCy model from a URL. If Dependabot can't parse that file, its run log says so (*Insights > Dependency graph > Dependabot*). The pip-audit job still covers those dependencies.
-- **Dependabot alerts and security updates** are repository settings (*Settings > Code security*), not part of `dependabot.yml`. Turn both on.
+- **The Python versions are not locked.** pip-audit audits what a fresh install resolves on the CI runner (Linux x86-64). The images resolve again at build time, on arm64 for the VM. The versions usually match, but nothing guarantees it. A lock file (pip-tools or uv) would fix this. It is a follow-up for the ML/DevOps lead, not a B-32 ticket.
 - **The ZAP baseline is passive and signed out.** It sees the public pages, the login form and the headers Caddy and Next.js send. It doesn't test the API behind sign-in. An authenticated or active scan would be a separate decision, and an active one should not target the shared demo.
 - **Base images and Compose images** (`pgvector/pgvector:pg17`, `redis:7-alpine`, `caddy:2-alpine`) are floating tags, and nothing scans them. An image scanner such as Trivy would cover them.
 - **Bandit is shallow.** It finds patterns, not logic flaws such as a missing tenant filter. Those are covered by tests (`test_multitenancy.py`) and review.
