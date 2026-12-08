@@ -50,8 +50,11 @@ for that role. The API and worker check the runtime login on startup.
 
 API tests use PostgreSQL and Redis. Start both services, then run `pytest -q` from `api/`
 with `DATABASE_URL` pointing to a disposable database and `REDIS_URL` pointing to Redis.
-Use a dedicated Redis database (such as `redis://localhost:6379/1`) so the hiring-flow
-test has its own Arq queue. To run just that flow, use `pytest -q tests/test_hiring_flow.py`.
+The Compose worker listens on Redis database 0. If the hiring-flow test uses that database,
+the Compose worker can pick up the test's CV extraction job and skip it because the CV is
+absent from the development database. Set `REDIS_URL` to a separate database, such as
+`redis://localhost:6379/1`, to keep the test's Arq queue isolated. To run just that flow,
+use `pytest -q tests/test_hiring_flow.py`.
 The API uses Redis for request limits on login, CV upload, export, and deletion. The default
 budgets, login cooldowns, and organization CV quota are in the [API contract](docs/api_spec.md#request-limits-and-cv-storage-quota-b-28).
 

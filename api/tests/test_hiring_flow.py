@@ -1,7 +1,7 @@
 """Exercise the hiring workflow against Postgres and a real Arq worker."""
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import suppress
 from dataclasses import replace
 from pathlib import Path
@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pymupdf
 import pytest
-from arq.worker import create_worker
+from arq.worker import create_worker, func
 from httpx import ASGITransport, AsyncClient, Response
 
 from app.core.config import settings
@@ -31,30 +31,36 @@ async def recruiter_client(async_client: AsyncClient) -> AsyncIterator[AsyncClie
 
 
 @pytest.fixture
-async def live_worker(
+async def enqueue_file_cleanup(
     async_client: AsyncClient,
     cv_storage: LocalDiskStorage,
     monkeypatch: pytest.MonkeyPatch,
-) -> AsyncIterator[None]:
+) -> AsyncIterator[Callable[[], Awaitable[None]]]:
     monkeypatch.delitem(app.dependency_overrides, get_job_queue)
     monkeypatch.setattr(settings, "ATS_EMBEDDING_MODEL_DIR", "")
+    cron_jobs = {job.job_id: job for job in WorkerSettings.cron_jobs}
+    file_cleanup = cron_jobs["purge_candidate_files"]
     # Use the registered jobs and shared storage. Per-tick IDs avoid Arq's one-minute
-    # in-progress guard on the fixed production IDs when running cron every second.
+    # in-progress guard on the fixed production ID when running rescoring every second.
     worker = create_worker(
         WorkerSettings,
-        cron_jobs=[
-            replace(job, second=None, job_id=None)
-            for job in WorkerSettings.cron_jobs
-            if job.job_id in {"rescore_pending", "purge_candidate_files"}
+        cron_jobs=[replace(cron_jobs["rescore_pending"], second=None, job_id=None)],
+        functions=[
+            *WorkerSettings.functions,
+            func(file_cleanup.coroutine, name=file_cleanup.name, keep_result=0),
         ],
         ctx={"storage": cv_storage},
         redis_settings=redis_settings(fail_fast=True),
         on_startup=None,  # The API suite uses the disposable database's owner login.
         handle_signals=False,
     )
+
+    async def enqueue() -> None:
+        assert await worker.pool.enqueue_job(file_cleanup.name) is not None
+
     task = asyncio.create_task(worker.async_run())
     try:
-        yield
+        yield enqueue
     finally:
         task.cancel()
         try:
@@ -107,7 +113,7 @@ def _cv_pdf() -> bytes:
 async def test_hiring_flow(
     async_client: AsyncClient,
     recruiter_client: AsyncClient,
-    live_worker: None,
+    enqueue_file_cleanup: Callable[[], Awaitable[None]],
     tmp_path: Path,
 ) -> None:
     admin, recruiter = async_client, recruiter_client
@@ -237,14 +243,18 @@ async def test_hiring_flow(
     assert exported_score["id"] == score["id"]
 
     deletion = await admin.delete(candidate_url)
-    assert deletion.status_code in (202, 204), deletion.text
+    receipt = _json(deletion, 202)
     deletion_url = f"{candidate_url}/deletion"
+    assert deletion.headers["location"] == deletion_url
+    assert receipt["status"] == "pending"
+    assert storage_file.is_file()
+    # Queue the registered cleanup job after checking the pending response so the worker
+    # cannot finish cleanup between the API's commit and its read of the receipt.
+    await enqueue_file_cleanup()
     completed = await _wait_for_status(
         admin, deletion_url, "completed", pending={"pending", "retrying"}
     )
-    if deletion.status_code == 202:
-        assert deletion.headers["location"] == deletion_url
-        assert completed["id"] == deletion.json()["id"]
+    assert completed["id"] == receipt["id"]
     assert not storage_file.exists()
     for url in (
         candidate_url,
