@@ -31,6 +31,8 @@ pytest tests/test_candidates.py::test_name -q   # single test
 ```
 `make seed` (repo root) generates synthetic data and seeds a demo org (`admin@demo.com` / `recruiter@demo.com`, password `DevOnly123!`).
 
+`make demo-data` builds the L-32 demo org, Larkfield Software, in the running Compose stack: 5 jobs, 300 synthetic candidates parsed and scored by the worker, a few decisions and the fairness report, with one login per persona (`maya@`, `daniel@`, `priya@larkfield.example`). It needs `CV_REVIEW_CONFIDENCE_THRESHOLD=0.5` for the worker. `scripts/demo-data.sh --vm` does the same on the demo VM. The 10-minute demo script and its setup: `docs/demo-script.md`.
+
 **Tests need a live Postgres and are destructive**: the `db_engine` fixture runs `Base.metadata.create_all` against `settings.DATABASE_URL` and `drop_all` afterwards. Point `DATABASE_URL` at a throwaway database (CI uses `ats_test`), never your dev DB with data you care about.
 
 ### Web (run from `web/`)
