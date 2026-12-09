@@ -147,8 +147,8 @@ make seed
 
 - [Scope, personas and user stories](docs/scope.md)
 - [Privacy and ethics checklist](docs/privacy-ethics-checklist.md)
-- [API specification](docs/api_spec.md) and [OpenAPI file](docs/openapi.yaml)
-- [Data model](docs/erd.md) and [candidate deletion decision](docs/candidate_deletion_decision.md)
+- [API integration guide](docs/api.md), [OpenAPI contract](docs/openapi.yaml), and [endpoint notes](docs/api_spec.md)
+- [Data model](docs/erd.md), [database migration runbook](docs/migration-runbook.md), and [candidate deletion decision](docs/candidate_deletion_decision.md)
 - [UI wireframes](docs/ui_wireframes.md)
 - [Synthetic CV and job dataset](ml/synthetic/README.md)
 - [Embedding model and skill matching](docs/ml/embedding-model-and-skill-matching.md)
