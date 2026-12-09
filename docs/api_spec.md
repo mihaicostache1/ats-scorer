@@ -1,61 +1,42 @@
 # REST API Contract & Mock Payload Specifications
 
-## Executive Overview & API Contract Policy
-This document establishes the frozen REST API specification for the AI-assisted Applicant Tracking System (ATS). It defines the contract between the FastAPI backend and Next.js frontend (F-4), enabling parallel frontend development using realistic mock data.
-
-### API Contract Freeze Policy
-- **Draft Status**: Ready for review by frontend and lead.
-- **Freeze Deadline**: End of Week 1.
-- **Change Management**: Any breaking schema changes or additions requested after the Week 1 freeze MUST be submitted via a Pull Request explicitly tagging the `@frontend-lead` and `@lead-dev`.
+This document records endpoint behavior and example payloads for the FastAPI backend and
+Next.js frontend. Use the integration guide for shared client behavior and the OpenAPI
+contract for request and response schemas. Bring breaking contract changes to the frontend
+developer and project lead for PR review. [Integration guide](api.md) · [OpenAPI contract](openapi.yaml)
 
 ---
 
 ## 1. Shared API Conventions
 
 ### 1.1 Identifier Format (IDs)
-All resource identifiers across the API are **UUID v4** strings formatted according to RFC 4122.
-- *Example*: `123e4567-e89b-12d3-a456-426614174000`
+Resource identifiers use UUID strings such as `11111111-2222-4333-8444-000000000001`.
 
-### 1.2 Authentication Header
-All authenticated requests must supply a Bearer JWT in the HTTP Authorization header:
-```http
-Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-```
-The JWT payload includes:
-- `sub`: User ID (`UUID`)
-- `org_id`: Organization Tenant ID (`UUID`)
-- `role`: Role string (`admin` | `recruiter` | `viewer`)
+### 1.2 Authentication
 
-### 1.3 Standard Error Format (RFC 7807 Compliant Envelope)
-All non-2xx API error responses return a uniform JSON error envelope:
+Authenticated requests use the HttpOnly `access_token` cookie. The refresh route uses the
+separate HttpOnly `refresh_token` cookie. The API reads the user's current workspace, active
+status, and role from PostgreSQL. [Authentication guide](api.md#authentication-and-authorization)
+
+### 1.3 Error responses
+
+Use the HTTP status to handle errors. The response has a `detail` string for most failures.
+Request validation returns field errors in `detail`.
 
 ```json
 {
-  "error": {
-    "code": "VALIDATION_ERROR",
-    "message": "The candidate email format is invalid.",
-    "details": [
-      {
-        "field": "email",
-        "issue": "Must be a valid email address."
-      }
-    ],
-    "timestamp": "2026-10-01T09:17:21Z",
-    "request_id": "req_8f92a1b4"
-  }
+  "detail": [
+    { "loc": ["body", "email"], "msg": "Field required", "type": "missing" }
+  ]
 }
 ```
 
-#### Standard Error Codes
-- `UNAUTHORIZED` (401): Missing or expired JWT token.
-- `FORBIDDEN` (403): User role lacks required permission (e.g. `viewer` trying to delete candidate).
-- `RESOURCE_NOT_FOUND` (404): Target entity does not exist in workspace.
-- `VALIDATION_ERROR` (422): Input field failed format/type validation.
-- `CONFLICT` (409): Duplicate user email or duplicate candidate application for job.
-- `INTERNAL_SERVER_ERROR` (500): Unexpected system error.
+Business-rule failures can also return `422` with a `detail` string. See the integration
+guide for status codes. [Rate limits and errors](api.md#rate-limits-and-errors)
 
 ### 1.4 Standard Pagination Envelope
-All paginated list endpoints return an `items` list and a `pagination` metadata block:
+Most paginated lists return `items` and `pagination`. Audit lists use `items`, `total`,
+`page`, and `size`. Ranking and shortlist return separate paginated groups.
 
 ```json
 {
@@ -63,9 +44,9 @@ All paginated list endpoints return an `items` list and a `pagination` metadata 
   "pagination": {
     "page": 1,
     "per_page": 20,
-    "total_items": 42,
-    "total_pages": 3,
-    "has_next": true,
+    "total_items": 0,
+    "total_pages": 0,
+    "has_next": false,
     "has_prev": false
   }
 }
@@ -82,7 +63,7 @@ Unsafe API methods require an exact trusted `Origin` header or a trusted `Refere
 Hosted deployments use Secure session cookies and explicit HTTPS CORS origins. See the [security review](security-review.md#deployment-notes) for deployment settings.
 
 #### `POST /api/v1/auth/login`
-Authenticates recruiter or admin credentials.
+Authenticates active admin, recruiter, or viewer accounts. The response sets session cookies.
 
 **Request Body**:
 ```json
@@ -95,15 +76,11 @@ Authenticates recruiter or admin credentials.
 **Response (`200 OK`)**:
 ```json
 {
-  "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI5YjFkZWI0ZC0zYjdkLTRiYWQtOWJkZC0yYjBkN2IzZGNiNmQiLCJvcmdfaWQiOiIxMjNlNDU2Ny1lODliLTEyZDMtYTQ1Ni00MjY2MTQxNzQwMDAiLCJyb2xlIjoicmVjcnVpdGVyIn0.signature",
-  "token_type": "Bearer",
-  "user": {
-    "id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
-    "org_id": "123e4567-e89b-12d3-a456-426614174000",
-    "email": "recruiter@acme.com",
-    "full_name": "Sarah Jenkins",
-    "role": "recruiter"
-  }
+  "token_type": "bearer",
+  "user_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+  "org_id": "123e4567-e89b-12d3-a456-426614174000",
+  "role": "recruiter",
+  "message": "Tokens issued via httpOnly cookies"
 }
 ```
 
@@ -310,7 +287,7 @@ status, stored score and band, and years of experience from the score explanatio
 `pending` and `rescoring` applications. A replacement CV being processed, changed scoring inputs,
 or an older model puts a previous numeric result in `rescoring` with its original score, version,
 and timestamp. Manual review rows have null score and band. Score, skill, and experience filters
-require a current score. Reads never recompute an outcome. See the [OpenAPI draft](openapi.yaml).
+require a current score. Reads never recompute an outcome. See the [OpenAPI contract](openapi.yaml).
 
 #### `GET /api/v1/jobs/{id}/shortlist`
 
@@ -783,7 +760,7 @@ until B-18 publishes an `application_scores` outcome. Legacy stage-history snaps
 
 Admins and recruiters can read any application in their organization. A viewer can read score
 details for applications in screening, interview, offer, or hired stages. Out-of-scope applications
-return `404`. See the [OpenAPI draft](openapi.yaml) for the complete response schema.
+return `404`. See the [OpenAPI contract](openapi.yaml) for the complete response schema.
 
 ## Scorer model registry (B-27)
 

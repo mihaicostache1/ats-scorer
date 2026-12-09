@@ -14,6 +14,9 @@ The demo runs the whole stack on one Oracle Cloud Always Free VM: web, API, work
 
 The Render and Supabase staging setup ([staging-deploy.md](staging-deploy.md), L-8) stays as it is. It has no worker.
 
+Use the migration runbook to verify PostgreSQL revisions and recover a failed migration.
+[Migration runbook](migration-runbook.md)
+
 ## Why a VM and not a free platform
 
 The ticket expected a platform's free tier with its own auto-deploy, with an ONNX runtime as the fallback if PyTorch did not fit in about 512 MB. Measured in Docker with a 512 MB limit (`docker run -m 512m`), on 2026-12-04:

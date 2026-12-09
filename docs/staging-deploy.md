@@ -4,6 +4,8 @@ Staging runs the API on Render and the database on Supabase. Every push to `main
 
 The public demo, with the worker and the embedding model, runs on a VM instead: [demo-deploy.md](demo-deploy.md) (L-30).
 
+For database preflight, verification, and failure recovery, use the [migration runbook](migration-runbook.md).
+
 | Part | Where | Notes |
 |---|---|---|
 | API | Render web service `ats-api` (Docker, free plan) | Built from `api/Dockerfile` with the repository root as context, including `ml/`. Runs `alembic upgrade head`, then uvicorn |
