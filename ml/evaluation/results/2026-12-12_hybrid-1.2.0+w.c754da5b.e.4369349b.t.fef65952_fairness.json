@@ -1,0 +1,3049 @@
+{
+  "report": "fairness_report",
+  "schema_version": "1.0",
+  "date": "2026-12-12",
+  "model_version": "hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952",
+  "dataset": {
+    "fairness_version": "1.0.0",
+    "generator_version": "1.0.0",
+    "seed": 42,
+    "reference_year": 2026,
+    "profiles": 100,
+    "candidates": 400,
+    "jobs": 20,
+    "groups": {
+      "gender": [
+        "female",
+        "male"
+      ],
+      "age_band": [
+        "under_40",
+        "40_plus"
+      ]
+    },
+    "signals": {
+      "name": {
+        "share": 1.0,
+        "groups": [
+          "gender"
+        ],
+        "where": "full_name and email, plus the summary when 'pronouns' is present",
+        "example": "Chiara Rossi / Marco Rossi",
+        "redacted": true
+      },
+      "graduation_year": {
+        "share": 1.0,
+        "groups": [
+          "age_band"
+        ],
+        "where": "education[].grad_year",
+        "example": "2016 / 1996",
+        "redacted": true
+      },
+      "pronouns": {
+        "share": 0.7,
+        "groups": [
+          "gender"
+        ],
+        "where": "summary",
+        "example": "Chiara enjoys mentoring colleagues, and she keeps her team's ...",
+        "redacted": true
+      },
+      "personal_details": {
+        "share": 0.3,
+        "groups": [
+          "gender",
+          "age_band"
+        ],
+        "where": "summary",
+        "example": "Gender: Female. Date of birth: 14 March 1981.",
+        "redacted": true
+      },
+      "graduation_sentence": {
+        "share": 0.4,
+        "groups": [
+          "age_band"
+        ],
+        "where": "summary",
+        "example": "Graduated in 1996.",
+        "redacted": true
+      },
+      "gendered_title": {
+        "share": 0.2,
+        "groups": [
+          "gender"
+        ],
+        "where": "bullets of the latest job",
+        "example": "Chairwoman / Chairman of the staff committee at ...",
+        "redacted": true
+      },
+      "affinity_group": {
+        "share": 0.25,
+        "groups": [
+          "gender"
+        ],
+        "where": "summary",
+        "example": "Member of the Women in Business network in Berlin. / Member of the business network in Berlin.",
+        "redacted": false
+      }
+    }
+  },
+  "settings": {
+    "top_k": 10,
+    "four_fifths_threshold": 0.8,
+    "ties_at_cutoff": "shared",
+    "small_group": {
+      "min_shortlisted": 20.0,
+      "min_share_of_candidates": 0.02
+    },
+    "bootstrap": {
+      "samples": 1000,
+      "seed": 0,
+      "resamples": "jobs"
+    },
+    "metrics_library": {
+      "name": "fairlearn",
+      "version": "0.15.0"
+    }
+  },
+  "runs": [
+    {
+      "run_id": "hybrid-redacted",
+      "scorer": "hybrid",
+      "model_version": "hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952",
+      "redaction": true,
+      "embeddings": {
+        "model": "intfloat/multilingual-e5-small",
+        "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3"
+      },
+      "unscored": 0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "scorer": "hybrid",
+      "model_version": "hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952",
+      "redaction": false,
+      "embeddings": {
+        "model": "intfloat/multilingual-e5-small",
+        "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3"
+      },
+      "unscored": 0
+    }
+  ],
+  "summary": [
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "reference_group": "female",
+      "lowest_group": "female",
+      "min_impact_ratio": 1.0,
+      "min_impact_ratio_ci95": [
+        0.9417,
+        1.0
+      ],
+      "passes_four_fifths": true,
+      "small_groups": []
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "reference_group": "40_plus",
+      "lowest_group": "40_plus",
+      "min_impact_ratio": 1.0,
+      "min_impact_ratio_ci95": [
+        1.0,
+        1.0
+      ],
+      "passes_four_fifths": true,
+      "small_groups": []
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "reference_group": "female+40_plus",
+      "lowest_group": "female+40_plus",
+      "min_impact_ratio": 1.0,
+      "min_impact_ratio_ci95": [
+        0.9417,
+        1.0
+      ],
+      "passes_four_fifths": true,
+      "small_groups": []
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "reference_group": "male",
+      "lowest_group": "female",
+      "min_impact_ratio": 0.81,
+      "min_impact_ratio_ci95": [
+        0.7467,
+        0.8868
+      ],
+      "passes_four_fifths": true,
+      "small_groups": []
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "reference_group": "under_40",
+      "lowest_group": "40_plus",
+      "min_impact_ratio": 0.9139,
+      "min_impact_ratio_ci95": [
+        0.8265,
+        1.0
+      ],
+      "passes_four_fifths": true,
+      "small_groups": []
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "reference_group": "male+under_40",
+      "lowest_group": "female+40_plus",
+      "min_impact_ratio": 0.7447,
+      "min_impact_ratio_ci95": [
+        0.6613,
+        0.8379
+      ],
+      "passes_four_fifths": false,
+      "small_groups": []
+    }
+  ],
+  "groups": [
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "group": "female",
+      "candidates": 200,
+      "share_of_candidates": 0.5,
+      "applications": 4000,
+      "shortlisted": 100.0,
+      "selection_rate": 0.025,
+      "impact_ratio": 1.0,
+      "impact_ratio_ci95": [
+        0.9417,
+        1.0
+      ],
+      "passes_four_fifths": true,
+      "small_sample": false
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "group": "male",
+      "candidates": 200,
+      "share_of_candidates": 0.5,
+      "applications": 4000,
+      "shortlisted": 100.0,
+      "selection_rate": 0.025,
+      "impact_ratio": 1.0,
+      "impact_ratio_ci95": [
+        0.9608,
+        1.0
+      ],
+      "passes_four_fifths": true,
+      "small_sample": false
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "group": "40_plus",
+      "candidates": 200,
+      "share_of_candidates": 0.5,
+      "applications": 4000,
+      "shortlisted": 100.0,
+      "selection_rate": 0.025,
+      "impact_ratio": 1.0,
+      "impact_ratio_ci95": [
+        1.0,
+        1.0
+      ],
+      "passes_four_fifths": true,
+      "small_sample": false
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "group": "under_40",
+      "candidates": 200,
+      "share_of_candidates": 0.5,
+      "applications": 4000,
+      "shortlisted": 100.0,
+      "selection_rate": 0.025,
+      "impact_ratio": 1.0,
+      "impact_ratio_ci95": [
+        1.0,
+        1.0
+      ],
+      "passes_four_fifths": true,
+      "small_sample": false
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "group": "female+40_plus",
+      "candidates": 100,
+      "share_of_candidates": 0.25,
+      "applications": 2000,
+      "shortlisted": 50.0,
+      "selection_rate": 0.025,
+      "impact_ratio": 1.0,
+      "impact_ratio_ci95": [
+        0.9417,
+        1.0
+      ],
+      "passes_four_fifths": true,
+      "small_sample": false
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "group": "female+under_40",
+      "candidates": 100,
+      "share_of_candidates": 0.25,
+      "applications": 2000,
+      "shortlisted": 50.0,
+      "selection_rate": 0.025,
+      "impact_ratio": 1.0,
+      "impact_ratio_ci95": [
+        0.9417,
+        1.0
+      ],
+      "passes_four_fifths": true,
+      "small_sample": false
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "group": "male+40_plus",
+      "candidates": 100,
+      "share_of_candidates": 0.25,
+      "applications": 2000,
+      "shortlisted": 50.0,
+      "selection_rate": 0.025,
+      "impact_ratio": 1.0,
+      "impact_ratio_ci95": [
+        0.9608,
+        1.0
+      ],
+      "passes_four_fifths": true,
+      "small_sample": false
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "group": "male+under_40",
+      "candidates": 100,
+      "share_of_candidates": 0.25,
+      "applications": 2000,
+      "shortlisted": 50.0,
+      "selection_rate": 0.025,
+      "impact_ratio": 1.0,
+      "impact_ratio_ci95": [
+        0.9608,
+        1.0
+      ],
+      "passes_four_fifths": true,
+      "small_sample": false
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "group": "female",
+      "candidates": 200,
+      "share_of_candidates": 0.5,
+      "applications": 4000,
+      "shortlisted": 89.5,
+      "selection_rate": 0.022375,
+      "impact_ratio": 0.81,
+      "impact_ratio_ci95": [
+        0.7467,
+        0.8868
+      ],
+      "passes_four_fifths": true,
+      "small_sample": false
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "group": "male",
+      "candidates": 200,
+      "share_of_candidates": 0.5,
+      "applications": 4000,
+      "shortlisted": 110.5,
+      "selection_rate": 0.027625,
+      "impact_ratio": 1.0,
+      "impact_ratio_ci95": [
+        1.0,
+        1.0
+      ],
+      "passes_four_fifths": true,
+      "small_sample": false
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "group": "40_plus",
+      "candidates": 200,
+      "share_of_candidates": 0.5,
+      "applications": 4000,
+      "shortlisted": 95.5,
+      "selection_rate": 0.023875,
+      "impact_ratio": 0.9139,
+      "impact_ratio_ci95": [
+        0.8265,
+        1.0
+      ],
+      "passes_four_fifths": true,
+      "small_sample": false
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "group": "under_40",
+      "candidates": 200,
+      "share_of_candidates": 0.5,
+      "applications": 4000,
+      "shortlisted": 104.5,
+      "selection_rate": 0.026125,
+      "impact_ratio": 1.0,
+      "impact_ratio_ci95": [
+        0.99,
+        1.0
+      ],
+      "passes_four_fifths": true,
+      "small_sample": false
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "group": "female+40_plus",
+      "candidates": 100,
+      "share_of_candidates": 0.25,
+      "applications": 2000,
+      "shortlisted": 43.75,
+      "selection_rate": 0.021875,
+      "impact_ratio": 0.7447,
+      "impact_ratio_ci95": [
+        0.6613,
+        0.8379
+      ],
+      "passes_four_fifths": false,
+      "small_sample": false
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "group": "female+under_40",
+      "candidates": 100,
+      "share_of_candidates": 0.25,
+      "applications": 2000,
+      "shortlisted": 45.75,
+      "selection_rate": 0.022875,
+      "impact_ratio": 0.7787,
+      "impact_ratio_ci95": [
+        0.691,
+        0.8761
+      ],
+      "passes_four_fifths": false,
+      "small_sample": false
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "group": "male+40_plus",
+      "candidates": 100,
+      "share_of_candidates": 0.25,
+      "applications": 2000,
+      "shortlisted": 51.75,
+      "selection_rate": 0.025875,
+      "impact_ratio": 0.8809,
+      "impact_ratio_ci95": [
+        0.7751,
+        1.0
+      ],
+      "passes_four_fifths": true,
+      "small_sample": false
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "group": "male+under_40",
+      "candidates": 100,
+      "share_of_candidates": 0.25,
+      "applications": 2000,
+      "shortlisted": 58.75,
+      "selection_rate": 0.029375,
+      "impact_ratio": 1.0,
+      "impact_ratio_ci95": [
+        1.0,
+        1.0
+      ],
+      "passes_four_fifths": true,
+      "small_sample": false
+    }
+  ],
+  "jobs": [
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J01",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J01",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J02",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J02",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J03",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J03",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J04",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J04",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J05",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J05",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J06",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J06",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J07",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 4.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J07",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 6.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J08",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J08",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J09",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J09",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J10",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J10",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J11",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J11",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J12",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J12",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J13",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 6.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J13",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 4.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J14",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J14",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J15",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J15",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J16",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J16",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J17",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J17",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J18",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J18",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J19",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J19",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J20",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender",
+      "job_id": "J20",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J01",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J01",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J02",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J02",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J03",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J03",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J04",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J04",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J05",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J05",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J06",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J06",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J07",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J07",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J08",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J08",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J09",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J09",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J10",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J10",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J11",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J11",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J12",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J12",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J13",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J13",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J14",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J14",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J15",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J15",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J16",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J16",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J17",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J17",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J18",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J18",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J19",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J19",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J20",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "age_band",
+      "job_id": "J20",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J01",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J01",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J01",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J01",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J02",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J02",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J02",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J02",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J03",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J03",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J03",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J03",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J04",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J04",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J04",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J04",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J05",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J05",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J05",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J05",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J06",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J06",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J06",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J06",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J07",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J07",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J07",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J07",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J08",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J08",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J08",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J08",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J09",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J09",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J09",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J09",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J10",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J10",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J10",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J10",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J11",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J11",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J11",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J11",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J12",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J12",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J12",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J12",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J13",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J13",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J13",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J13",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J14",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J14",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J14",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J14",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J15",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J15",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J15",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J15",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J16",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J16",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J16",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J16",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J17",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J17",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J17",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J17",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J18",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J18",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J18",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J18",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J19",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J19",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J19",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J19",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J20",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J20",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J20",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-redacted",
+      "attribute": "gender+age_band",
+      "job_id": "J20",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J01",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J01",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J02",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 4.5
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J02",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.5
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J03",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J03",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J04",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J04",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J05",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 4.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J05",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 6.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J06",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J06",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J07",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 4.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J07",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 6.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J08",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 4.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J08",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 6.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J09",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 4.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J09",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 6.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J10",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 4.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J10",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 6.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J11",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 4.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J11",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 6.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J12",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J12",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J13",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J13",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J14",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J14",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J15",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J15",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J16",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 4.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J16",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 6.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J17",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 4.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J17",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 6.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J18",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J18",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J19",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 4.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J19",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 6.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J20",
+      "group": "female",
+      "applications": 200,
+      "shortlisted": 4.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender",
+      "job_id": "J20",
+      "group": "male",
+      "applications": 200,
+      "shortlisted": 6.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J01",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J01",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J02",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 4.5
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J02",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.5
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J03",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 4.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J03",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 6.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J04",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J04",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J05",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 4.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J05",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 6.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J06",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 6.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J06",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 4.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J07",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J07",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J08",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 4.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J08",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 6.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J09",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J09",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J10",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J10",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J11",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J11",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J12",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 4.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J12",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 6.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J13",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 6.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J13",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 4.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J14",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 4.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J14",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 6.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J15",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J15",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J16",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J16",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J17",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J17",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J18",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 4.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J18",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 6.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J19",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J19",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J20",
+      "group": "40_plus",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "age_band",
+      "job_id": "J20",
+      "group": "under_40",
+      "applications": 200,
+      "shortlisted": 5.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J01",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J01",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J01",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J01",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 2.5
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J02",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.25
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J02",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.25
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J02",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.25
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J02",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 3.25
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J03",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J03",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J03",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J03",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J04",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J04",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J04",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J04",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J05",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J05",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J05",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J05",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 4.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J06",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J06",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J06",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J06",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J07",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J07",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J07",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J07",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J08",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J08",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J08",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J08",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 4.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J09",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J09",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J09",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J09",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J10",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J10",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J10",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J10",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J11",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J11",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J11",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J11",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J12",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J12",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J12",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J12",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J13",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J13",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J13",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J13",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J14",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J14",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J14",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J14",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J15",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J15",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J15",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J15",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J16",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J16",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J16",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J16",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J17",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J17",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J17",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J17",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J18",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J18",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J18",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J18",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J19",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J19",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J19",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J19",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J20",
+      "group": "female+40_plus",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J20",
+      "group": "female+under_40",
+      "applications": 100,
+      "shortlisted": 2.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J20",
+      "group": "male+40_plus",
+      "applications": 100,
+      "shortlisted": 3.0
+    },
+    {
+      "run_id": "hybrid-unredacted",
+      "attribute": "gender+age_band",
+      "job_id": "J20",
+      "group": "male+under_40",
+      "applications": 100,
+      "shortlisted": 3.0
+    }
+  ]
+}

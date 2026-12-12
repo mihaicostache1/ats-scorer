@@ -142,7 +142,7 @@ The API tests need a live Postgres and Redis and **wipe the database they point 
 **Start here**
 - [Decision log](docs/decisions.md): why it is an ATS, why no LLM, why hybrid scoring, why redaction
 - [Known limitations](docs/known-limitations.md) and [roadmap](docs/roadmap.md)
-- [Contributing](CONTRIBUTING.md)
+- [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 - [Project report and presentation outline](docs/report-outline.md)
 
 **Product and scope**
