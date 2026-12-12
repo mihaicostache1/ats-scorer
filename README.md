@@ -1,156 +1,160 @@
-## Local development setup
+# ATS Scorer
 
-Infrastructure (Postgres + pgvector, Redis) runs in Docker. The API and web app run natively.
+An applicant tracking system (ATS) where a hiring team posts jobs, uploads candidates' PDF CVs and sees each job's applicants **ranked by fit, with an explanation for every score**.
 
-### Prerequisites
-- Docker Desktop (macOS/Windows) or Docker Engine + Compose plugin (Linux)
-- Python 3.11+ and Node 20+
-- Tesseract OCR (see below)
+> **The system ranks and explains. People decide.** No score ever rejects, hides or contacts a candidate. Every rejection is made by a person, with a reason, and is logged.
 
-### Install Tesseract
-| OS | Command |
+This is a student project. It runs on **synthetic data only**. It is not ready for real candidates: see [known limitations](docs/known-limitations.md).
+
+## Why
+
+A recruiter with 100 applications per job reads CVs for days, and the tools that rank them rarely say why. Opaque ranking is also where discrimination hides. This project tries to show that a ranking can be:
+
+- **Explained.** Each score is the sum of five named parts (skills, meaning, experience, title, text), with the matched and missing skills listed, and the model version stored beside it.
+- **Blind to identity.** Name, contact details, photo, dates and gendered words are removed before the scorer or the embedder sees a CV. A fairness check on synthetic candidates shows the effect.
+- **Accountable.** Every decision has a person and a reason, the audit log is append-only, and a candidate's data can be exported and permanently deleted.
+- **Self-contained.** No LLM and no outside AI service. The embedding model runs in our own worker.
+
+The reasoning behind these choices is in the [decision log](docs/decisions.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+    U([Recruiter, hiring manager, admin]) --> W[Web app<br/>Next.js]
+    W -->|REST, session cookie| A[API<br/>FastAPI]
+    A <--> DB[(Postgres + pgvector)]
+    A -->|CV PDF| FS[(Private CV storage)]
+    A -->|job IDs| R[(Redis queue)]
+    R --> K[Worker<br/>Arq]
+    K -->|read| FS
+    K --> P["1. Extract text<br/>PyMuPDF, Tesseract OCR"]
+    P --> S["2. Parse CV<br/>spaCy, skill normalizer"]
+    S --> D["3. Redact<br/>name, contact, dates, gendered words"]
+    D --> E["4. Embed + score<br/>multilingual-e5-small, hybrid scorer"]
+    E --> DB
+    ML[[ml/ats_scoring<br/>shared package]] -.-> A
+    ML -.-> K
+```
+
+1. A recruiter uploads a CV. The API stores the file privately and queues a job.
+2. The worker extracts the text, parses it into a structured profile, and flags low-confidence parses for manual review.
+3. The profile is **redacted**, embedded and scored against each job it applied to. The score has five components and an explanation.
+4. The recruiter sees the ranked list, opens "Why this score", corrects the parse if needed, and moves candidates between stages. Hiring managers see shortlists only. Admins manage users, the audit log, the fairness report, export and deletion.
+
+| Folder | What it is |
 |---|---|
-| macOS | `brew install tesseract` |
-| Ubuntu/Debian | `sudo apt update && sudo apt install -y tesseract-ocr` |
-| Windows | `winget install UB-Mannheim.TesseractOCR`, then add `C:\Program Files\Tesseract-OCR` to PATH (or set `TESSERACT_CMD` in `.env`) |
+| [api/](api/) | FastAPI + SQLAlchemy + Alembic backend, and the Arq worker |
+| [web/](web/) | Next.js (App Router) + TypeScript + Tailwind + shadcn/ui frontend. [web/README.md](web/README.md) |
+| [ml/](ml/) | The scoring package (`ats_scoring`), the synthetic CV generator, the evaluation and fairness harness. [ml/README.md](ml/README.md) |
+| [docs/](docs/) | Scope, API contract, data model, ML write-ups, privacy and risk documents |
+| [deploy/](deploy/) | The demo deployment: Compose and Caddy on one VM |
+| [scripts/](scripts/) | `demo-data.sh`, which builds the demo organization |
 
-Verify it with: `tesseract --version`
+## Quick start
 
-### Start infrastructure
+This takes about 20 to 30 minutes the first time, most of it Docker building images. It runs the real API, worker and database with 300 synthetic candidates. You don't need Python or Tesseract on your machine: they run inside Docker.
+
+**You need:** [Git](https://git-scm.com), [Docker](https://docs.docker.com/get-docker/) with Compose v2 (Docker Desktop on macOS and Windows) running, [Node.js](https://nodejs.org) 20 or newer, `make`, and about 6 GB of free disk space and 4 GB of memory for Docker. On Windows, use WSL2 and run everything inside it. An internet connection is needed to pull images and to build the web app, which fetches its font from Google Fonts.
+
+**1. Get the code and the settings.**
+
 ```bash
-cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
-docker compose up -d
-docker compose ps             # both services should show "healthy"
+git clone https://github.com/mihaicostache1/ats-scorer.git
+cd ats-scorer
+cp .env.example .env
+# The demo's synthetic CVs need a lower review threshold, or every one waits for manual review:
+sed -i.bak 's/^# CV_REVIEW_CONFIDENCE_THRESHOLD=0.5/CV_REVIEW_CONFIDENCE_THRESHOLD=0.5/' .env
 ```
 
-If port 5432 or 6379 is already in use, change `POSTGRES_PORT` / `REDIS_PORT` in `.env` and update the database or Redis URLs to match.
+**2. Start the back end** (Postgres, Redis, API, worker). Don't start `web` from Compose: its image uses the mock API.
 
-### Stop / reset
 ```bash
-docker compose down           # stop
-docker compose down -v        # stop AND delete all data
+docker compose up -d --build postgres redis api worker
+docker compose ps          # postgres and redis show "healthy", api and worker "running"
 ```
 
-### Run the apps
-Install backend dependencies from `api/` with `pip install -r requirements-dev.txt`, then
-run `alembic upgrade head`. This installs the shared `ml/` package and the pinned
-spaCy `en_core_web_sm` model as well.
+**3. Build the demo organization.** It generates 300 synthetic CVs, uploads them, and waits while the worker parses and scores them (about 2 minutes). Safe to run again.
 
-The API and worker use the restricted `ats_app` login in `DATABASE_URL`. Alembic
-uses the owner login in `DATABASE_MIGRATION_URL`. Compose creates the runtime login
-on a fresh database volume. For an existing volume, apply the migration as the owner,
-then run `ALTER ROLE ats_app LOGIN;` and `\password ats_app` in an owner `psql` session.
-Set `POSTGRES_APP_PASSWORD` and the runtime URL in `.env` to match the password chosen
-for that role. The API and worker check the runtime login on startup.
-
-- API: `uvicorn app.main:app --reload` (from the backend folder)
-- Worker: `arq app.worker.WorkerSettings` (from the backend folder, in a second terminal)
-- Web: `npm run dev` (from the web folder)
-- Web tests: `npm test` and `npm run test:e2e` (from the web folder). See [web/README.md](web/README.md#testing).
-
-API tests use PostgreSQL and Redis. Start both services, then run `pytest -q` from `api/`
-with `DATABASE_URL` pointing to a disposable database and `REDIS_URL` pointing to Redis.
-The Compose worker listens on Redis database 0. If the hiring-flow test uses that database,
-the Compose worker can pick up the test's CV extraction job and skip it because the CV is
-absent from the development database. Set `REDIS_URL` to a separate database, such as
-`redis://localhost:6379/1`, to keep the test's Arq queue isolated. To run just that flow,
-use `pytest -q tests/test_hiring_flow.py`.
-The API uses Redis for request limits on login, CV upload, export, and deletion. The default
-budgets, login cooldowns, and organization CV quota are in the [API contract](docs/api_spec.md#request-limits-and-cv-storage-quota-b-28).
-
-### Background worker
-Uploaded CVs are processed by an [Arq](https://arq-docs.helpmanual.io/) worker that reads jobs from Redis. The API only queues the work, so without a running worker an uploaded CV stays `queued`.
-
-The worker extracts the text with PyMuPDF and uses Tesseract for scanned pages, then
-parses it into the shared L-10 schema using spaCy and the L-11 skill normalizer. It
-needs the same `.env` as the API (`DATABASE_URL`, `REDIS_URL`, `STORAGE_LOCAL_DIR`)
-and must see the same storage folder. A CV goes `queued` → `extracting` → `extracted`
-→ `parsed` or `needs_review`, or ends as `failed` with an error code. `docker compose up`
-starts a worker container too. Docker builds use the repository root as their context:
-`docker build -f api/Dockerfile .`.
-
-Run `alembic upgrade head` from `api/` before starting the updated worker. The worker runs
-candidate retention daily at 02:00 UTC. Each organization starts with dry-run reports. An
-organization admin can enable scheduled deletions through its
-[retention settings](docs/api_spec.md#candidate-retention).
-
-Set `ESCO_SKILLS_CSV` in the worker environment to enable ESCO matching; otherwise L-11
-uses its alias table and preserves other skills as free text. Parser setup, review
-rules and the measured synthetic accuracy are in [CV structured extraction](docs/ml/cv-structured-extraction.md).
-
-Recruiters and admins can correct a parsed CV with
-`PATCH /api/v1/candidates/{id}/parsed-profile`. Corrections validate against L-10,
-preserve the original parser snapshot, and record reviewer, timestamp and an audit
-event. Apply migration `007_parsed_profile_review` before using the endpoint.
-See the [parsed-profile API contract](docs/api_spec.md#patch-apiv1candidatesidparsed-profile)
-for partial-update semantics and field errors.
-
-### Embeddings (B-17)
-
-Install and download the pinned L-6 model once from the repository root:
-
-```sh
-pip install -e 'ml[embeddings]'
-python -m ats_scoring.embeddings download --to ml/models/multilingual-e5-small
-```
-
-Set `ATS_EMBEDDING_MODEL_DIR` in `.env` to the absolute path printed by the download.
-Run `alembic upgrade head` from `api/`, then start the worker. For Compose, set
-`ATS_WORKER_BUILD_TARGET=embedding-worker` and
-`ATS_WORKER_EMBEDDING_MODEL_DIR=/models/multilingual-e5-small` in `.env`, then run
-`docker compose up -d --build worker`.
-
-The worker checks for pending embeddings every 20 seconds and processes batches for up
-to a minute per run. It embeds parsed or reviewed profiles and job postings. An unfinished
-or failed upload leaves the last saved profile available. Candidate embeddings use L-14
-redacted qualifications, with current and prior known names removed. Edits that change
-the input invalidate the stored vector in the same transaction. Embedding runs locally
-and records the model name and revision. Compare vectors with the same recorded model version.
-
-Run `make backfill-embeddings` from the repository root to fill missing vectors or
-refresh existing vectors after a model revision change. It uses the same local model
-and skips rows already processed with that version. It retries concurrent edits and exits
-with a nonzero status if rows keep changing and need another run.
-
-### User administration (B-15)
-
-Admins can list workspace members, invite colleagues, change roles and deactivate accounts.
-Invitations expire after 48 hours by default and are returned as a link for the admin to share;
-no email service is required. Only a SHA-256 digest is stored. Reissuing an invitation invalidates
-the older link, and accepting one creates the account atomically with its audit event.
-
-Apply migration `008_user_invitations` before using these endpoints. Set `INVITE_ACCEPT_URL`
-to the frontend's invitation form and optionally change `USER_INVITE_EXPIRE_HOURS` (1–720).
-The form reads `#token=` from the link, asks for a name and password, and calls
-`POST /api/v1/auth/accept-invite`; the new user can then sign in normally. The API does not send
-email or render that form. See the [user-management contract](docs/api_spec.md#user-administration-b-15)
-for endpoint details and protections.
-
-### Demo Data (Dev-only)
-You can populate the database with synthetic data (a demo organization, users, and 20 job postings) by running:
 ```bash
-make seed
+make demo-data
 ```
-**Demo credentials (dev-only):**
-- **Admin**: `admin@demo.com` / `DevOnly123!`
-- **Recruiter**: `recruiter@demo.com` / `DevOnly123!`
 
-## Folder Structure
+**4. Start the web app against the real API.**
 
-- `/api` - Python FastAPI backend service, containing domain logic and vector store logic.
-- `/web` - Next.js (App Router) frontend application using TypeScript, Tailwind CSS, and shadcn/ui.
-- `/ml` - Machine-learning code and data tools. `/ml/ats_scoring` is the scoring package, `/ml/synthetic` generates the synthetic CV and job dataset.
-- `/docs` - Project documentation.
-- `.github/workflows` - CI pipelines for testing the API, Web and ML code.
+```bash
+cd web
+npm install
+NEXT_PUBLIC_MOCK_API=false npm run dev
+```
+
+Open <http://localhost:3000> and sign in. The password is `DevOnly123!` for all three:
+
+| Sign in as | Role | Sees |
+|---|---|---|
+| `maya@larkfield.example` | Recruiter | Jobs, ranked lists, CV review, decisions |
+| `daniel@larkfield.example` | Hiring manager (viewer) | Shortlists only, read-only |
+| `priya@larkfield.example` | Admin | Everything, plus team, audit log, fairness report |
+
+The API is on <http://localhost:8000> (interactive docs at `/docs`).
+
+**Stop and reset.** `docker compose down` stops everything and keeps the data. `docker compose down -v` also deletes all data.
+
+### If it doesn't work
+
+- **`api` and `worker` keep restarting, with `password authentication failed for user "ats_app"` in their log.** On Docker Desktop for Mac, Postgres can fail to create its restricted login on the first start. Fix it, and they recover on their own:
+  ```bash
+  docker compose exec -T postgres sh < api/scripts/init_app_role.sh
+  ```
+- **`make demo-data` says the threshold is too high.** Check that `.env` has the line `CV_REVIEW_CONFIDENCE_THRESHOLD=0.5` without a `#`, then `docker compose up -d worker` and run it again.
+- **A port is taken** (5432, 6379, 8000, 3000). Change `POSTGRES_PORT` or `REDIS_PORT` in `.env`, or stop the other program.
+- **The ranked list says "Not scored yet".** The worker is still busy. Wait a minute and reload. If it persists, `docker compose logs --tail 20 worker`.
+- More in [docs/demo-script.md](docs/demo-script.md#troubleshooting-the-setup).
+
+### Just look at the interface (no back end)
+
+The web app ships with a mock API, so you can browse it without Docker:
+
+```bash
+cd web && npm install && npm run dev
+```
+
+Sign in with `admin@demo.com`, `recruiter@demo.com` or `viewer@demo.com`, password `DevOnly123!`. The data is fixed sample data, and nothing is saved.
+
+## Demo
+
+The **10-minute demo** follows three people at a fictional 60-person company, Larkfield Software, through the whole product: Maya ranks and decides, Daniel reads a shortlist, Priya audits the process and checks fairness. The step-by-step script, with what to click and what to say, is [docs/demo-script.md](docs/demo-script.md). Run Quick start first.
+
+A hosted version runs on one VM and redeploys from `main` ([docs/demo-deploy.md](docs/demo-deploy.md)). It is shared by link and holds synthetic data only. Never upload a real CV to it.
+
+## Tests and checks
+
+| Where | Command (from the folder) |
+|---|---|
+| API | `ruff check . && ruff format --check . && mypy app && pytest -q` (in `api/`) |
+| Web | `npm run lint && npm run typecheck && npm test && npm run test:e2e` (in `web/`) |
+| Scorer | `pip install -e ".[dev]" && pytest -q` (in `ml/`) |
+
+The API tests need a live Postgres and Redis and **wipe the database they point at**. Use a throwaway one. Details, and how to run the API and worker natively, are in the [development guide](docs/development.md). CI runs all of it on every pull request, plus [security scans](docs/security-scans.md).
 
 ## Documentation
 
-- [Scope, personas and user stories](docs/scope.md)
-- [Privacy and ethics checklist](docs/privacy-ethics-checklist.md)
-- [API specification](docs/api_spec.md) and [OpenAPI file](docs/openapi.yaml)
-- [Data model](docs/erd.md) and [candidate deletion decision](docs/candidate_deletion_decision.md)
-- [UI wireframes](docs/ui_wireframes.md)
-- [Synthetic CV and job dataset](ml/synthetic/README.md)
-- [Embedding model and skill matching](docs/ml/embedding-model-and-skill-matching.md)
-- [Scoring package](ml/README.md) and [parsed-CV schema](docs/ml/parsed-cv-schema.md)
-- [Evaluation harness and rating process](docs/ml/evaluation.md)
+**Start here**
+- [Decision log](docs/decisions.md): why it is an ATS, why no LLM, why hybrid scoring, why redaction
+- [Known limitations](docs/known-limitations.md) and [roadmap](docs/roadmap.md)
+- [Contributing](CONTRIBUTING.md)
+- [Project report and presentation outline](docs/report-outline.md)
+
+**Product and scope**
+- [Scope, personas and user stories](docs/scope.md) · [UI wireframes](docs/ui_wireframes.md)
+- [API specification](docs/api_spec.md) and [OpenAPI file](docs/openapi.yaml) · [Data model](docs/erd.md)
+
+**The scorer**
+- [Model card](docs/ml/model-card.md) · [Hybrid scorer](docs/ml/hybrid-scorer.md) · [Redaction](docs/ml/redaction.md)
+- [Evaluation](docs/ml/evaluation.md) · [Fairness check](docs/ml/fairness-check.md) · [Experiments](docs/ml/experiments.md)
+- [Embedding model and skill matching](docs/ml/embedding-model-and-skill-matching.md) · [Parsed-CV schema](docs/ml/parsed-cv-schema.md) · [Synthetic dataset](ml/synthetic/README.md)
+
+**Privacy, security and operations**
+- [Privacy and ethics checklist](docs/privacy-ethics-checklist.md) · [Risk assessment](docs/risk-assessment.md) · [Candidate notice template](docs/candidate-notice-template.md)
+- [Security review](docs/security-review.md) · [Security scans](docs/security-scans.md)
+- [Demo deploy](docs/demo-deploy.md) · [Staging deploy](docs/staging-deploy.md) · [Performance](docs/performance.md)
