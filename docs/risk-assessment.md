@@ -179,6 +179,7 @@ The [privacy checklist](privacy-ethics-checklist.md) is updated from this assess
 | §5 Access, correction and erasure are possible | Ticked | B-23, B-14, B-21 |
 | §6 Selection-rate ratios checked before each scorer release | Ticked | L-23, L-24, run on `hybrid-1.2.0` on 2026-12-01 |
 | §6 A short risk assessment is written before real-data use | Ticked | This page |
+| L-34 final review (2026-12-12) | Every unticked item now carries a reason, an owner and its risk. Secrets outside the repo, synthetic-only data and dependency alerts ticked; the TLS and encryption-at-rest item split from them and left open | [Open items](privacy-ethics-checklist.md#open-items-at-v10-l-34) |
 | §1, §3 meaningful review, §4 backup and log expiry, §5 human-only procedure and named person, §7 hosting, data and dependency items | Not ticked | Residual risks T1, T2, O3, L5 |
 
 ## Sign-off
