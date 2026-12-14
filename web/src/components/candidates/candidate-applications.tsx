@@ -25,6 +25,7 @@ import {
   type ScoreResponse,
 } from "@/components/scoring/score-breakdown";
 import { ScoreExplanationPanel } from "@/components/scoring/score-explanation-panel";
+import { ScoringInfoLink } from "@/components/scoring-info/scoring-info-link";
 import { Badge, StatusDot, type BadgeProps } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
@@ -199,7 +200,10 @@ function ApplicationItem({
           )}
         </div>
         <div className="flex flex-col items-end gap-1">
-          <span className="text-muted-foreground text-eyebrow-sm">Match</span>
+          <span className="text-muted-foreground text-eyebrow-sm inline-flex items-center gap-1.5">
+            Match
+            {hasScoreDetail(row.score) && <ScoringInfoLink compact />}
+          </span>
           {hasScoreDetail(row.score) ? (
             row.score.band ? (
               <ScoreBand score={row.score.score} band={row.score.band} />

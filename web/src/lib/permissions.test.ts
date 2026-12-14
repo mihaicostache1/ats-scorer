@@ -31,5 +31,8 @@ describe("can", () => {
     expect(can("admin", "fairness:read")).toBe(true);
     expect(can("recruiter", "fairness:read")).toBe(false);
     expect(can("viewer", "fairness:read")).toBe(false);
+    expect(can("admin", "scorer-model:manage")).toBe(true);
+    expect(can("recruiter", "scorer-model:manage")).toBe(false);
+    expect(can("viewer", "scorer-model:manage")).toBe(false);
   });
 });

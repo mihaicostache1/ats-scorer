@@ -1,5 +1,6 @@
 import {
   Briefcase,
+  Gauge,
   FileCode2,
   LayoutGrid,
   Scale,
@@ -39,6 +40,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { title: "Overview", href: "/overview", icon: LayoutGrid },
       { title: "Jobs", href: "/jobs", icon: Briefcase },
       { title: "Candidates", href: "/candidates", icon: Users, requires: "candidate:read" },
+      { title: "How scoring works", href: "/how-scoring-works", icon: Gauge },
     ],
   },
   {
@@ -77,6 +79,7 @@ export const SEGMENT_LABELS: Record<string, string> = {
   users: "Team",
   audit: "Audit log",
   fairness: "Fairness",
+  "how-scoring-works": "How scoring works",
   dev: "Developer",
   components: "Components",
 };

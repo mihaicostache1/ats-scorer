@@ -233,6 +233,28 @@ export function getLatestFairnessReport() {
   return apiClient.GET("/fairness-reports/latest");
 }
 
+// ─── Scorer models (B-27) ─────────────────────────────────────────────────────
+
+/** The organization's active model. Every role may read it. */
+export function getActiveScorerModel() {
+  return apiClient.GET("/scorer-models/active");
+}
+
+/** Registered models and the bundled hybrid, active first. Admins only. */
+export function listScorerModels() {
+  return apiClient.GET("/scorer-models");
+}
+
+/** Makes `version` the active model and schedules rescoring. Admins only. */
+export function activateScorerModel(version: string) {
+  return apiClient.PUT("/scorer-models/active", { body: { version } });
+}
+
+/** The L-27 model card summary (typed in components/scoring-info/model-card.ts). */
+export function getScorerEvaluation() {
+  return apiClient.GET("/scorer-models/evaluation");
+}
+
 // ─── Applications ─────────────────────────────────────────────────────────────
 
 export function listApplications(params?: {

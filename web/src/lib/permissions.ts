@@ -19,7 +19,8 @@ export type Action =
   | "application:move"
   | "user:manage"
   | "audit:read"
-  | "fairness:read";
+  | "fairness:read"
+  | "scorer-model:manage";
 
 const PERMISSIONS: Record<Role, readonly Action[]> = {
   admin: [
@@ -31,6 +32,7 @@ const PERMISSIONS: Record<Role, readonly Action[]> = {
     "user:manage",
     "audit:read",
     "fairness:read",
+    "scorer-model:manage",
   ],
   recruiter: [
     "job:write",

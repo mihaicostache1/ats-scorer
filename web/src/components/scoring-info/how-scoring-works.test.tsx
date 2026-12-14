@@ -1,0 +1,124 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+
+const {
+  getActiveScorerModel,
+  getScorerEvaluation,
+  listScorerModels,
+  activateScorerModel,
+  session,
+} = vi.hoisted(() => ({
+  getActiveScorerModel: vi.fn(),
+  getScorerEvaluation: vi.fn(),
+  listScorerModels: vi.fn(),
+  activateScorerModel: vi.fn(),
+  session: { role: "recruiter" as "admin" | "recruiter" | "viewer" },
+}));
+
+vi.mock("@/api", () => ({
+  getActiveScorerModel,
+  getScorerEvaluation,
+  listScorerModels,
+  activateScorerModel,
+}));
+vi.mock("@/providers/session-provider", async () => {
+  const { can } = await import("@/lib/permissions");
+  return { useSession: () => ({ can: (action: never) => can(session.role, action) }) };
+});
+
+import { HowScoringWorks } from "./how-scoring-works";
+import { ACTIVE, ACTIVE_VERSION, CARD, OTHER } from "./model-card.test-utils";
+
+const ok = <T,>(data: T) => ({ data, response: { status: 200 } });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  session.role = "recruiter";
+  getActiveScorerModel.mockResolvedValue(ok(ACTIVE));
+  getScorerEvaluation.mockResolvedValue(ok(CARD));
+  listScorerModels.mockResolvedValue(ok([ACTIVE, OTHER]));
+});
+
+describe("HowScoringWorks", () => {
+  it("shows the active model, factors, exclusions, evaluation, limits and review steps", async () => {
+    render(<HowScoringWorks />);
+
+    expect(await screen.findByRole("heading", { name: "The model in use" })).toBeInTheDocument();
+    expect(screen.getAllByText(ACTIVE_VERSION).length).toBeGreaterThan(0);
+
+    // Factors with their weights.
+    expect(screen.getByRole("meter", { name: "Skills match weight" })).toHaveAttribute(
+      "aria-valuenow",
+      "35"
+    );
+    expect(screen.getByText("Text similarity")).toBeInTheDocument();
+
+    // What is left out, and what is kept on purpose.
+    expect(screen.getByText(/Name, contact details, street address/)).toBeInTheDocument();
+    expect(screen.getByText(/School and employer names/)).toBeInTheDocument();
+
+    // Evaluation.
+    expect(screen.getByText("Synthetic")).toBeInTheDocument();
+    expect(screen.getByText("0.87")).toBeInTheDocument();
+    expect(screen.getByText("95%: 0.75 to 0.93")).toBeInTheDocument();
+
+    // Limits and the human-review instructions.
+    expect(screen.getByRole("heading", { name: "Known limitations" })).toBeInTheDocument();
+    expect(screen.getByText("Evaluated on synthetic CVs and jobs only.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Asking for a human review" })).toBeInTheDocument();
+    expect(screen.getByText(/records a human-only assessment request/)).toBeInTheDocument();
+
+    // The card's notice is shown as written.
+    expect(screen.getByText(CARD.notice)).toBeInTheDocument();
+  });
+
+  it("does not report the redaction-off failure as a production failure", async () => {
+    render(<HowScoringWorks />);
+    expect(
+      await screen.findByText(/With redaction on, as in production, every grouping stayed above/)
+    ).toBeInTheDocument();
+  });
+
+  it("says when the evaluation was measured on a different version", async () => {
+    getActiveScorerModel.mockResolvedValue(ok({ ...ACTIVE, version: "hybrid-9.9.9" }));
+    render(<HowScoringWorks />);
+    const note = await screen.findByRole("status", {
+      name: /The figures below describe a different version/,
+    });
+    expect(within(note).getByText(ACTIVE_VERSION)).toBeInTheDocument();
+  });
+
+  it("explains when the model card can't be read, without hiding the rest", async () => {
+    getScorerEvaluation.mockResolvedValue(ok({ card: "model_card", schema_version: "9.0" }));
+    render(<HowScoringWorks />);
+    expect(await screen.findByText("The evaluation summary isn't available")).toBeInTheDocument();
+  });
+
+  it("shows an error with a way to retry when the API fails", async () => {
+    getActiveScorerModel.mockResolvedValue({
+      error: { detail: "boom" },
+      response: { status: 500 },
+    });
+    render(<HowScoringWorks />);
+    expect(await screen.findByText("Couldn't load the scoring information")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /try again|retry/i })).toBeInTheDocument();
+  });
+
+  it.each(["recruiter", "viewer"] as const)("hides the model switcher from a %s", async (role) => {
+    session.role = role;
+    render(<HowScoringWorks />);
+    await screen.findByRole("heading", { name: "The model in use" });
+    expect(screen.queryByRole("heading", { name: "Switch the active model" })).toBeNull();
+    expect(listScorerModels).not.toHaveBeenCalled();
+  });
+
+  it("shows the model switcher to an admin", async () => {
+    session.role = "admin";
+    render(<HowScoringWorks />);
+    expect(
+      await screen.findByRole("heading", { name: "Switch the active model" })
+    ).toBeInTheDocument();
+    expect(await screen.findByLabelText("Scoring model")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Switch model…" })).toBeDisabled();
+  });
+});

@@ -25,6 +25,7 @@ import { useStageMove, withOverride } from "@/components/stages/use-stage-move";
 import { scoreStatusLabel } from "@/components/scoring/score-breakdown";
 import { ScoreExplanationPanel } from "@/components/scoring/score-explanation-panel";
 import { ScoringStatus } from "@/components/scoring/scoring-status";
+import { ScoringInfoLink } from "@/components/scoring-info/scoring-info-link";
 import { useJobScoring } from "@/components/scoring/use-job-scoring";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -154,6 +155,9 @@ function AdvisoryPanel({ note }: { note: string }) {
       <div className="space-y-1.5 text-sm leading-relaxed">
         <p className="text-foreground">{note}</p>
         <p className="text-muted-foreground text-[13px]">{BAND_HELP}</p>
+        <p>
+          <ScoringInfoLink />
+        </p>
       </div>
     </aside>
   );
