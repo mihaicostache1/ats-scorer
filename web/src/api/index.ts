@@ -69,6 +69,32 @@ export function getOrganization() {
   return apiClient.GET("/orgs/current");
 }
 
+// ─── Retention (B-23, B-29; admins only) ─────────────────────────────────────
+
+/** The retention period and whether the daily run may delete. Reading it is audit-logged. */
+export function getRetentionPolicy() {
+  return apiClient.GET("/orgs/current/retention");
+}
+
+/** Turns scheduled deletion on or off. Audit-logged when the value changes. */
+export function updateRetentionPolicy(body: components["schemas"]["UpdateOrganizationRetention"]) {
+  return apiClient.PATCH("/orgs/current/retention", { body });
+}
+
+/** The newest scheduled run's report. The API answers 404 before the first run. */
+export function getLatestRetentionReport() {
+  return apiClient.GET("/orgs/current/retention/purge-reports/latest");
+}
+
+/** Candidates whose retention deadline falls within `days` from now; `days: 0` is overdue. */
+export function listCandidatesDueForRetention(params?: {
+  days?: number;
+  page?: number;
+  per_page?: number;
+}) {
+  return apiClient.GET("/candidates/retention/due", { params: { query: params } });
+}
+
 // ─── Jobs ─────────────────────────────────────────────────────────────────────
 
 export function listJobs(params?: {

@@ -4,6 +4,7 @@ import {
   FileCode2,
   LayoutGrid,
   Scale,
+  ShieldCheck,
   ScrollText,
   Shapes,
   UserCog,
@@ -49,6 +50,12 @@ export const NAV_SECTIONS: NavSection[] = [
       { title: "Team", href: "/users", icon: UserCog, requires: "user:manage" },
       { title: "Audit log", href: "/audit", icon: ScrollText, requires: "audit:read" },
       { title: "Fairness", href: "/fairness", icon: Scale, requires: "fairness:read" },
+      {
+        title: "Data retention",
+        href: "/retention",
+        icon: ShieldCheck,
+        requires: "retention:manage",
+      },
     ],
   },
   {
@@ -79,6 +86,7 @@ export const SEGMENT_LABELS: Record<string, string> = {
   users: "Team",
   audit: "Audit log",
   fairness: "Fairness",
+  retention: "Data retention",
   "how-scoring-works": "How scoring works",
   dev: "Developer",
   components: "Components",
