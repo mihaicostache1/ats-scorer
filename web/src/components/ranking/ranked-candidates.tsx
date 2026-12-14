@@ -25,6 +25,7 @@ import { useStageMove, withOverride } from "@/components/stages/use-stage-move";
 import { scoreStatusLabel } from "@/components/scoring/score-breakdown";
 import { ScoreExplanationPanel } from "@/components/scoring/score-explanation-panel";
 import { ScoringStatus } from "@/components/scoring/scoring-status";
+import { HumanReviewBadge } from "@/components/decision-history/human-review-badge";
 import { ScoringInfoLink } from "@/components/scoring-info/scoring-info-link";
 import { useJobScoring } from "@/components/scoring/use-job-scoring";
 import { Badge } from "@/components/ui/badge";
@@ -208,6 +209,11 @@ function CandidateCell({ row, showApplied }: { row: RankedCandidate; showApplied
       {showApplied && (
         <div className="text-muted-foreground mt-0.5 text-[12.5px]">
           Applied {formatDate(row.applied_at)}
+        </div>
+      )}
+      {row.human_only_assessment && (
+        <div className="mt-1">
+          <HumanReviewBadge />
         </div>
       )}
     </>

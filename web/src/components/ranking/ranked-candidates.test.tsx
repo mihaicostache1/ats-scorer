@@ -544,6 +544,52 @@ describe("Filters and sorting on the ranked list (F-17)", () => {
       .closest("span[title]")!.textContent;
   };
 
+  it("marks a candidate who asked for a human review, in the list and nowhere else", async () => {
+    withSkills();
+    getRankedCandidates.mockResolvedValue(
+      response({
+        ranked: group([
+          candidate({ full_name: "Alex Mercer", human_only_assessment: true }),
+          candidate({ full_name: "Jordan Lee", human_only_assessment: false }),
+        ]),
+      })
+    );
+    render(<RankedCandidates jobId="job-1" />);
+
+    const alex = (await screen.findByText("Alex Mercer")).closest("tr")!;
+    const jordan = screen.getByText("Jordan Lee").closest("tr")!;
+    expect(within(alex).getByText("Human review requested")).toBeInTheDocument();
+    expect(within(jordan).queryByText("Human review requested")).toBeNull();
+  });
+
+  it("keeps the human review filter in the URL, so it survives a refresh", async () => {
+    withSkills();
+    url.search = "human_review=requested";
+    getRankedCandidates.mockResolvedValue(response());
+    render(<RankedCandidates jobId="job-1" />);
+
+    // A fresh load from the URL (what a refresh does) applies it to the request and the control.
+    await waitFor(() =>
+      expect(getRankedCandidates).toHaveBeenLastCalledWith(
+        "job-1",
+        expect.objectContaining({ human_only_assessment: true })
+      )
+    );
+    expect(await screen.findByLabelText("Human review")).toHaveValue("requested");
+  });
+
+  it("writes the human review filter to the URL when it is chosen", async () => {
+    withSkills();
+    getRankedCandidates.mockResolvedValue(response());
+    const user = userEvent.setup();
+    render(<RankedCandidates jobId="job-1" />);
+
+    await user.selectOptions(await screen.findByLabelText("Human review"), "requested");
+    expect(push).toHaveBeenLastCalledWith("/jobs/job-1/candidates?human_review=requested", {
+      scroll: false,
+    });
+  });
+
   it("sends every filter and the sort from the URL to the API", async () => {
     withSkills();
     url.search = "stage=stage-1&min_score=60&skill=postgresql&min_years=2.5&sort=oldest";
@@ -739,6 +785,7 @@ describe("Filters and sorting on the ranked list (F-17)", () => {
     const expected = [
       screen.getByLabelText("Required skill"),
       screen.getByLabelText("Minimum years of experience"),
+      screen.getByLabelText("Human review"),
       screen.getByLabelText("Sort by"),
       screen.getByRole("button", { name: "Clear these filters" }),
       screen.getByRole("button", { name: "Clear all filters" }),
