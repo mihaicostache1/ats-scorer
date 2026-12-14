@@ -1,0 +1,17 @@
+# ZAP baseline rules (L-31): what to do with each alert of the demo scan. Tab-separated, three
+# columns: the rule ID, the action, and the reason with its B-32 ticket. Decisions:
+# docs/security-scans.md
+#
+#   INFO    triaged and ticketed: shown in the report, does not fail the scan
+#   IGNORE  does not apply to us, for the reason given
+#   FAIL    must never come back: fails the scan
+#
+# A rule that is not listed is a warning, and warnings fail the scan until they are triaged here.
+# Rule IDs: https://www.zaproxy.org/docs/alerts/
+10024	FAIL	B-32 credential forms use POST and signed-out URLs must exclude submitted credentials
+10049	INFO	B-32 dynamic responses prevent storage; versioned static assets are cacheable
+10055	FAIL	B-32 production uses a nonce policy and an explicit worker source policy
+10109	INFO	B-32 expected for client-rendered Next.js routes; the hosted baseline includes the AJAX spider
+10111	INFO	B-32 the public sign-in form is intentional; rule 10024 guards credentials in URLs
+10202	INFO	B-32 API writes enforce trusted Origin or Referer and browser-origin rejection is regression-tested
+90004	FAIL	B-32 production web responses and static assets send cross-origin isolation headers

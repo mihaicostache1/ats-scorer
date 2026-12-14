@@ -2,32 +2,21 @@
 
 import json
 import logging
+import re
 import sys
 from typing import Any
+
+from starlette.routing import compile_path
 
 from app.core.config import settings
 
 
-def is_candidate_data_path(path: str) -> bool:
-    if any(
-        path == prefix or path.startswith(f"{prefix}/")
-        for prefix in (
-            "/api/v1/candidates",
-            "/api/v1/applications",
-            "/api/v1/orgs/current/retention/purge-reports",
-        )
-    ):
-        return True
-    prefix, _, route = path.rstrip("/").rpartition("/")
-    return prefix.rpartition("/")[0] == "/api/v1/jobs" and route in {
-        "ranked-candidates",
-        "shortlist",
-        "compare",
-    }
+class AccessLogFilter(logging.Filter):
+    """Keep method, route template and status without logging user-supplied URLs or IPs."""
 
-
-class CandidateAccessFilter(logging.Filter):
-    """Omit candidate search terms and other query parameters from API access logs."""
+    def __init__(self) -> None:
+        super().__init__()
+        self.routes: list[tuple[re.Pattern[str], str]] = []
 
     def filter(self, record: logging.LogRecord) -> bool:
         # Uvicorn's h11 and httptools access records use five positional arguments,
@@ -35,9 +24,25 @@ class CandidateAccessFilter(logging.Filter):
         args = record.args
         if isinstance(args, tuple) and len(args) == 5 and isinstance(args[2], str):
             path = args[2].partition("?")[0]
-            if is_candidate_data_path(path):
-                record.args = (args[0], args[1], path, args[3], args[4])
-        return True
+            route = next((name for pattern, name in self.routes if pattern.fullmatch(path)), "-")
+            method = (
+                args[1]
+                if args[1] in {"GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"}
+                else "OTHER"
+            )
+            record.args = ("-", method, route, args[3], args[4])
+            return True
+        return False
+
+
+_access_filter = AccessLogFilter()
+
+
+def set_access_routes(paths: list[str]) -> None:
+    _access_filter.routes = [
+        (compile_path(path)[0], path)
+        for path in sorted(set(paths), key=lambda path: path.count("{"))
+    ]
 
 
 class JSONFormatter(logging.Formatter):
@@ -52,8 +57,8 @@ class JSONFormatter(logging.Formatter):
             "environment": settings.ENVIRONMENT,
         }
 
-        if record.exc_info:
-            log_data["exception"] = self.formatException(record.exc_info)
+        if record.exc_info and record.exc_info[0] is not None:
+            log_data["exception_type"] = record.exc_info[0].__name__
 
         if hasattr(record, "request_id"):
             log_data["request_id"] = record.request_id
@@ -72,12 +77,14 @@ def setup_logging() -> logging.Logger:
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(JSONFormatter())
     logger.addHandler(handler)
+    logger.propagate = False
 
-    # Configure uvicorn loggers
-    uvicorn_error = logging.getLogger("uvicorn.error")
-    uvicorn_error.handlers.clear()
-    uvicorn_error.addHandler(handler)
-    logging.getLogger("uvicorn.access").addFilter(CandidateAccessFilter())
+    for name in ("uvicorn.error", "arq.worker"):
+        external = logging.getLogger(name)
+        external.handlers.clear()
+        external.addHandler(handler)
+        external.propagate = False
+    logging.getLogger("uvicorn.access").addFilter(_access_filter)
 
     return logger
 

@@ -46,7 +46,6 @@ from typing import Any
 
 import httpx
 from arq import create_pool
-from ats_scoring import MODEL_VERSION
 
 from app.services.job_queue import SCORE_JOB, redis_settings
 
@@ -178,11 +177,11 @@ def wait_for_parsing(client: httpx.Client, candidate_ids: list[str], timeout: fl
         time.sleep(5)
 
 
-async def queue_scoring(org_id: str, job_ids: list[str]) -> None:
+async def queue_scoring(org_id: str, job_ids: list[str], model_version: str) -> None:
     pool = await create_pool(redis_settings())
     try:
         for job_id in job_ids:
-            await pool.enqueue_job(SCORE_JOB, org_id, job_id, MODEL_VERSION)
+            await pool.enqueue_job(SCORE_JOB, org_id, job_id, model_version)
     finally:
         await pool.aclose()
 
@@ -224,11 +223,15 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    rng = random.Random(42)  # Same spread on every run.
+    # Same spread on every run. Bandit B311: demo data, not anything secret.
+    rng = random.Random(42)  # nosec B311
     cvs = load_cvs(args.data, args.limit)
     families = job_families(args.data)
 
-    with httpx.Client(base_url=args.api, timeout=60) as client:
+    origin = httpx.URL(args.api).copy_with(path="/", query=None, fragment=None)
+    with httpx.Client(
+        base_url=args.api, timeout=60, headers={"Origin": str(origin).removesuffix("/")}
+    ) as client:
         me = check(
             client.post("/auth/login", json={"email": args.email, "password": PASSWORD}),
             "Log in (run `make seed` first)",
@@ -263,8 +266,9 @@ def main() -> None:
         log("Waiting for the worker to extract and parse the CVs...")
         wait_for_parsing(client, candidate_ids, args.timeout)
 
-        log(f"Queueing scoring for {len(jobs)} jobs (model {MODEL_VERSION})...")
-        asyncio.run(queue_scoring(org_id, [job["id"] for job in jobs]))
+        model = check(client.get("/scorer-models/active"), "Read the active scorer")
+        log(f"Queueing scoring for {len(jobs)} jobs (model {model['version']})...")
+        asyncio.run(queue_scoring(org_id, [job["id"] for job in jobs], model["version"]))
 
         deadline = time.monotonic() + args.timeout
         while True:

@@ -1,0 +1,63 @@
+# OWASP ZAP baseline scan of the demo (L-31): crawls the public pages of https://DEMO_DOMAIN and
+# checks the responses passively (headers, cookies, information leaks). It sends no attacks and
+# does not sign in. Runs after each successful demo deploy, weekly, and by hand.
+# Skipped until the repository variable DEMO_DOMAIN is set (docs/demo-deploy.md).
+#
+# Fails on any alert that .github/security/zap-rules.tsv does not triage. How to triage:
+# docs/security-scans.md
+name: ZAP baseline
+
+on:
+  workflow_run:
+    workflows: [Deploy demo]
+    types: [completed]
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: zap-baseline
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  zap:
+    if: >-
+      vars.DEMO_DOMAIN != '' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOMAIN: ${{ vars.DEMO_DOMAIN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # -j adds the Ajax spider, which runs the client-side app in a browser, so routes rendered by
+      # React are found too. Posting forms is turned off, so the crawl creates nothing on the demo.
+      # Exit codes: 0 pass, 1 an alert set to FAIL, 2 an untriaged warning, 3 the scan broke.
+      - name: Scan https://${{ vars.DEMO_DOMAIN }}
+        run: |
+          mkdir -p zap
+          cp .github/security/zap-rules.tsv zap/
+          chmod 777 zap # the container's zap user writes the reports here
+          docker run --rm -v "$PWD/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:2.17.1 \
+            zap-baseline.py -t "https://$DOMAIN" -c zap-rules.tsv -j -m 3 -T 20 \
+              -z "-config spider.postform=false" \
+              -r report.html -w report.md -J report.json
+
+      - name: Summary
+        if: always()
+        run: test -f zap/report.md && cat zap/report.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-baseline-report
+          path: |
+            zap/report.html
+            zap/report.md
+            zap/report.json
+          retention-days: 30

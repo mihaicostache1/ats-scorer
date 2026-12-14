@@ -7,6 +7,24 @@ export default function nextConfig(phase: string): NextConfig {
   return {
     /* config options here */
     output: "standalone",
+    poweredByHeader: false,
+    images: { unoptimized: true },
+    async headers() {
+      return [
+        {
+          source: "/:path*",
+          headers: [
+            { key: "X-Content-Type-Options", value: "nosniff" },
+            { key: "X-Frame-Options", value: "DENY" },
+            { key: "Referrer-Policy", value: "strict-origin" },
+            { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+            { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+            { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },
+            { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+          ],
+        },
+      ];
+    },
     // `page.dev.tsx` / `route.dev.ts` are routes in `next dev` only (see src/lib/dev-routes.ts).
     pageExtensions: pageExtensionsFor(phase),
     turbopack: {

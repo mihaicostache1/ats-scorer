@@ -1,10 +1,35 @@
 """Application Settings and Environment Configuration."""
 
+import os
 from typing import Literal
+from urllib.parse import urlsplit
 
 from limits import parse
-from pydantic import AnyHttpUrl, Field, field_validator
+from pydantic import AnyHttpUrl, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Hosted settings explicitly reject this public development default.
+_DEVELOPMENT_SECRET = "dev-secret-key-change-in-production-32bytes-min"  # nosec B105
+
+
+def http_origin(value: str) -> str | None:
+    """Canonical HTTP origin of an absolute URL."""
+    try:
+        url = urlsplit(value)
+        if (
+            url.scheme not in ("http", "https")
+            or not url.hostname
+            or url.username is not None
+            or url.password is not None
+            or any(character.isspace() for character in url.netloc)
+        ):
+            return None
+        host = f"[{url.hostname}]" if ":" in url.hostname else url.hostname
+        port = url.port
+        default = 443 if url.scheme == "https" else 80
+        return f"{url.scheme}://{host}" + (f":{port}" if port and port != default else "")
+    except ValueError:
+        return None
 
 
 class Settings(BaseSettings):
@@ -14,6 +39,7 @@ class Settings(BaseSettings):
         env_file=[".env", "../.env"],  # api/.env (Docker) or repo root .env (local dev)
         env_file_encoding="utf-8",
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     # General Project Info
@@ -24,6 +50,22 @@ class Settings(BaseSettings):
 
     # CORS Settings
     CORS_ORIGINS: list[str] = Field(default=["http://localhost:3000", "http://127.0.0.1:3000"])
+    PUBLIC_API_ORIGIN: str | None = None
+
+    @field_validator("CORS_ORIGINS")
+    @classmethod
+    def _cors_origins(cls, origins: list[str]) -> list[str]:
+        for origin in origins:
+            if http_origin(origin) != origin:
+                raise ValueError("CORS_ORIGINS must contain explicit canonical HTTP origins")
+        return origins
+
+    @field_validator("PUBLIC_API_ORIGIN")
+    @classmethod
+    def _public_origin(cls, origin: str | None) -> str | None:
+        if origin is not None and http_origin(origin) != origin:
+            raise ValueError("PUBLIC_API_ORIGIN must be an explicit canonical HTTP origin")
+        return origin
 
     # Database Settings
     DATABASE_URL: str = Field(
@@ -36,10 +78,10 @@ class Settings(BaseSettings):
 
     # Security Settings
     SECRET_KEY: str = Field(
-        default="dev-secret-key-change-in-production-32bytes-min",
+        default=_DEVELOPMENT_SECRET,
         alias="SECRET_KEY",
     )
-    ALGORITHM: str = "HS256"
+    ALGORITHM: Literal["HS256"] = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15  # short-lived access token
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
@@ -49,6 +91,25 @@ class Settings(BaseSettings):
     COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
     ACCESS_COOKIE_NAME: str = "access_token"
     REFRESH_COOKIE_NAME: str = "refresh_token"
+
+    @property
+    def hosted(self) -> bool:
+        return self.ENVIRONMENT not in ("development", "test")
+
+    @model_validator(mode="after")
+    def _hosted_security(self) -> "Settings":
+        if self.COOKIE_SAMESITE == "none" and not self.COOKIE_SECURE:
+            raise ValueError("SameSite=None requires secure cookies")
+        if self.hosted:
+            if not self.COOKIE_SECURE or self.DEBUG:
+                raise ValueError("Hosted environments require secure cookies and DEBUG=false")
+            if self.SECRET_KEY == _DEVELOPMENT_SECRET or len(self.SECRET_KEY.encode()) < 32:
+                raise ValueError("Hosted environments require a distinct 32-byte secret")
+            if self.PUBLIC_API_ORIGIN and not self.PUBLIC_API_ORIGIN.startswith("https://"):
+                raise ValueError("Hosted environments require an HTTPS public origin")
+            if any(not origin.startswith("https://") for origin in self.CORS_ORIGINS):
+                raise ValueError("Hosted environments require HTTPS CORS origins")
+        return self
 
     # Each operation has an independent IP and account budget.
     LOGIN_RATE_LIMIT: str = "10/minute"
@@ -94,19 +155,21 @@ class Settings(BaseSettings):
 
     # File storage (local disk in development). Must not be a publicly served directory.
     STORAGE_LOCAL_DIR: str = Field(default="storage", alias="STORAGE_LOCAL_DIR")
-    MAX_CV_SIZE_BYTES: int = 10 * 1024 * 1024
+    MAX_CV_SIZE_BYTES: int = Field(default=10 * 1024 * 1024, gt=0)
+    CV_UPLOAD_TIMEOUT_SECONDS: float = Field(default=30, gt=0)
     ORG_CV_STORAGE_QUOTA_BYTES: int = Field(default=1024**3, ge=0)
 
     # CV text extraction (Arq worker)
     CV_EXTRACTION_MAX_TRIES: int = 3
-    CV_EXTRACTION_TIMEOUT_SECONDS: float = 120
+    CV_EXTRACTION_TIMEOUT_SECONDS: float = Field(default=120, gt=0)
     CV_EXTRACTION_RETRY_DELAY_SECONDS: int = 10
-    CV_PARSING_TIMEOUT_SECONDS: float = 60
+    CV_PARSING_TIMEOUT_SECONDS: float = Field(default=60, gt=0)
+    CV_PARSER_MEMORY_BYTES: int = Field(default=768 * 1024**2, gt=0)
     CV_REVIEW_CONFIDENCE_THRESHOLD: float = Field(default=0.75, ge=0, le=1)
     # Full path to the tesseract binary; empty = find it on PATH.
     TESSERACT_CMD: str = Field(default="", alias="TESSERACT_CMD")
     OCR_LANGUAGE: str = "eng"
-    OCR_PAGE_TIMEOUT_SECONDS: int = 30
+    OCR_PAGE_TIMEOUT_SECONDS: int = Field(default=30, gt=0)
 
     # Local, pinned L-6 model. The worker enables embedding when a folder is configured.
     ATS_EMBEDDING_MODEL_DIR: str = ""
@@ -115,4 +178,8 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = Field(default="INFO", alias="LOG_LEVEL")
 
 
-settings = Settings()
+settings = (
+    Settings(_env_file=None)  # type: ignore[call-arg]
+    if os.environ.get("ATS_PARSER_SUBPROCESS") == "1"
+    else Settings()
+)

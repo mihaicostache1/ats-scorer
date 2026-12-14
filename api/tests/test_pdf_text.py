@@ -281,6 +281,19 @@ def test_page_limit() -> None:
     assert str(MAX_PAGES + 1) in error.value.message
 
 
+def test_oversized_ocr_page_is_rejected_before_rendering() -> None:
+    with pymupdf.open() as document:
+        document.new_page(width=2_400, height=2_400)
+        data = document.tobytes()
+
+    def ocr(_: bytes) -> str:
+        pytest.fail("The oversized page reached OCR")
+
+    with pytest.raises(PdfExtractionError) as error:
+        extract_text(data, ocr=ocr)
+    assert error.value.code == "page_too_large"
+
+
 def test_text_is_cleaned_for_storage() -> None:
     """NUL characters (which PostgreSQL rejects) and stray whitespace are removed."""
     assert pdf_text._clean("A\x00B  \n\n\n\n\nC \n") == "AB\n\nC"

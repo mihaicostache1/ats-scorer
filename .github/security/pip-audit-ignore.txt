@@ -1,0 +1,3 @@
+# One advisory ID per line. Record the scope and expiry next to any accepted finding.
+# B-32 removed the python-jose and ecdsa entries after replacing python-jose with PyJWT.
+# Review history: docs/security-review.md

@@ -26,6 +26,11 @@ class Candidate(Base):
     __table_args__ = (
         Index("ix_candidates_org_email", "org_id", "email"),
         Index(
+            "ix_candidates_org_legacy_cv_key",
+            "org_id",
+            postgresql_where=text("cv_file_path IS NOT NULL"),
+        ),
+        Index(
             "ix_candidates_embeddings_pending",
             "id",
             postgresql_where=text("embedding_ready AND embedding_model_version IS NULL"),

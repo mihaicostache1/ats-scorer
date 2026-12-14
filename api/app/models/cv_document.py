@@ -19,7 +19,16 @@ class CvDocument(Base):
 
     __tablename__ = "cv_documents"
 
-    __table_args__ = (Index("idx_cv_documents_org_candidate", "org_id", "candidate_id"),)
+    __table_args__ = (
+        Index(
+            "ix_cv_documents_latest_by_candidate",
+            "org_id",
+            "candidate_id",
+            text("created_at DESC"),
+            text("id DESC"),
+            postgresql_include=["status"],
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     org_id: Mapped[uuid.UUID] = mapped_column(

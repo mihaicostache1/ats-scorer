@@ -1876,6 +1876,98 @@ paths:
         '404':
           $ref: '#/components/responses/404NotFound'
 
+  /scorer-models:
+    get:
+      summary: List Scorer Models
+      description: List the organization's registered models and the bundled hybrid available for activation. Admin only.
+      operationId: listScorerModels
+      security:
+        - CookieAuth: []
+      responses:
+        '200':
+          description: Model metadata with the active version first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ScorerModelResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+
+  /scorer-models/active:
+    get:
+      summary: Get the Active Scorer Model
+      operationId: getActiveScorerModel
+      security:
+        - CookieAuth: []
+      responses:
+        '200':
+          description: The organization's active model metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScorerModelResponse'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+    put:
+      summary: Activate a Scorer Model
+      description: Change the organization's active model and schedule rescoring. Admin only.
+      operationId: activateScorerModel
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version: { type: string, minLength: 1, maxLength: 50 }
+      responses:
+        '200':
+          description: The active model and number of rescore requests scheduled.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [model, jobs_scheduled]
+                properties:
+                  model:
+                    $ref: '#/components/schemas/ScorerModelResponse'
+                  jobs_scheduled: { type: integer, minimum: 0 }
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403Forbidden'
+        '404':
+          $ref: '#/components/responses/404NotFound'
+        '409':
+          description: The selected model cannot be loaded by this deployment.
+        '422':
+          description: Invalid activation request.
+
+  /scorer-models/evaluation:
+    get:
+      summary: Get the Scorer Evaluation Summary
+      description: Return the packaged model card. Its model.model_version identifies the configuration evaluated.
+      operationId: getScorerEvaluation
+      security:
+        - CookieAuth: []
+      responses:
+        '200':
+          description: The model card summary defined by ml/ats_scoring/schemas/model_card.schema.json.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+
   /audit/events:
     get:
       summary: List Audit Events
@@ -2001,6 +2093,15 @@ components:
         format: uuid
 
   schemas:
+    ScorerModelResponse:
+      type: object
+      required: [version, type, config_hash, active]
+      properties:
+        version: { type: string, maxLength: 50 }
+        type: { type: string }
+        config_hash: { type: string, pattern: '^[0-9a-f]{64}$' }
+        active: { type: boolean }
+
     AuditEventResponse:
       type: object
       required: [id, org_id, user_id, action, target_entity, target_id, details, ip_address, user_agent, created_at]

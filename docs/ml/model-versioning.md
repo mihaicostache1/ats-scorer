@@ -1,6 +1,6 @@
 # Model versioning and rescoring policy (L-21)
 
-**Status:** Model versioning is implemented in `ats_scoring.versioning`. B-18 provides the job scoring task and application score history. B-22 implements the triggers described under [Backend implementation](#backend-implementation). The remaining rollout policy is proposed. Owner: ML/DevOps lead.
+**Status:** Model versioning is implemented in `ats_scoring.versioning`. B-18 provides the job scoring task and application score history. B-22 provides the rescore queue, and B-27 stores each organization's active model and schedules rescoring when it changes. Owner: ML/DevOps lead.
 
 Every score is stored with the `model_version` that produced it. This page defines that string, when it changes, when scores are recomputed, and how old scores are kept.
 
@@ -23,7 +23,7 @@ Each hash is the first 8 hex digits of a SHA-256 over a canonical JSON form, so 
 ```python
 from ats_scoring import MODEL_VERSION, get_model_version, parse_model_version
 
-MODEL_VERSION                      # what score() and score_batch() put in every result
+MODEL_VERSION                      # version of the bundled scoring configuration
 parse_model_version(stored).changed(parse_model_version(MODEL_VERSION))
 # e.g. ["embedding"]: which parts differ. None for a version from before L-21 ("hybrid-1.2.0").
 ```
@@ -53,7 +53,7 @@ A score depends only on its own candidate, job and embeddings, never on the othe
 | **New application**, or a CV parsed for the first time | that application | when the CV's embedding is ready (or without it, see below) |
 | **Job requirements edited**: `title`, `description`, `required_skills`, `preferred_skills`, `min_experience_years` | every application of the job | `min_experience_years` alone: at once. Any other field: once the job is re-embedded (B-17 clears the vector on these edits) |
 | **Parsed profile corrected**: a recruiter edits `parsed_data`, the CV is re-parsed, or the candidate's name changes (names are removed before scoring) | every application of the candidate | once the CV is re-embedded |
-| **Model version changed** (a deploy with a new `MODEL_VERSION`) | every application on an open job; closed jobs only when someone opens their ranking | background batch after the deploy; if `e` changed, after the re-embedding backfill |
+| **Administrator activates a model** | every application on an open job or a job with existing B-22 work for the organization | background batch after activation, following the re-embedding backfill if `e` changed |
 
 Edits that don't change scoring inputs (job status, location, salary, stage moves, notes) don't trigger a rescore.
 
@@ -65,20 +65,18 @@ Rescore jobs run concurrently and can finish out of order: a worker that read th
 
 1. **Score without a lock.** Read the inputs, compute `inputs_hash` from them, and score. The hash covers everything `score()` reads: the job's scoring fields, `parsed_data`, the names passed as `additional_names`, and, for the CV and the job, whether there's an embedding and its `embedding_model_version`.
 2. **Publish in one short transaction.** Lock the application row (`SELECT … FOR UPDATE`, as the stage move already does), then:
-   - Re-read the inputs and recompute `inputs_hash`. If it differs from what was scored, **discard the result**. A deployment-wide active model version check at publication is planned for the rollout integration.
+   - Re-read the inputs and the organization's active model version. **Discard the result** if the input hash or model version has changed.
    - Read the application's latest score. If it has the same `model_version` and `inputs_hash`, **discard the result** (a repeated trigger).
    - Otherwise **insert** the row, with `computed_at` taken now, after the lock.
 
 Inserts for one application are serialized by the lock. The worker checks the scoring inputs before publishing a result. Deduplication compares with the current row, so a reverted edit (requirements A → B → A) appends a new A row after B.
-
-**Proposed active model version.** During a rolling deploy, the backend could keep the active version in one place, such as a single-row `scoring_state` table set by the post-deploy backfill. This would let the worker discard results from inactive models in step 2, including results from a task pinned to a formerly active model.
 
 ## Old scores are kept
 
 Each rescore inserts a new outcome and clears the preceding row's `is_current` flag. Historical score values and explanations are preserved.
 
 - **The current score** of an application is the `application_scores` row with `is_current` set. The stage-move endpoint copies its score and model version into the history row. Older applications can still have a score in the legacy `scores` table.
-- **A ranking compares only scores with the current `MODEL_VERSION`.** An application whose latest score has an older version is shown with its old score and a "rescoring" state (scope.md, US-12) until the new one is stored. Totals from two versions are never sorted together.
+- **A ranking compares only scores from the organization's active model.** An application whose latest score has an older version is shown with its old score and a "rescoring" state (scope.md, US-12) until the new one is stored.
 - **Decisions keep what they were based on.** Every stage move already copies the score and `model_version` into `application_stage_history`, so the copy stays readable even if retention later removes old score rows.
 - **Why keep them:** an audit can show which score and version a recruiter saw at each point, two versions can be compared on real data, and rolling a deploy back doesn't lose scores.
 
@@ -87,7 +85,7 @@ Retention: old score rows go when the application goes (`ON DELETE CASCADE`). A 
 ## Backend implementation
 
 The B-18 job worker stores history in `application_scores`. Queue it from the backend with
-`await queue.enqueue_job("score_job", str(org_id), str(job_id), MODEL_VERSION)`. Each application
+`await queue.enqueue_job("score_job", str(org_id), str(job_id), active_version)`. Each application
 has at most one current outcome. A `needs_review` outcome carries no numeric score, band or
 explanation. Scored outcomes store the validated L-17 explanation, including a null embedding
 component when a usable vector is unavailable. Applications with a CV still queued, extracting, or
@@ -95,7 +93,8 @@ extracted are skipped until parsing finishes. Any existing outcome remains curre
 
 `inputs_hash` is compared with the current outcome under the publication lock. The database sets
 `computed_at` with `clock_timestamp()` at insertion. The queue payload must include the scorer
-version. A worker with a different version defers the task by 30 seconds, with up to five attempts.
+version. A worker that cannot load the selected version defers the task by 30 seconds, with up to
+five attempts. A task pinned to an earlier selection is skipped.
 Invalid explanations fail the job and log its job and application IDs.
 
 B-22 schedules rescoring when a job's scoring fields change or when B-14 changes a profile's
@@ -105,10 +104,16 @@ The worker can then score with the available inputs and will score again when a 
 Applications whose latest CV is processing stay pending on the request. Ready applications
 can be scored in the meantime, and previous results remain visible and versioned through B-18.
 
-Run `make rescore` from the repository root after deploying the new scoring model. The command
-schedules open jobs for the installed `MODEL_VERSION`. When the embedding model changes, finish
-`make backfill-embeddings` before scheduling the rescore. A worker on the requested scorer version
-processes the requests. Job list and detail responses expose the scoring status and latest outcome time.
+The [model registry API](../api_spec.md#scorer-model-registry-b-27) lists versions and lets
+administrators activate a version for their organization. Activation and B-22 scheduling commit
+together. The bundled hybrid configuration is registered for existing organizations by migration
+and for new organizations at signup. Operators can register more hybrid configurations with
+`python -m scripts.register_scorer_model --org <slug> --config <weights.yaml>` from `api/`.
+Variants use the installed scorer code, taxonomy and embedding model. When the embedding model
+changes, finish `make backfill-embeddings` before activating the new bundled model.
+
+Run `make rescore` from the repository root to schedule open jobs using each organization's active
+selection. Job list and detail responses expose the scoring status and latest outcome time.
 
 ## To agree
 
@@ -117,8 +122,7 @@ To settle with the backend developer before this page leaves "proposed":
 - [ ] The `model_version` format and its 50-character limit
 - [ ] The four triggers and the fields that fire them
 - [ ] Recording a reason with automatically triggered scores
-- [ ] Where the active model version lives, and who sets it on deploy
-- [ ] Model-version backfill: open jobs only, closed jobs on demand
+- [ ] On-demand model-version backfills for closed jobs
 - [ ] Measure publication lock duration on large jobs before enabling automatic backfills
 - [ ] The delay before automatic fallback scoring and the rescore when an embedding arrives
 - [ ] The ranking API contract and UI display for missing components and `needs_review`

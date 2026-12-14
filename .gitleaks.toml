@@ -1,0 +1,8 @@
+# gitleaks (L-31): the default rules, plus the false positives we have checked.
+# Single findings are in .gitleaksignore. Decisions: docs/security-scans.md
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "graphify's cache maps file names to SHA-256 hashes of their content: not secrets"
+paths = ['''^graphify-out/cache/''']

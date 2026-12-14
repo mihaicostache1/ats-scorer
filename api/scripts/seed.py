@@ -12,6 +12,7 @@ from app.models.job import Job
 from app.models.organization import Organization
 from app.models.user import User
 from app.services.pipeline_service import seed_default_stages
+from app.services.scorer_models import register_hybrid
 
 # The demo users' password. A public demo (L-30) sets its own in DEMO_PASSWORD.
 DEMO_PASSWORD = os.environ.get("DEMO_PASSWORD") or "DevOnly123!"
@@ -28,6 +29,7 @@ def seed_db():
             db.add(org)
             db.flush()
             seed_default_stages(db, org.id)
+            register_hybrid(db, org.id).active = True
             db.commit()
             db.refresh(org)
         else:

@@ -24,7 +24,12 @@ from app.models.job import Job
 from app.models.pipeline_stage import PipelineStage
 from app.models.score import Score
 from app.models.user import User
-from app.services.scoring_inputs import candidate_inputs, job_inputs, scoring_digest
+from app.services.scoring_inputs import (
+    candidate_inputs,
+    embedding_fingerprint,
+    job_inputs,
+    scoring_digest,
+)
 
 
 def _job(db: Session, user: User) -> Job:
@@ -59,6 +64,7 @@ def _outcome(
     skill: str = "PostgreSQL",
     is_current: bool = True,
     candidate: Candidate | None = None,
+    legacy_hash: bool = False,
 ) -> dict[str, Any]:
     band = (
         None
@@ -83,6 +89,13 @@ def _outcome(
             .join(Application, Application.candidate_id == Candidate.id)
             .where(Application.id == application_id)
         ).one()
+    fields, embedding = job_inputs(job)
+    inputs = candidate_inputs(
+        candidate,
+        "parsed",
+        scoring_digest(fields, embedding_fingerprint(embedding)),
+        legacy_job_hash=scoring_digest(fields, embedding) if legacy_hash else None,
+    )
     return {
         "id": uuid.uuid4(),
         "org_id": job.org_id,
@@ -92,9 +105,7 @@ def _outcome(
         "band": band,
         "explanation": explanation,
         "model_version": version,
-        "inputs_hash": candidate_inputs(
-            candidate, "parsed", scoring_digest(*job_inputs(job))
-        ).inputs_hash,
+        "inputs_hash": inputs.legacy_hash if legacy_hash else inputs.inputs_hash,
         "is_current": is_current,
     }
 
@@ -223,12 +234,19 @@ async def test_ranked_candidates_group_paginate_and_filter_existing_scores(
     review_stored = _application(committed_db, job, "Cameron")
     pending = _application(committed_db, job, "Taylor", cv_status="queued")
     stale = _application(committed_db, job, "Morgan")
+    job.embedding = [0.1] * 384
+    job.embedding_model_version = EMBEDDING_MODEL_VERSION
+    for candidate in committed_db.scalars(select(Candidate).where(Candidate.org_id == user.org_id)):
+        candidate.embedding = [0.2] * 384
+        candidate.embedding_model_version = EMBEDDING_MODEL_VERSION
     committed_db.execute(
         insert(ApplicationScore),
         [
             _outcome(committed_db, job, top, score=99, is_current=False),
             _outcome(committed_db, job, top, score=86, years=8),
-            _outcome(committed_db, job, second, score=71, years=2, skill="Python"),
+            _outcome(
+                committed_db, job, second, score=71, years=2, skill="Python", legacy_hash=True
+            ),
             _outcome(committed_db, job, third, score=58, years=None, skill="Postgres"),
             _outcome(committed_db, job, review, score=93),
             _outcome(committed_db, job, review_stored, score=None),

@@ -1,0 +1,113 @@
+# Security scans (L-31): dependency advisories (pip-audit, npm audit), Python static analysis
+# (Bandit) and secrets in the git history (gitleaks). Each job fails on a finding that is not
+# triaged yet; the triaged ones and their reasons are in .github/security/, .gitleaks.toml and
+# .gitleaksignore. How to triage: docs/security-scans.md
+name: Security
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  # New advisories are published without any change on our side, so main is scanned weekly too.
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pip-audit:
+    name: pip-audit (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The images run Python 3.11 (api/Dockerfile); CI and the ml package use 3.12.
+          - target: api
+            python: "3.11"
+          - target: worker
+            python: "3.11"
+          - target: ml
+            python: "3.12"
+          - target: synthetic
+            python: "3.12"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install pip-audit
+        run: pip install pip-audit==2.10.1
+
+      # Resolves the requirements as a fresh install would today, then audits those versions.
+      - name: Audit
+        run: bash .github/security/pip-audit.sh ${{ matrix.target }}
+
+  npm-audit:
+    name: npm audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # Reads web/package-lock.json only: nothing is installed.
+      - name: Audit
+        run: node .github/security/npm-audit-check.mjs web .github/security/npm-audit-allowlist.json
+
+  bandit:
+    name: bandit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Bandit
+        run: pip install bandit==1.9.4
+
+      # What runs in the API, the worker and on the demo VM. Tests are left out (they assert).
+      - name: Bandit
+        run: bandit -c .github/security/bandit.yaml -r api/app api/scripts ml/ats_scoring
+
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      # SHA-256 of gitleaks_8.30.1_linux_x64.tar.gz, from the release's checksums file.
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      # The whole history: a secret that was committed and then deleted is still leaked.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install gitleaks
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
+          echo "${GITLEAKS_SHA256}  ${archive}" | sha256sum -c -
+          tar -xzf "${archive}" -C "${RUNNER_TEMP}" gitleaks
+
+      - name: Scan the git history
+        run: |
+          "${RUNNER_TEMP}/gitleaks" git . --config .gitleaks.toml \
+            --gitleaks-ignore-path .gitleaksignore --redact --verbose --no-banner

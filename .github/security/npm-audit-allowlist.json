@@ -1,0 +1,4 @@
+{
+  "about": "npm audit advisories that are triaged (L-31): each entry names its B-32 ticket, why it is accepted until then, and a date by which to fix or re-triage it. npm-audit-check.mjs fails on any advisory not listed here and on any entry past its review_by date. Decisions: docs/security-scans.md",
+  "entries": []
+}

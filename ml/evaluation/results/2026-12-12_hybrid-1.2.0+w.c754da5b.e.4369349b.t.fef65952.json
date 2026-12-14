@@ -1,0 +1,422 @@
+{
+  "date": "2026-12-12",
+  "model_version": "hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952",
+  "scorer": "ats_scoring:score",
+  "embeddings": {
+    "model": "intfloat/multilingual-e5-small",
+    "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3"
+  },
+  "raters": [
+    "mihai"
+  ],
+  "pairs_rated": 60,
+  "pairs_scored": 60,
+  "pairs_skipped": [],
+  "metrics": {
+    "spearman_all_pairs": 0.8101341560815702,
+    "spearman_mean_per_job": 0.8681310450579214,
+    "ndcg_at_10_mean_per_job": 0.9883271654130564,
+    "ndcg_at_10_random_order": 0.756112438936228,
+    "rater_agreement_kappa": null
+  },
+  "per_job": {
+    "J01": {
+      "pairs": 10,
+      "spearman": 0.832690661274484,
+      "ndcg_at_10": 0.986266389996825,
+      "ndcg_at_10_random": 0.7449450921128411
+    },
+    "J04": {
+      "pairs": 10,
+      "spearman": 0.9114189305956418,
+      "ndcg_at_10": 0.9804882955835036,
+      "ndcg_at_10_random": 0.6704066113228786
+    },
+    "J07": {
+      "pairs": 10,
+      "spearman": 0.6835641979467314,
+      "ndcg_at_10": 0.9837801140032161,
+      "ndcg_at_10_random": 0.8819077862070398
+    },
+    "J09": {
+      "pairs": 10,
+      "spearman": 0.937436866561092,
+      "ndcg_at_10": 0.9999999999999998,
+      "ndcg_at_10_random": 0.7734196700704826
+    },
+    "J10": {
+      "pairs": 10,
+      "spearman": 0.9092822765088989,
+      "ndcg_at_10": 0.9849080780852267,
+      "ndcg_at_10_random": 0.7242398442124393
+    },
+    "J13": {
+      "pairs": 10,
+      "spearman": 0.9343933374606804,
+      "ndcg_at_10": 0.9945201148095673,
+      "ndcg_at_10_random": 0.7417556296916864
+    }
+  },
+  "pairs": [
+    {
+      "candidate_id": "C001",
+      "job_id": "J01",
+      "rating": 1.0,
+      "score": 67.99
+    },
+    {
+      "candidate_id": "C001",
+      "job_id": "J07",
+      "rating": 1.0,
+      "score": 23.16
+    },
+    {
+      "candidate_id": "C003",
+      "job_id": "J07",
+      "rating": 0.0,
+      "score": 46.72
+    },
+    {
+      "candidate_id": "C004",
+      "job_id": "J01",
+      "rating": 0.0,
+      "score": 35.3
+    },
+    {
+      "candidate_id": "C004",
+      "job_id": "J04",
+      "rating": 1.0,
+      "score": 46.28
+    },
+    {
+      "candidate_id": "C004",
+      "job_id": "J10",
+      "rating": 0.0,
+      "score": 5.08
+    },
+    {
+      "candidate_id": "C006",
+      "job_id": "J07",
+      "rating": 1.0,
+      "score": 6.58
+    },
+    {
+      "candidate_id": "C008",
+      "job_id": "J07",
+      "rating": 3.0,
+      "score": 24.0
+    },
+    {
+      "candidate_id": "C008",
+      "job_id": "J10",
+      "rating": 1.0,
+      "score": 15.2
+    },
+    {
+      "candidate_id": "C009",
+      "job_id": "J01",
+      "rating": 0.0,
+      "score": 21.37
+    },
+    {
+      "candidate_id": "C009",
+      "job_id": "J07",
+      "rating": 2.0,
+      "score": 19.17
+    },
+    {
+      "candidate_id": "C009",
+      "job_id": "J10",
+      "rating": 0.0,
+      "score": 6.58
+    },
+    {
+      "candidate_id": "C010",
+      "job_id": "J10",
+      "rating": 3.0,
+      "score": 73.4
+    },
+    {
+      "candidate_id": "C011",
+      "job_id": "J01",
+      "rating": 1.0,
+      "score": 46.68
+    },
+    {
+      "candidate_id": "C013",
+      "job_id": "J01",
+      "rating": 0.0,
+      "score": 28.24
+    },
+    {
+      "candidate_id": "C014",
+      "job_id": "J04",
+      "rating": 3.0,
+      "score": 62.59
+    },
+    {
+      "candidate_id": "C015",
+      "job_id": "J09",
+      "rating": 0.0,
+      "score": 2.8
+    },
+    {
+      "candidate_id": "C017",
+      "job_id": "J07",
+      "rating": 3.0,
+      "score": 61.66
+    },
+    {
+      "candidate_id": "C020",
+      "job_id": "J10",
+      "rating": 2.0,
+      "score": 50.63
+    },
+    {
+      "candidate_id": "C021",
+      "job_id": "J01",
+      "rating": 3.0,
+      "score": 83.76
+    },
+    {
+      "candidate_id": "C021",
+      "job_id": "J10",
+      "rating": 0.0,
+      "score": 10.54
+    },
+    {
+      "candidate_id": "C021",
+      "job_id": "J13",
+      "rating": 0.0,
+      "score": 28.33
+    },
+    {
+      "candidate_id": "C023",
+      "job_id": "J13",
+      "rating": 3.0,
+      "score": 66.54
+    },
+    {
+      "candidate_id": "C024",
+      "job_id": "J04",
+      "rating": 1.0,
+      "score": 32.05
+    },
+    {
+      "candidate_id": "C027",
+      "job_id": "J07",
+      "rating": 3.0,
+      "score": 70.03
+    },
+    {
+      "candidate_id": "C029",
+      "job_id": "J04",
+      "rating": 0.0,
+      "score": 4.75
+    },
+    {
+      "candidate_id": "C029",
+      "job_id": "J09",
+      "rating": 2.0,
+      "score": 41.99
+    },
+    {
+      "candidate_id": "C031",
+      "job_id": "J01",
+      "rating": 2.0,
+      "score": 55.2
+    },
+    {
+      "candidate_id": "C034",
+      "job_id": "J04",
+      "rating": 2.0,
+      "score": 48.47
+    },
+    {
+      "candidate_id": "C035",
+      "job_id": "J04",
+      "rating": 0.0,
+      "score": 28.12
+    },
+    {
+      "candidate_id": "C036",
+      "job_id": "J13",
+      "rating": 0.0,
+      "score": 22.73
+    },
+    {
+      "candidate_id": "C039",
+      "job_id": "J09",
+      "rating": 3.0,
+      "score": 69.36
+    },
+    {
+      "candidate_id": "C040",
+      "job_id": "J09",
+      "rating": 0.0,
+      "score": 12.05
+    },
+    {
+      "candidate_id": "C040",
+      "job_id": "J10",
+      "rating": 3.0,
+      "score": 67.99
+    },
+    {
+      "candidate_id": "C041",
+      "job_id": "J01",
+      "rating": 3.0,
+      "score": 74.18
+    },
+    {
+      "candidate_id": "C047",
+      "job_id": "J07",
+      "rating": 2.0,
+      "score": 55.03
+    },
+    {
+      "candidate_id": "C047",
+      "job_id": "J10",
+      "rating": 0.0,
+      "score": 8.57
+    },
+    {
+      "candidate_id": "C048",
+      "job_id": "J13",
+      "rating": 0.0,
+      "score": 22.43
+    },
+    {
+      "candidate_id": "C049",
+      "job_id": "J09",
+      "rating": 3.0,
+      "score": 60.44
+    },
+    {
+      "candidate_id": "C050",
+      "job_id": "J01",
+      "rating": 1.0,
+      "score": 22.52
+    },
+    {
+      "candidate_id": "C050",
+      "job_id": "J04",
+      "rating": 0.0,
+      "score": 22.14
+    },
+    {
+      "candidate_id": "C050",
+      "job_id": "J10",
+      "rating": 1.0,
+      "score": 64.09
+    },
+    {
+      "candidate_id": "C052",
+      "job_id": "J01",
+      "rating": 1.0,
+      "score": 35.89
+    },
+    {
+      "candidate_id": "C052",
+      "job_id": "J09",
+      "rating": 1.0,
+      "score": 16.29
+    },
+    {
+      "candidate_id": "C053",
+      "job_id": "J13",
+      "rating": 2.0,
+      "score": 54.22
+    },
+    {
+      "candidate_id": "C059",
+      "job_id": "J09",
+      "rating": 3.0,
+      "score": 65.23
+    },
+    {
+      "candidate_id": "C060",
+      "job_id": "J10",
+      "rating": 2.0,
+      "score": 58.55
+    },
+    {
+      "candidate_id": "C063",
+      "job_id": "J13",
+      "rating": 3.0,
+      "score": 66.8
+    },
+    {
+      "candidate_id": "C067",
+      "job_id": "J07",
+      "rating": 3.0,
+      "score": 64.43
+    },
+    {
+      "candidate_id": "C077",
+      "job_id": "J07",
+      "rating": 3.0,
+      "score": 71.2
+    },
+    {
+      "candidate_id": "C077",
+      "job_id": "J13",
+      "rating": 1.0,
+      "score": 37.97
+    },
+    {
+      "candidate_id": "C078",
+      "job_id": "J09",
+      "rating": 0.0,
+      "score": 7.16
+    },
+    {
+      "candidate_id": "C079",
+      "job_id": "J09",
+      "rating": 3.0,
+      "score": 68.18
+    },
+    {
+      "candidate_id": "C081",
+      "job_id": "J04",
+      "rating": 0.0,
+      "score": 31.83
+    },
+    {
+      "candidate_id": "C083",
+      "job_id": "J13",
+      "rating": 1.0,
+      "score": 59.11
+    },
+    {
+      "candidate_id": "C084",
+      "job_id": "J04",
+      "rating": 3.0,
+      "score": 48.08
+    },
+    {
+      "candidate_id": "C092",
+      "job_id": "J04",
+      "rating": 0.0,
+      "score": 14.89
+    },
+    {
+      "candidate_id": "C093",
+      "job_id": "J13",
+      "rating": 3.0,
+      "score": 65.16
+    },
+    {
+      "candidate_id": "C094",
+      "job_id": "J09",
+      "rating": 0.0,
+      "score": 15.18
+    },
+    {
+      "candidate_id": "C100",
+      "job_id": "J13",
+      "rating": 0.0,
+      "score": 14.97
+    }
+  ]
+}

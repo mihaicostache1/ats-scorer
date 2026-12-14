@@ -10,6 +10,7 @@ from sqlalchemy.exc import ProgrammingError
 from alembic import command
 from app.core.config import settings
 from app.models import Base
+from app.services.scoring_inputs import scoring_digest
 
 
 def _check_audit_permissions(engine: Engine) -> None:
@@ -158,6 +159,12 @@ def test_alembic_migration_lifecycle() -> None:
     _check_embedding_schema(settings.DATABASE_URL, version_column=True)
     with engine.connect() as conn:
         assert conn.scalar(text("SELECT embedding_ready FROM candidates")) is True
+        version, scorer_type, config_hash, config, active = conn.execute(
+            text("SELECT version, type, config_hash, config, active FROM scorer_models")
+        ).one()
+        assert version == "hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952"
+        assert (scorer_type, active) == ("hybrid", True)
+        assert config_hash == scoring_digest(config)
 
     command.downgrade(alembic_cfg, "014_candidate_deletions")
     with engine.begin() as conn:

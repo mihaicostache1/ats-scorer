@@ -24,14 +24,15 @@ from app.db.session import SessionLocal
 from app.models.candidate import Candidate
 from app.models.cv_document import CvDocument
 from app.schemas.cv_document import CvStatus
-from app.services.cv_parser import ParserUnavailableError, needs_review, parse_cv_text
+from app.services.cv_parser import ParserUnavailableError, needs_review
+from app.services.cv_sandbox import extract_pdf, parse_text
 from app.services.embedding_inputs import (
     invalidate_embedding,
     profile_name,
     remember_candidate_names,
 )
-from app.services.pdf_text import ExtractionResult, PdfExtractionError, extract_text
-from app.services.storage import Storage, StorageError, get_storage
+from app.services.pdf_text import ExtractionResult, PdfExtractionError
+from app.services.storage import Storage, StorageError, StorageLimitError, get_storage
 
 # Statuses a job may pick up. ``extracting`` is included so that a job interrupted by
 # a worker restart is processed again when Arq re-runs it.
@@ -196,7 +197,13 @@ def _mark_for_retry(
 async def _extract(storage: Storage, storage_key: str) -> ExtractionResult:
     """Read the file and extract its text, with a time limit."""
     try:
-        data = storage.read(storage_key)
+        data = await asyncio.to_thread(
+            storage.read, storage_key, max_bytes=settings.MAX_CV_SIZE_BYTES
+        )
+    except StorageLimitError:
+        raise PdfExtractionError(
+            "input_too_large", "The stored PDF exceeds the CV size limit."
+        ) from None
     except StorageError as exc:
         raise PdfExtractionError(
             "file_missing", "The uploaded file could not be found in storage."
@@ -204,9 +211,7 @@ async def _extract(storage: Storage, storage_key: str) -> ExtractionResult:
 
     timeout = settings.CV_EXTRACTION_TIMEOUT_SECONDS
     try:
-        # PyMuPDF and Tesseract block, so they run in a thread and the worker's
-        # event loop stays free to enforce the time limit.
-        return await asyncio.wait_for(asyncio.to_thread(extract_text, data), timeout)
+        return await extract_pdf(data)
     except TimeoutError as exc:
         raise _TransientError(
             "timeout", f"Text extraction took longer than {timeout:g} seconds."
@@ -250,15 +255,16 @@ async def extract_cv_text(ctx: dict[str, Any], cv_document_id: str) -> str:
                 len(text),
             )
         try:
-            parsed = await asyncio.wait_for(
-                asyncio.to_thread(parse_cv_text, text), settings.CV_PARSING_TIMEOUT_SECONDS
-            )
+            parsed = await parse_text(text)
         except TimeoutError as exc:
             raise _TransientError("parsing_timeout", "Structured CV extraction timed out.") from exc
         except ParserUnavailableError:
             found = _mark_failed(
                 sessions, document_id, "parser_unavailable", "The CV parser model is not installed."
             )
+            return CvStatus.FAILED.value if found else "skipped"
+        except PdfExtractionError as exc:
+            found = _mark_failed(sessions, document_id, exc.code, exc.message)
             return CvStatus.FAILED.value if found else "skipped"
         return _mark_parsed(sessions, document_id, parsed)
 
@@ -284,4 +290,4 @@ async def extract_cv_text(ctx: dict[str, Any], cv_document_id: str) -> str:
             logger.error("cv_document=%s failed after %s attempts: %s", document_id, job_try, code)
             return CvStatus.FAILED.value
         # Wait longer before each further attempt.
-        raise Retry(defer=settings.CV_EXTRACTION_RETRY_DELAY_SECONDS * job_try) from exc
+        raise Retry(defer=settings.CV_EXTRACTION_RETRY_DELAY_SECONDS * job_try) from None

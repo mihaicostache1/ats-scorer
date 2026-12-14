@@ -1,16 +1,19 @@
 """FastAPI Application Main Entry Point."""
 
 from asyncio import to_thread
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.v1.router import api_router
 from app.core.config import settings
-from app.core.logging import is_candidate_data_path, logger
+from app.core.http_security import HttpSecurityMiddleware, response_headers
+from app.core.logging import logger, set_access_routes
 from app.db.session import require_application_role
 
 
@@ -28,21 +31,21 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
-    openapi_url="/api/v1/openapi.json",
-    docs_url="/docs",
-    redoc_url="/redoc",
+    openapi_url=None if settings.hosted else "/api/v1/openapi.json",
+    docs_url=None if settings.hosted else "/docs",
+    redoc_url=None if settings.hosted else "/redoc",
     lifespan=lifespan,
 )
 
-# CORS Middleware Setup
+app.add_middleware(HttpSecurityMiddleware)
 if settings.CORS_ORIGINS:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.CORS_ORIGINS,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-        expose_headers=["Retry-After"],
+        allow_methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["Accept", "Content-Type"],
+        expose_headers=["Retry-After", "Content-Disposition"],
     )
 
 
@@ -59,13 +62,25 @@ async def root_health_check() -> dict[str, Any]:
 
 # Include API v1 Router
 app.include_router(api_router, prefix="/api/v1")
+set_access_routes(
+    [
+        "/health",
+        *app.openapi()["paths"],
+        *(route.path for route in app.routes if hasattr(route, "path")),
+    ]
+)
 
 
-@app.middleware("http")
-async def prevent_candidate_response_caching(
-    request: Request, call_next: Callable[[Request], Awaitable[Response]]
-) -> Response:
-    response = await call_next(request)
-    if is_candidate_data_path(request.url.path):
-        response.headers.setdefault("Cache-Control", "no-store")
-    return response
+@app.exception_handler(RequestValidationError)
+async def invalid_request(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    errors = [{key: error[key] for key in ("loc", "msg", "type")} for error in exc.errors()]
+    return JSONResponse({"detail": errors}, status_code=422)
+
+
+@app.exception_handler(Exception)
+async def server_error(request: Request, _exc: Exception) -> JSONResponse:
+    return JSONResponse(
+        {"detail": "Internal server error."},
+        headers=response_headers(request.url.path),
+        status_code=500,
+    )

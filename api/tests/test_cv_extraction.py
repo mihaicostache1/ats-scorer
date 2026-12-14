@@ -90,11 +90,6 @@ async def _run(storage: LocalDiskStorage, document: dict[str, Any], job_try: int
     return await extract_cv_text({"storage": storage, "job_try": job_try}, document["id"])
 
 
-def _slow_extraction(data: bytes) -> ExtractionResult:
-    time.sleep(0.5)
-    return extract_text(data, ocr=None)
-
-
 @pytest.mark.asyncio
 async def test_upload_queues_an_extraction_job(
     upload: Uploader, job_queue: RecordingJobQueue
@@ -185,17 +180,17 @@ async def test_scanned_pdf_is_extracted_with_ocr(
         page.insert_image(page.rect, pixmap=pixmap)
         scanned = scan.tobytes(deflate=True)
 
-    def with_ocr(data: bytes) -> ExtractionResult:
+    async def with_ocr(data: bytes) -> ExtractionResult:
         return extract_text(data, ocr=lambda png: "Text read from the scanned page. " * 5)
 
-    def without_ocr(data: bytes) -> ExtractionResult:
+    async def without_ocr(data: bytes) -> ExtractionResult:
         def missing(png: bytes) -> str:
             raise OcrUnavailableError("Tesseract is not installed")
 
         return extract_text(data, ocr=missing)
 
     document = await upload(scanned)
-    monkeypatch.setattr(cv_extraction, "extract_text", with_ocr)
+    monkeypatch.setattr(cv_extraction, "extract_pdf", with_ocr)
     assert await _run(cv_storage, document) == "needs_review"
     status = (await async_client.get(_url(document))).json()
     assert status["ocr_used"] is True
@@ -204,7 +199,7 @@ async def test_scanned_pdf_is_extracted_with_ocr(
     assert extracted is not None and extracted.startswith("Text read from the scanned page.")
 
     document = await upload(scanned)
-    monkeypatch.setattr(cv_extraction, "extract_text", without_ocr)
+    monkeypatch.setattr(cv_extraction, "extract_pdf", without_ocr)
     assert await _run(cv_storage, document) == "failed"
     status = (await async_client.get(_url(document))).json()
     assert status["error_code"] == "ocr_unavailable"
@@ -221,7 +216,6 @@ async def test_timeout_is_retried_then_fails(
     """A job over its time limit is retried with a growing delay, then failed for good."""
     assert settings.CV_EXTRACTION_MAX_TRIES == 3
     monkeypatch.setattr(settings, "CV_EXTRACTION_TIMEOUT_SECONDS", 0.05)
-    monkeypatch.setattr(cv_extraction, "extract_text", _slow_extraction)
     document = await upload()
 
     for job_try in (1, 2):
@@ -260,11 +254,11 @@ async def test_retry_succeeds_after_a_passing_failure(
     """An unexpected error is retried, and a later success clears the recorded error."""
     document = await upload()
 
-    def broken(data: bytes) -> ExtractionResult:
+    async def broken(data: bytes) -> ExtractionResult:
         raise RuntimeError("disk hiccup")
 
     with monkeypatch.context() as patched:
-        patched.setattr(cv_extraction, "extract_text", broken)
+        patched.setattr(cv_extraction, "extract_pdf", broken)
         with pytest.raises(Retry):
             await _run(cv_storage, document, job_try=1)
     waiting = (await async_client.get(_url(document))).json()
@@ -291,10 +285,10 @@ async def test_unexpected_error_fails_after_the_last_attempt(
     """An error that never goes away ends as failed, without raising out of the job."""
     document = await upload()
 
-    def broken(data: bytes) -> ExtractionResult:
+    async def broken(data: bytes) -> ExtractionResult:
         raise RuntimeError("still broken")
 
-    monkeypatch.setattr(cv_extraction, "extract_text", broken)
+    monkeypatch.setattr(cv_extraction, "extract_pdf", broken)
     for job_try in (1, 2):
         with pytest.raises(Retry):
             await _run(cv_storage, document, job_try=job_try)
@@ -321,6 +315,19 @@ async def test_missing_file_fails_with_a_reason(
     status = (await async_client.get(_url(document))).json()
     assert status["error_code"] == "file_missing"
     assert status["error_message"] == "The uploaded file could not be found in storage."
+
+
+@pytest.mark.asyncio
+async def test_worker_rechecks_stored_pdf_size(
+    upload: Uploader,
+    committed_db: Session,
+    cv_storage: LocalDiskStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    document = await upload()
+    monkeypatch.setattr(settings, "MAX_CV_SIZE_BYTES", 128)
+    assert await _run(cv_storage, document) == "failed"
+    assert _row(committed_db, document).error_code == "input_too_large"
 
 
 @pytest.mark.asyncio
@@ -499,7 +506,11 @@ async def test_parsed_output_and_original_are_saved_atomically(
             ]
         )
         parsed.confidence.update({"/skills/1/normalized": 0.6, "/skills/2/normalized": 0.6})
-    monkeypatch.setattr(cv_extraction, "parse_cv_text", lambda text: parsed)
+
+    async def simulated_parse(text: str) -> ParsedCV:
+        return parsed
+
+    monkeypatch.setattr(cv_extraction, "parse_text", simulated_parse)
     document = await upload()
     assert await _run(cv_storage, document) == ("needs_review" if with_suggestions else "parsed")
     row = _row(committed_db, document)
@@ -532,11 +543,11 @@ async def test_parsing_retry_resumes_saved_text(
 ) -> None:
     document = await upload()
 
-    def broken(text: str) -> ParsedCV:
+    async def broken(text: str) -> ParsedCV:
         raise RuntimeError("temporary parsing failure")
 
     with monkeypatch.context() as patched:
-        patched.setattr(cv_extraction, "parse_cv_text", broken)
+        patched.setattr(cv_extraction, "parse_text", broken)
         with pytest.raises(Retry):
             await _run(cv_storage, document)
     row = _row(committed_db, document)
@@ -558,7 +569,11 @@ async def test_invalid_output_never_commits_partial_parse(
 ) -> None:
     document = await upload()
     invalid = ParsedCV.model_construct(schema_version="0.1", source="parser", skills=[])
-    monkeypatch.setattr(cv_extraction, "parse_cv_text", lambda text: invalid)
+
+    async def simulated_parse(text: str) -> ParsedCV:
+        return invalid
+
+    monkeypatch.setattr(cv_extraction, "parse_text", simulated_parse)
     assert await _run(cv_storage, document, job_try=3) == "failed"
     row = _row(committed_db, document)
     candidate = committed_db.get(Candidate, row.candidate_id)
@@ -608,16 +623,11 @@ async def test_older_job_cannot_overwrite_newer_candidate_data(
     )
     committed_db.add(newer)
     committed_db.commit()
-    monkeypatch.setattr(
-        cv_extraction,
-        "parse_cv_text",
-        lambda text: ParsedCV(
-            schema_version="1.0",
-            source="parser",
-            summary=text,
-            skills=[],
-        ),
-    )
+
+    async def simulated_parse(text: str) -> ParsedCV:
+        return ParsedCV(schema_version="1.0", source="parser", summary=text, skills=[])
+
+    monkeypatch.setattr(cv_extraction, "parse_text", simulated_parse)
     assert await extract_cv_text({"storage": cv_storage}, str(newer.id)) == "needs_review"
     assert await _run(cv_storage, original) == "needs_review"
     committed_db.expire_all()
@@ -637,13 +647,13 @@ async def test_deletion_during_parse_does_not_store_output(
 ) -> None:
     document = await upload()
 
-    def delete_during_parse(text: str) -> ParsedCV:
+    async def delete_during_parse(text: str) -> ParsedCV:
         with cv_extraction.SessionLocal() as db:
             db.query(CvDocument).filter(CvDocument.id == uuid.UUID(document["id"])).delete()
             db.commit()
         return ParsedCV(schema_version="1.0", source="parser", skills=[])
 
-    monkeypatch.setattr(cv_extraction, "parse_cv_text", delete_during_parse)
+    monkeypatch.setattr(cv_extraction, "parse_text", delete_during_parse)
     assert await _run(cv_storage, document) == "skipped"
     committed_db.expire_all()
     candidate = committed_db.get(Candidate, uuid.UUID(document["candidate_id"]))
@@ -660,19 +670,15 @@ async def test_parser_missing_and_timeout_have_stable_errors(
 ) -> None:
     document = await upload()
 
-    def missing(text: str) -> ParsedCV:
+    async def missing(text: str) -> ParsedCV:
         raise ParserUnavailableError("missing model")
 
-    monkeypatch.setattr(cv_extraction, "parse_cv_text", missing)
-    assert await _run(cv_storage, document) == "failed"
-    assert _row(committed_db, document).error_code == "parser_unavailable"
-
-    def slow(text: str) -> ParsedCV:
-        time.sleep(0.1)
-        return ParsedCV(schema_version="1.0", source="parser", skills=[])
+    with monkeypatch.context() as patched:
+        patched.setattr(cv_extraction, "parse_text", missing)
+        assert await _run(cv_storage, document) == "failed"
+        assert _row(committed_db, document).error_code == "parser_unavailable"
 
     document = await upload()
-    monkeypatch.setattr(cv_extraction, "parse_cv_text", slow)
     monkeypatch.setattr(settings, "CV_PARSING_TIMEOUT_SECONDS", 0.01)
     with pytest.raises(Retry):
         await _run(cv_storage, document)

@@ -2,6 +2,40 @@
 
 One section per experiment on the scorer, newest first. Each says what was tried, how, what came out and what was decided. How the evaluation works: [evaluation.md](evaluation.md).
 
+## L-34: final re-run on the frozen model (v1.0)
+
+**Status:** done, 2026-12-12. **Decision: `hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952` is frozen as the v1.0 scorer.** Nothing in the scorer changed since L-29: the version string is the same, and the L-19 regression test and all 955 `ml/` tests pass. This ticket reran the evaluation and the fairness audit on it, to confirm the numbers in the [model card](model-card.md) still hold before release. The only code added is a test that fails if the version changes ([test_release_freeze.py](../../ml/tests/test_release_freeze.py)).
+
+### What was run
+
+From `ml/`, in its environment, with the pinned embedding model:
+
+```bash
+python -m ats_scoring.evaluate                   # 60 rated pairs, with embeddings
+python -m ats_scoring.evaluate --no-embeddings
+python evaluation/fairness_check.py              # 400 candidates, 20 jobs, top 10, with embeddings
+python evaluation/fairness_check.py --no-embeddings
+```
+
+Results: [with embeddings](../../ml/evaluation/results/2026-12-12_hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952.json), [without](../../ml/evaluation/results/2026-12-12_hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952_no-embeddings.json), [fairness](../../ml/evaluation/results/2026-12-12_hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952_fairness.json), [fairness without embeddings](../../ml/evaluation/results/2026-12-12_hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952_fairness_no-embeddings.json).
+
+### Result
+
+| Check | L-26 / L-24 (before) | L-34 (now) |
+|---|---|---|
+| Spearman over all 60 pairs | 0.810 | 0.810 |
+| Spearman per job, mean | 0.868 | 0.868 |
+| NDCG@10, mean per job (random order 0.756) | 0.988 | 0.988 |
+| Lowest impact ratio, redaction on, with embeddings | 1.00 | 1.00 (gender 0.94 to 1.00 in the interval) |
+| Lowest impact ratio, redaction on, without embeddings | 0.961 (women) | 0.96 (women) |
+| Lowest impact ratio, redaction off, with embeddings (check only) | 0.745 (women 40 and over) | 0.74 (women 40 and over): fails four-fifths |
+
+Every number is the same as before, as expected for an unchanged, deterministic scorer on a fixed seed. Per job, Spearman ranges from 0.684 (J07 Data Analyst) to 0.937 (J09 UX Designer). Without embeddings it falls on four of six jobs, the largest drop being J01 (0.833 to 0.744).
+
+### What this does and does not show
+
+It shows the released scorer is the one that was evaluated, and that it reproduces. It adds no new evidence: the same 60 pairs, one rater and synthetic groups were used, so the limits in the [model card](model-card.md#known-limits) apply unchanged. The learned ranker stays out of the release ([L-29](#l-29-ship-decision-for-the-learned-ranker)).
+
 ## L-29: ship decision for the learned ranker
 
 **Status:** done, 2026-12-04. **Decision: the learned ranker does not ship.** No model meets the quality criterion, and the precondition of training on real decisions is not met either. This is recorded as a negative result: no per-organization flag is built, and no learned `model_version` is added to production scoring. Every organization keeps `hybrid-1.2.0`. Owner: ML/DevOps lead. Depends on L-21 (model versioning), L-26 (the experiment) and L-27 (model card).

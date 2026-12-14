@@ -6,9 +6,10 @@ Passwords are NEVER logged anywhere in this module.
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
-from jose import JWTError, jwt
+from jwt import InvalidTokenError
 
 from app.core.config import settings
 
@@ -62,8 +63,7 @@ def _create_token(subject: str, token_type: str, expires_delta: timedelta) -> st
         "iat": now,
         "exp": now + expires_delta,
     }
-    encoded = jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
-    return str(encoded)
+    return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
 def create_access_token(user_id: str, org_id: str, role: str) -> str:
@@ -78,8 +78,7 @@ def create_access_token(user_id: str, org_id: str, role: str) -> str:
         "iat": now,
         "exp": now + expires,
     }
-    encoded = jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
-    return str(encoded)
+    return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
 def create_refresh_token(user_id: str) -> str:
@@ -91,21 +90,23 @@ def create_refresh_token(user_id: str) -> str:
     )
 
 
-def decode_access_token(token: str) -> dict[str, Any]:
-    """Decode and validate an access token. Raises JWTError on invalid/expired tokens."""
+def _decode_token(token: str, token_type: str) -> dict[str, Any]:
     payload: dict[str, Any] = jwt.decode(
-        token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM]
+        token,
+        settings.SECRET_KEY,
+        algorithms=[settings.ALGORITHM],
+        options={"require": ["sub", "type", "iat", "exp"]},
     )
-    if payload.get("type") != _ACCESS:
-        raise JWTError("token type mismatch: expected access")
+    if payload["type"] != token_type:
+        raise InvalidTokenError("Unexpected token type")
     return payload
+
+
+def decode_access_token(token: str) -> dict[str, Any]:
+    """Decode and validate an access token."""
+    return _decode_token(token, _ACCESS)
 
 
 def decode_refresh_token(token: str) -> dict[str, Any]:
-    """Decode and validate a refresh token. Raises JWTError on invalid/expired tokens."""
-    payload: dict[str, Any] = jwt.decode(
-        token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM]
-    )
-    if payload.get("type") != _REFRESH:
-        raise JWTError("token type mismatch: expected refresh")
-    return payload
+    """Decode and validate a refresh token."""
+    return _decode_token(token, _REFRESH)
