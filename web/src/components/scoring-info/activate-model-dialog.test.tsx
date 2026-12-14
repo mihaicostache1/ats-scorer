@@ -52,7 +52,9 @@ describe("ActivateModelDialog", () => {
 
   it("starts on Cancel and closes with Esc", async () => {
     const { user, onOpenChange } = setup();
-    expect(await screen.findByRole("button", { name: "Cancel" })).toHaveFocus();
+    const cancel = await screen.findByRole("button", { name: "Cancel" });
+    // Focus moves in a frame after the dialog opens.
+    await waitFor(() => expect(cancel).toHaveFocus());
     await user.keyboard("{Escape}");
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
