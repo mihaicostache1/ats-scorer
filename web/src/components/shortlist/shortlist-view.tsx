@@ -18,6 +18,7 @@ import { BAND_HELP } from "@/components/scoring/bands";
 import { scoreStatusLabel } from "@/components/scoring/score-breakdown";
 import { ScoreExplanationPanel } from "@/components/scoring/score-explanation-panel";
 import { ScoringStatus } from "@/components/scoring/scoring-status";
+import { HumanReviewBadge } from "@/components/decision-history/human-review-badge";
 import { ScoringInfoLink } from "@/components/scoring-info/scoring-info-link";
 import { useJobScoring } from "@/components/scoring/use-job-scoring";
 import { StageBadge } from "@/components/stages/stage-select";
@@ -105,6 +106,7 @@ function CandidateCard({
 
       <div className="flex flex-wrap items-center gap-2">
         <StageBadge stageName={candidate.stage_name} />
+        {candidate.human_only_assessment && <HumanReviewBadge />}
         {cv && (
           <Badge variant={cv.variant}>
             <span className="sr-only">CV: </span>
