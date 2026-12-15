@@ -388,6 +388,7 @@ async def _upload_for_deletion_test(
 
 @pytest.mark.asyncio
 async def test_delete_candidate(
+    deleted_ids: Callable[[], set[uuid.UUID]],
     async_client: AsyncClient,
     committed_db: Session,
     cv_storage: LocalDiskStorage,
@@ -674,5 +675,6 @@ async def test_delete_candidate(
     assert receipt.storage_keys == []
     assert committed_db.query(AuditEvent).filter_by(action="delete_candidate").count() == 1
     assert _leak_sweep(committed_db, terms) == control_hits
+    assert deleted_ids() == {candidate_id}
     assert "extracted:" in caplog.text
     assert all(term.casefold() not in caplog.text.casefold() for term in terms)

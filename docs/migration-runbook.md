@@ -34,14 +34,8 @@ and `\password ats_app`. Use a login with no privileged role memberships.
    database snapshot with a protected snapshot of that storage. Rehearse restore and upgrade
    against a disposable database before a hosted rollout.
 
-   For a self-managed database, set `MIGRATION_PSQL_URL` to the owner libpq connection URL
-   (`postgresql://`) and choose a protected path for `MIGRATION_BACKUP_FILE`.
-
-   ```bash
-   umask 077
-   pg_dump --format=custom --dbname="$MIGRATION_PSQL_URL" --file="$MIGRATION_BACKUP_FILE"
-   pg_restore --list "$MIGRATION_BACKUP_FILE"
-   ```
+   Follow the [backup and recovery runbook](backup-restore.md) to seed the
+   independent deletion ledger and take a private custom-format dump.
 
 3. Check and apply revisions from `api/`, with the virtual environment active and both
    database URLs set.
@@ -113,16 +107,9 @@ The runtime query should return `ats_app`, `true`, `true`, `false`, `false`.
    alembic upgrade head
    ```
 
-4. If recovery requires a backup, restore it into an isolated database first. For a custom
-   `pg_dump` archive, provision the expected roles and extension support on the target, then
-   use `pg_restore --exit-on-error --dbname="$RESTORE_DATABASE_URL" "$MIGRATION_BACKUP_FILE"`.
-   For a managed snapshot, follow the provider's recovery procedure to an isolated instance.
-   Keep the restored database, Redis queue, and CV storage isolated from active traffic.
-   Verify revision, role grants, record counts, and CV references before cutover.
-5. Before reopening a restored environment, reconcile post-backup candidate erasures and
-   pending file cleanup with the incident owner. The database backup predates those erasures,
-   including their audit events and receipts. Check the restored CV store and confirm re-applied
-   erasures before serving requests. [Candidate-deletion recovery caveat](candidate-deletion-test-plan.md)
+4. For either a dump or a managed snapshot, follow the [isolated restore and
+   mandatory ledger replay](backup-restore.md#restore-drill-and-cutover). Keep traffic
+   paused until the restored data and CV cleanup have passed those checks.
 
 Use `alembic stamp` only when the schema has already been independently verified to match
 the target revision. Stamping changes the revision record without applying schema changes.
