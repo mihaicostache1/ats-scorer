@@ -1,0 +1,44 @@
+name: Demo bug bash
+description: Report a problem you found while running the L-32 demo
+title: "[Demo bug bash] "
+body:
+  - type: input
+    id: demo-step
+    attributes:
+      label: Persona and demo step
+      description: Give the persona and step number, or name the setup step that failed.
+      placeholder: "Maya, step 5"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment and version
+      description: Include local or demo VM, the commit or deployed build, and the browser and OS.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include any setup or synthetic records needed to reproduce the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result and impact
+      description: Say whether you could continue and whether the problem happens on every attempt.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Attach sanitized screenshots or logs. Omit credentials, session tokens, and real candidate information.
