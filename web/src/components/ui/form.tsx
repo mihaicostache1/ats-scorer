@@ -47,10 +47,12 @@ const useFormField = () => {
     throw new Error("useFormField should be used within <FormField>");
   }
 
-  const { id } = itemContext;
+  const { id, describedBy, register } = itemContext;
 
   return {
     id,
+    describedBy,
+    register,
     name: fieldContext.name,
     formItemId: `${id}-form-item`,
     formDescriptionId: `${id}-form-item-description`,
@@ -61,6 +63,10 @@ const useFormField = () => {
 
 type FormItemContextValue = {
   id: string;
+  /** Ids of the description and message that are actually on the page, in reading order. */
+  describedBy: string[];
+  /** Called by a description or message while it is rendered; returns the cleanup. */
+  register: (id: string) => () => void;
 };
 
 const FormItemContext = React.createContext<FormItemContextValue>({} as FormItemContextValue);
@@ -68,9 +74,18 @@ const FormItemContext = React.createContext<FormItemContextValue>({} as FormItem
 const FormItem = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => {
     const id = React.useId();
+    const [present, setPresent] = React.useState<string[]>([]);
+    const register = React.useCallback((target: string) => {
+      setPresent((prev) => (prev.includes(target) ? prev : [...prev, target]));
+      return () => setPresent((prev) => prev.filter((x) => x !== target));
+    }, []);
+    // The description comes before the message in the DOM, so it is read first.
+    const describedBy = [`${id}-form-item-description`, `${id}-form-item-message`].filter((x) =>
+      present.includes(x)
+    );
 
     return (
-      <FormItemContext.Provider value={{ id }}>
+      <FormItemContext.Provider value={{ id, describedBy, register }}>
         <div ref={ref} className={cn("space-y-1.5", className)} {...props} />
       </FormItemContext.Provider>
     );
@@ -108,11 +123,12 @@ const FormControl = ({
 }: {
   children: React.ReactElement<React.HTMLAttributes<HTMLElement>>;
 }) => {
-  const { error, formItemId, formDescriptionId, formMessageId } = useFormField();
+  const { error, formItemId, describedBy } = useFormField();
 
   return React.cloneElement(children, {
     id: formItemId,
-    "aria-describedby": !error ? formDescriptionId : `${formDescriptionId} ${formMessageId}`,
+    // Only ids that exist: pointing at an element that isn't rendered is an invalid reference.
+    "aria-describedby": describedBy.length ? describedBy.join(" ") : undefined,
     "aria-invalid": !!error,
   });
 };
@@ -121,7 +137,8 @@ const FormDescription = React.forwardRef<
   HTMLParagraphElement,
   React.HTMLAttributes<HTMLParagraphElement>
 >(({ className, ...props }, ref) => {
-  const { formDescriptionId } = useFormField();
+  const { formDescriptionId, register } = useFormField();
+  React.useEffect(() => register?.(formDescriptionId), [register, formDescriptionId]);
 
   return (
     <p
@@ -138,8 +155,13 @@ const FormMessage = React.forwardRef<
   HTMLParagraphElement,
   React.HTMLAttributes<HTMLParagraphElement>
 >(({ className, children, ...props }, ref) => {
-  const { error, formMessageId } = useFormField();
+  const { error, formMessageId, register } = useFormField();
   const body = error ? String(error?.message ?? "") : children;
+  const shown = Boolean(body);
+  React.useEffect(
+    () => (shown ? register?.(formMessageId) : undefined),
+    [shown, register, formMessageId]
+  );
 
   if (!body) {
     return null;

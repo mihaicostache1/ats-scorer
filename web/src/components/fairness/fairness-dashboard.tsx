@@ -93,9 +93,18 @@ export function FairnessSkeleton() {
   );
 }
 
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+function Fact({
+  label,
+  children,
+  className,
+}: {
+  label: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  // A <dl> may only contain these groups directly, so a wide fact takes its span as a class.
   return (
-    <div className="min-w-0">
+    <div className={cn("min-w-0", className)}>
       <dt className="text-muted-foreground text-xs">{label}</dt>
       <dd className="text-foreground mt-0.5 text-[13.5px] break-words">{children}</dd>
     </div>
@@ -121,27 +130,23 @@ function Metadata({
         <Fact label="Imported">
           <time dateTime={envelope.created_at}>{formatDay(envelope.created_at)}</time>
         </Fact>
-        <div className="min-w-0 sm:col-span-2">
-          <Fact label="Model version">
-            <span className="font-mono text-[12.5px] break-all">{run.model_version}</span>
-          </Fact>
-        </div>
+        <Fact label="Model version" className="sm:col-span-2">
+          <span className="font-mono text-[12.5px] break-all">{run.model_version}</span>
+        </Fact>
         <Fact label="Scorer">{run.scorer}</Fact>
         <Fact label="Redaction">{run.redaction ? "On" : "Off"}</Fact>
-        <div className="min-w-0 sm:col-span-2">
-          <Fact label="Embeddings">
-            {run.embeddings ? (
-              <span className="break-all">
-                {run.embeddings.model}{" "}
-                <span className="text-muted-foreground font-mono text-[11.5px]">
-                  {run.embeddings.revision.slice(0, 8)}
-                </span>
+        <Fact label="Embeddings" className="sm:col-span-2">
+          {run.embeddings ? (
+            <span className="break-all">
+              {run.embeddings.model}{" "}
+              <span className="text-muted-foreground font-mono text-[11.5px]">
+                {run.embeddings.revision.slice(0, 8)}
               </span>
-            ) : (
-              "None"
-            )}
-          </Fact>
-        </div>
+            </span>
+          ) : (
+            "None"
+          )}
+        </Fact>
         <Fact label="Synthetic candidates">
           {dataset.candidates} ({dataset.profiles} profiles)
         </Fact>

@@ -13,7 +13,7 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
         <select
           ref={ref}
           className={cn(
-            "control text-foreground focus-visible:border-electric focus-visible:ring-electric/20 aria-invalid:border-destructive disabled:bg-disabled disabled:text-disabled-foreground flex h-9 w-full appearance-none rounded-lg px-3 py-1 pr-9 text-sm focus-visible:ring-[3px] focus-visible:outline-none disabled:cursor-not-allowed",
+            "control border-control text-foreground focus-visible:border-electric focus-visible:ring-electric/20 aria-invalid:border-destructive disabled:bg-disabled disabled:text-disabled-foreground flex h-9 w-full appearance-none rounded-lg px-3 py-1 pr-9 text-sm focus-visible:ring-[3px] focus-visible:outline-none disabled:cursor-not-allowed",
             error &&
               "border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20",
             className

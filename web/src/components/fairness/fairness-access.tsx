@@ -21,6 +21,7 @@ export function FairnessAccess({ children }: { children: React.ReactNode }) {
     <EmptyState
       icon={Lock}
       title="You don't have access to fairness reports"
+      headingLevel={1}
       description="The fairness dashboard is limited to admins."
       action={
         <Link href="/jobs" className={buttonVariants({ variant: "outline" })}>

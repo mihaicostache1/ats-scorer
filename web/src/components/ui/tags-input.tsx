@@ -109,7 +109,7 @@ export const TagsInput = React.forwardRef<HTMLInputElement, TagsInputProps>(
     return (
       <div
         className={cn(
-          "control focus-within:ring-ring focus-within:border-primary aria-invalid:border-destructive flex min-h-10 w-full flex-wrap items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 text-[15px] focus-within:ring-2",
+          "control border-control focus-within:ring-ring focus-within:border-primary aria-invalid:border-destructive flex min-h-10 w-full flex-wrap items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 text-[15px] focus-within:ring-2",
           error &&
             "border-destructive! focus-within:border-destructive focus-within:ring-destructive/40",
           disabled && "cursor-not-allowed opacity-50",

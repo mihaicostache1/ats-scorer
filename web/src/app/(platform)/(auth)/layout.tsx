@@ -44,7 +44,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       </aside>
 
       <div className="relative flex min-h-screen flex-1 flex-col">
-        <div className="flex h-16 items-center justify-between px-6 sm:px-10">
+        <header className="flex h-16 items-center justify-between px-6 sm:px-10">
           <Link
             href="/"
             className="focus-visible:ring-ring rounded-md focus-visible:ring-2 focus-visible:outline-none lg:invisible"
@@ -53,11 +53,14 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             <LogoMark className="size-7" />
           </Link>
           <ThemeToggle />
-        </div>
-        <div className="flex flex-1 items-center justify-center px-6 pt-4 pb-16 sm:px-10">
+        </header>
+        <main
+          id="main"
+          className="flex flex-1 items-center justify-center px-6 pt-4 pb-16 sm:px-10"
+        >
           {/* Pages read `?next=` through useSearchParams, which needs a Suspense boundary. */}
           <Suspense fallback={null}>{children}</Suspense>
-        </div>
+        </main>
       </div>
     </div>
   );

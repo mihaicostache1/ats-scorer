@@ -242,6 +242,7 @@ function Comparison({ jobId, ids }: { jobId: string; ids: string[] }) {
       <EmptyState
         icon={Columns3}
         title="One of these applications is no longer on the shortlist"
+        headingLevel={1}
         description="It may have been moved or removed. Choose again from the shortlist."
         action={
           <Link href={shortlistHref(jobId)} className={buttonVariants({ variant: "outline" })}>
@@ -252,6 +253,7 @@ function Comparison({ jobId, ids }: { jobId: string; ids: string[] }) {
     ) : (
       <ErrorState
         title="Couldn't load the comparison"
+        headingLevel={1}
         description="Something went wrong while fetching these applications."
         error={state.error}
         onRetry={refetch}

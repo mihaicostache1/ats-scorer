@@ -102,7 +102,9 @@ test("admin manages users: sees why the last admin and yourself are protected, a
 test("a recruiter cannot reach user management", async ({ page }) => {
   await signIn(page, RECRUITER.email, "/users");
 
-  await expect(page.getByText("You don't have access to user management")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "You don't have access to user management", level: 1 })
+  ).toBeVisible();
   await expect(page.getByRole("link", { name: "Team" })).toHaveCount(0);
 });
 

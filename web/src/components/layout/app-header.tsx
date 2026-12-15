@@ -102,19 +102,19 @@ function AccountMenu() {
   if (!user) return null;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={`Account: ${user.full_name}`}
-        className="hover:bg-secondary focus-visible:ring-ring aria-expanded:bg-secondary flex h-8 items-center gap-2 rounded-md pr-2 pl-1 transition-colors focus-visible:ring-2 focus-visible:outline-none"
-      >
+      <DropdownMenuTrigger className="hover:bg-secondary focus-visible:ring-ring aria-expanded:bg-secondary flex h-8 items-center gap-2 rounded-md pr-2 pl-1 transition-colors focus-visible:ring-2 focus-visible:outline-none">
         <span
           aria-hidden="true"
           className="bg-ink-950 text-canvas dark:bg-ink-700 flex size-6 items-center justify-center rounded-[5px] text-[10.5px] font-semibold"
         >
           {getInitials(user.full_name)}
         </span>
+        <span className="sr-only">Account: </span>
         <span className="text-foreground hidden max-w-36 truncate text-[13px] font-medium md:block">
           {user.full_name}
         </span>
+        {/* Below md the name is hidden; screen readers still need it. */}
+        <span className="sr-only md:hidden">{user.full_name}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-64">
         <DropdownMenuHeader>

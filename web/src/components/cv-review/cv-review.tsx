@@ -62,6 +62,7 @@ export function CvReviewAccess({ children }: { children: React.ReactNode }) {
 
   return (
     <EmptyState
+      headingLevel={1}
       icon={Lock}
       title="You don't have access to CV review"
       description="Ask an admin to give your account access."
@@ -177,6 +178,7 @@ export function CvReview({ candidateId, cvId }: { candidateId: string; cvId: str
   if (state.phase === "error") {
     return state.notFound ? (
       <EmptyState
+        headingLevel={1}
         icon={FileX}
         title="CV not found"
         description="The candidate or the CV may have been removed, or the link is wrong."
@@ -191,6 +193,7 @@ export function CvReview({ candidateId, cvId }: { candidateId: string; cvId: str
       />
     ) : (
       <ErrorState
+        headingLevel={1}
         title="Couldn't load this CV"
         description="Something went wrong while fetching the CV and its parsed fields."
         error={state.error}
@@ -217,6 +220,7 @@ export function CvReview({ candidateId, cvId }: { candidateId: string; cvId: str
   if (!isReviewable(cv.status)) {
     return (
       <EmptyState
+        headingLevel={1}
         icon={FileSearch}
         title="This CV isn't ready for review"
         description={describeCvStatus(cv)}
@@ -229,6 +233,7 @@ export function CvReview({ candidateId, cvId }: { candidateId: string; cvId: str
   if (!parsedCvSchema.safeParse(candidate.parsed_data).success) {
     return (
       <EmptyState
+        headingLevel={1}
         icon={FileSearch}
         title="This profile can't be reviewed yet"
         description="The parsed data is missing or is not in the current format. Upload the CV again to parse it."

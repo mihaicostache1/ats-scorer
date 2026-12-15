@@ -288,7 +288,7 @@ test.describe("with motion", () => {
     // Confirming the action raises a toast, which slides in and, once dismissed, away.
     await page.getByRole("button", { name: "Close job" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Close job" }).click();
-    const toast = page.getByLabel("Notifications").getByRole("alert");
+    const toast = page.getByLabel("Notifications").locator('[data-slot="toast"]');
     await expect(toast).toBeVisible();
     await expect.poll(() => countOf(page, "enter")).toBeGreaterThanOrEqual(1);
 
@@ -369,7 +369,7 @@ test.describe("with reduced motion", () => {
     await dialog.getByRole("button", { name: "Close job" }).click();
     await expect(dialog).toBeHidden();
 
-    const toast = page.getByLabel("Notifications").getByRole("alert");
+    const toast = page.getByLabel("Notifications").locator('[data-slot="toast"]');
     await expect(toast).toBeVisible();
     await toast.getByRole("button", { name: "Dismiss notification" }).click();
     await expect(toast).toBeHidden();
