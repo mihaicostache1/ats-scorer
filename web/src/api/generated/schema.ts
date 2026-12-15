@@ -4,6 +4,46 @@
  */
 
 export interface paths {
+  "/health": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get API process status
+     * @description Return process status, service name, application version and environment. This endpoint is public.
+     */
+    get: operations["getHealth"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/me": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get current user profile
+     * @description Read the signed-in user and workspace identity. This endpoint returns the same fields as /auth/me.
+     */
+    get: operations["getCurrentMember"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/auth/register": {
     parameters: {
       query?: never;
@@ -15,8 +55,7 @@ export interface paths {
     put?: never;
     /**
      * Register Organization and First Admin
-     * @description Create a new organization and its first admin user, then sign them in.
-     *     Tokens are set as httpOnly cookies; the body carries identity only.
+     * @description Create a workspace and its first admin. Set both HttpOnly session cookies and return identity metadata.
      */
     post: operations["register"];
     delete?: never;
@@ -58,7 +97,7 @@ export interface paths {
     put?: never;
     /**
      * Refresh Access Token
-     * @description Issue a new access token from the httpOnly refresh cookie.
+     * @description Issue a fresh access and refresh cookie pair using the HttpOnly refresh cookie.
      */
     post: operations["refreshSession"];
     delete?: never;
@@ -78,7 +117,7 @@ export interface paths {
     put?: never;
     /**
      * Logout
-     * @description Expire the auth cookies.
+     * @description Require an active access cookie and expire both session cookies.
      */
     post: operations["logout"];
     delete?: never;
@@ -216,7 +255,7 @@ export interface paths {
     };
     /**
      * Get Current Organization Workspace
-     * @description Retrieve details for the authenticated tenant workspace.
+     * @description Frontend mock endpoint for workspace details. Use /auth/me to obtain the workspace ID from the live API.
      */
     get: operations["getOrganization"];
     put?: never;
@@ -306,7 +345,7 @@ export interface paths {
     };
     /**
      * Get Job Details
-     * @description Retrieve specific job details including pipeline stages.
+     * @description Read a job in the current workspace, including scoring status. Fetch its stages from /jobs/{id}/stages.
      */
     get: operations["getJob"];
     put?: never;
@@ -316,9 +355,7 @@ export interface paths {
     head?: never;
     /**
      * Update Job Posting
-     * @description Partially update a job posting; omitted fields are left unchanged.
-     *     Status is changed through `/jobs/{id}/status` and `/jobs/{id}/archive`.
-     *     Requires the `admin` or `recruiter` role.
+     * @description Update the supplied job fields. Changes to scoring inputs schedule background rescoring. Admin or recruiter only.
      */
     patch: operations["updateJob"];
     trace?: never;
@@ -464,15 +501,14 @@ export interface paths {
     };
     /**
      * List Candidates
-     * @description Retrieve paginated candidate pool for tenant workspace.
+     * @description List visible candidate profiles in the current workspace. Viewers only see candidates with a shortlisted application.
      */
     get: operations["listCandidates"];
     put?: never;
     /**
      * Add Candidate
-     * @description Add a candidate to the organization. `consent_given_at` stays null until
-     *     consent is recorded. Requires the `admin` or `recruiter` role.
-     *     Shared emails are allowed; possible_duplicates contains review-only warnings.
+     * @description Add a candidate to the organization. Supply consent_given_at only when consent has been recorded.
+     *     Requires the admin or recruiter role. Shared emails can produce review-only warnings in possible_duplicates.
      *     Candidates are never merged automatically.
      */
     post: operations["createCandidate"];
@@ -673,10 +709,7 @@ export interface paths {
     put?: never;
     /**
      * Upload PDF CV
-     * @description Upload a PDF CV for a candidate and queue it for text extraction by the
-     *     background worker (queued, extracting, then extracted or failed).
-     *     The file is checked by its content, not its extension, and may be at most 10 MB.
-     *     Requires the `admin` or `recruiter` role.
+     * @description Store a PDF and queue extraction and parsing. Admin or recruiter only. The default file limit is 10 MiB. A saved document may report failed with queue_unavailable if Redis cannot accept the job.
      */
     post: operations["uploadCandidateCV"];
     delete?: never;
@@ -694,7 +727,7 @@ export interface paths {
     };
     /**
      * Get CV Document Status
-     * @description Retrieve one CV document, including its processing status.
+     * @description Read one document and its processing status. Poll this endpoint until the status is parsed, needs_review, or failed.
      */
     get: operations["getCandidateCvDocument"];
     put?: never;
@@ -716,9 +749,7 @@ export interface paths {
     put?: never;
     /**
      * Retry CV Text Extraction
-     * @description Queue a document for text extraction again. A failed document is reset to
-     *     `queued`; one still queued or extracting is queued again unchanged. Any other
-     *     status returns 409. Requires the `admin` or `recruiter` role.
+     * @description Requeue a failed, queued, or extracting CV document. Admin or recruiter only. A failed document resets its attempt counter and returns to queued before enqueue is attempted.
      */
     post: operations["retryCandidateCvExtraction"];
     delete?: never;
@@ -736,8 +767,7 @@ export interface paths {
     };
     /**
      * Download CV File
-     * @description Download the stored PDF. Only members of the organization that owns the
-     *     candidate can download it. Files are not served from any public path.
+     * @description Download the private PDF attachment and record an audit event. Viewers must be able to read the candidate through a shortlisted application.
      */
     get: operations["downloadCandidateCV"];
     put?: never;
@@ -757,15 +787,13 @@ export interface paths {
     };
     /**
      * List Applications
-     * @description Retrieve a paginated list of applications, newest first.
+     * @description List visible applications, newest first. Filter by job, candidate, stage, or status. Viewer access is limited to shortlisted applications.
      */
     get: operations["listApplications"];
     put?: never;
     /**
      * Submit Candidate Application
-     * @description Link a candidate to a job. The application starts in the job's first stage.
-     *     Returns 409 if the candidate already applied to the job, or the job is
-     *     closed or archived. Requires the `admin` or `recruiter` role.
+     * @description Link an existing candidate to a job and record initial placement in Applied, or the first stage if Applied is absent. Admin or recruiter only.
      */
     post: operations["createApplication"];
     delete?: never;
@@ -781,7 +809,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get Application */
+    /**
+     * Get Application
+     * @description Read an application within the current workspace. Viewers can read shortlisted applications.
+     */
     get: operations["getApplication"];
     put?: never;
     post?: never;
@@ -839,7 +870,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List Rejection Reasons */
+    /**
+     * List Rejection Reasons
+     * @description List stable reason codes and display labels. Send the code in reason when moving an application to Rejected.
+     */
     get: operations["listRejectionReasons"];
     put?: never;
     post?: never;
@@ -990,7 +1024,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Get the Active Scorer Model */
+    /**
+     * Get the Active Scorer Model
+     * @description Return the workspace’s active scoring model. The bundled hybrid is used when the workspace has no active selection.
+     */
     get: operations["getActiveScorerModel"];
     /**
      * Activate a Scorer Model
@@ -1033,7 +1070,7 @@ export interface paths {
     };
     /**
      * List Audit Events
-     * @description Admin-only list for the current organization, newest first.
+     * @description List the current workspace’s audit records, newest first. Admin only. Filter by actor, exact action or entity, and inclusive UTC date or timestamp bounds.
      */
     get: operations["listAuditEvents"];
     put?: never;
@@ -1053,7 +1090,7 @@ export interface paths {
     };
     /**
      * Export Audit Events as CSV
-     * @description Admin-only download of all matching events. Each successful download is audited.
+     * @description Export all audit records matching the filters as UTF-8 CSV. Admin only. The export itself is audited after collecting matching records.
      */
     get: operations["exportAuditEvents"];
     put?: never;
@@ -1068,6 +1105,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    HealthResponse: {
+      status: string;
+      service: string;
+      version: string;
+      environment: string;
+    };
     ScorerModelResponse: {
       version: string;
       type: string;
@@ -1103,6 +1146,7 @@ export interface components {
       field?: string;
       issue?: string;
     };
+    /** @description Legacy mock response shape. Live endpoints use DetailError. */
     ErrorEnvelope: {
       error: {
         /** @example RESOURCE_NOT_FOUND */
@@ -1133,9 +1177,9 @@ export interface components {
       detail:
         | string
         | {
-            loc?: (string | number)[];
-            msg?: string;
-            type?: string;
+            loc: (string | number)[];
+            msg: string;
+            type: string;
           }[];
     };
     RegisterRequest: {
@@ -1454,9 +1498,10 @@ export interface components {
       /** @description True when at least one page was read with OCR. */
       ocr_used: boolean;
       /**
-       * @description Why the document is failed, or why its last attempt had to be retried:
-       *     invalid_pdf, encrypted_pdf, too_many_pages, no_text_found,
-       *     ocr_unavailable, file_missing, timeout, internal_error, queue_unavailable.
+       * @description Failure or retry reason. File and OCR errors include invalid_pdf, encrypted_pdf,
+       *     too_many_pages, page_too_large, input_too_large, text_too_large, no_text_found,
+       *     ocr_unavailable, and file_missing. Worker and queue errors include timeout,
+       *     parsing_timeout, parser_limit, parser_unavailable, internal_error, and queue_unavailable.
        * @example null
        */
       error_code: string | null;
@@ -1755,6 +1800,12 @@ export interface components {
       scores: components["schemas"]["ApplicationScoreExport"][];
       legacy_scores: components["schemas"]["LegacyScoreExport"][];
       decision_events: components["schemas"]["DecisionEventExport"][];
+      /** @default false */
+      human_only_assessment: boolean;
+      /** Format: uuid */
+      human_only_recorded_by: string | null;
+      /** Format: date-time */
+      human_only_recorded_at: string | null;
     };
     ApplicationScoreExport: {
       /** Format: uuid */
@@ -2236,6 +2287,128 @@ export interface components {
     };
   };
   responses: {
+    /** @description Missing, invalid, expired, or inactive access session. */
+    "401Unauthorized": {
+      headers: {
+        /** @description Authentication challenge for an invalid access session. */
+        "WWW-Authenticate"?: "Bearer";
+        [name: string]: unknown;
+      };
+      content: {
+        /**
+         * @example {
+         *       "detail": "Not authenticated"
+         *     }
+         */
+        "application/json": components["schemas"]["DetailError"];
+      };
+    };
+    /** @description The request does not have a trusted Origin or Referer. */
+    "403UntrustedOrigin": {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        /**
+         * @example {
+         *       "detail": "Untrusted request origin."
+         *     }
+         */
+        "application/json": components["schemas"]["DetailError"];
+      };
+    };
+    /** @description The caller lacks recruiter or admin privileges. */
+    "403Forbidden": {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        /**
+         * @example {
+         *       "detail": "Not enough privileges"
+         *     }
+         */
+        "application/json": components["schemas"]["DetailError"];
+      };
+    };
+    /** @description The caller is not an administrator. */
+    "403AdminRequired": {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        /**
+         * @example {
+         *       "detail": "Admin privileges required"
+         *     }
+         */
+        "application/json": components["schemas"]["DetailError"];
+      };
+    };
+    /** @description The caller lacks recruiter or admin privileges or the request origin is untrusted. */
+    "403RecruiterWrite": {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["DetailError"];
+      };
+    };
+    /** @description The caller is not an administrator or the request origin is untrusted. */
+    "403AdminWrite": {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        "application/json": components["schemas"]["DetailError"];
+      };
+    };
+    /** @description One or more query parameters failed validation. */
+    "422InvalidPage": {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        /**
+         * @example {
+         *       "detail": [
+         *         {
+         *           "loc": [
+         *             "query",
+         *             "page"
+         *           ],
+         *           "msg": "Input should be greater than or equal to 1",
+         *           "type": "greater_than_equal"
+         *         }
+         *       ]
+         *     }
+         */
+        "application/json": components["schemas"]["DetailError"];
+      };
+    };
+    /** @description One or more path or query parameters failed validation. */
+    "422InvalidResourceId": {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        /**
+         * @example {
+         *       "detail": [
+         *         {
+         *           "loc": [
+         *             "path",
+         *             "id"
+         *           ],
+         *           "msg": "Input should be a valid UUID, invalid length: expected length 32 for simple format, found 3",
+         *           "type": "uuid_parsing"
+         *         }
+         *       ]
+         *     }
+         */
+        "application/json": components["schemas"]["DetailError"];
+      };
+    };
     /** @description An IP or account budget is exhausted, or the login account is in cooldown. */
     "429RateLimited": {
       headers: {
@@ -2244,6 +2417,25 @@ export interface components {
         [name: string]: unknown;
       };
       content: {
+        /**
+         * @example {
+         *       "detail": "Too many requests. Try again later."
+         *     }
+         */
+        "application/json": components["schemas"]["DetailError"];
+      };
+    };
+    /** @description Unexpected server failure. */
+    "500InternalError": {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        /**
+         * @example {
+         *       "detail": "Internal server error."
+         *     }
+         */
         "application/json": components["schemas"]["DetailError"];
       };
     };
@@ -2253,87 +2445,12 @@ export interface components {
         [name: string]: unknown;
       };
       content: {
+        /**
+         * @example {
+         *       "detail": "Rate limiting is temporarily unavailable."
+         *     }
+         */
         "application/json": components["schemas"]["DetailError"];
-      };
-    };
-    /** @description Authentication credentials missing or invalid */
-    "401Unauthorized": {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        /**
-         * @example {
-         *       "error": {
-         *         "code": "UNAUTHORIZED",
-         *         "message": "Missing or expired Authorization Bearer token.",
-         *         "details": [],
-         *         "timestamp": "2026-10-01T09:17:21Z",
-         *         "request_id": "req_auth_01"
-         *       }
-         *     }
-         */
-        "application/json": components["schemas"]["ErrorEnvelope"];
-      };
-    };
-    /** @description Authenticated user's role lacks the required permission */
-    "403Forbidden": {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        /**
-         * @example {
-         *       "error": {
-         *         "code": "FORBIDDEN",
-         *         "message": "Your role does not allow this action.",
-         *         "details": [],
-         *         "timestamp": "2026-10-01T09:17:21Z",
-         *         "request_id": "req_403_03"
-         *       }
-         *     }
-         */
-        "application/json": components["schemas"]["ErrorEnvelope"];
-      };
-    };
-    /** @description Requested resource was not found */
-    "404NotFound": {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        /**
-         * @example {
-         *       "error": {
-         *         "code": "RESOURCE_NOT_FOUND",
-         *         "message": "The requested resource was not found in this organization workspace.",
-         *         "details": [],
-         *         "timestamp": "2026-10-01T09:17:21Z",
-         *         "request_id": "req_404_02"
-         *       }
-         *     }
-         */
-        "application/json": components["schemas"]["ErrorEnvelope"];
-      };
-    };
-    /** @description The request conflicts with existing data */
-    "409Conflict": {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        /**
-         * @example {
-         *       "error": {
-         *         "code": "CONFLICT",
-         *         "message": "This candidate already has an application for this job.",
-         *         "details": [],
-         *         "timestamp": "2026-10-01T09:17:21Z",
-         *         "request_id": "req_409_04"
-         *       }
-         *     }
-         */
-        "application/json": components["schemas"]["ErrorEnvelope"];
       };
     };
   };
@@ -2351,11 +2468,56 @@ export interface components {
     CvIdPathParam: string;
   };
   requestBodies: never;
-  headers: never;
+  headers: {
+    /** @description One Set-Cookie header per session cookie. Login, signup, and refresh set HttpOnly cookies. Logout expires both cookies. */
+    SessionCookies: string;
+  };
   pathItems: never;
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  getHealth: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Service information */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HealthResponse"];
+        };
+      };
+    };
+  };
+  getCurrentMember: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Current user profile */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UserProfileResponse"];
+        };
+      };
+      401: components["responses"]["401Unauthorized"];
+      500: components["responses"]["500InternalError"];
+    };
+  };
   register: {
     parameters: {
       query?: never;
@@ -2365,6 +2527,15 @@ export interface operations {
     };
     requestBody: {
       content: {
+        /**
+         * @example {
+         *       "org_name": "Example Workspace",
+         *       "org_slug": "example-workspace",
+         *       "admin_full_name": "Alex Example",
+         *       "admin_email": "alex@example.com",
+         *       "admin_password": "example-local-password"
+         *     }
+         */
         "application/json": components["schemas"]["RegisterRequest"];
       };
     };
@@ -2372,18 +2543,25 @@ export interface operations {
       /** @description Organization created and admin signed in */
       201: {
         headers: {
+          "Set-Cookie": components["headers"]["SessionCookies"];
           [name: string]: unknown;
         };
         content: {
           "application/json": components["schemas"]["TokenResponse"];
         };
       };
+      403: components["responses"]["403UntrustedOrigin"];
       /** @description Organization slug or email already exists */
       409: {
         headers: {
           [name: string]: unknown;
         };
         content: {
+          /**
+           * @example {
+           *       "detail": "Organisation slug or email already exists"
+           *     }
+           */
           "application/json": components["schemas"]["DetailError"];
         };
       };
@@ -2393,9 +2571,24 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
+          /**
+           * @example {
+           *       "detail": [
+           *         {
+           *           "loc": [
+           *             "body",
+           *             "org_name"
+           *           ],
+           *           "msg": "Field required",
+           *           "type": "missing"
+           *         }
+           *       ]
+           *     }
+           */
           "application/json": components["schemas"]["DetailError"];
         };
       };
+      500: components["responses"]["500InternalError"];
     };
   };
   login: {
@@ -2407,6 +2600,12 @@ export interface operations {
     };
     requestBody: {
       content: {
+        /**
+         * @example {
+         *       "email": "riley@example.com",
+         *       "password": "example-local-password"
+         *     }
+         */
         "application/json": components["schemas"]["LoginRequest"];
       };
     };
@@ -2414,6 +2613,7 @@ export interface operations {
       /** @description Successfully authenticated */
       200: {
         headers: {
+          "Set-Cookie": components["headers"]["SessionCookies"];
           [name: string]: unknown;
         };
         content: {
@@ -2426,19 +2626,40 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
+          /**
+           * @example {
+           *       "detail": "Incorrect email or password"
+           *     }
+           */
           "application/json": components["schemas"]["DetailError"];
         };
       };
+      403: components["responses"]["403UntrustedOrigin"];
       /** @description Validation error */
       422: {
         headers: {
           [name: string]: unknown;
         };
         content: {
+          /**
+           * @example {
+           *       "detail": [
+           *         {
+           *           "loc": [
+           *             "body",
+           *             "email"
+           *           ],
+           *           "msg": "Field required",
+           *           "type": "missing"
+           *         }
+           *       ]
+           *     }
+           */
           "application/json": components["schemas"]["DetailError"];
         };
       };
       429: components["responses"]["429RateLimited"];
+      500: components["responses"]["500InternalError"];
       503: components["responses"]["503RateLimitUnavailable"];
     };
   };
@@ -2454,6 +2675,7 @@ export interface operations {
       /** @description Session refreshed */
       200: {
         headers: {
+          "Set-Cookie": components["headers"]["SessionCookies"];
           [name: string]: unknown;
         };
         content: {
@@ -2466,9 +2688,16 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
+          /**
+           * @example {
+           *       "detail": "Invalid or expired refresh token"
+           *     }
+           */
           "application/json": components["schemas"]["DetailError"];
         };
       };
+      403: components["responses"]["403UntrustedOrigin"];
+      500: components["responses"]["500InternalError"];
     };
   };
   logout: {
@@ -2483,6 +2712,7 @@ export interface operations {
       /** @description Logged out */
       200: {
         headers: {
+          "Set-Cookie": components["headers"]["SessionCookies"];
           [name: string]: unknown;
         };
         content: {
@@ -2492,15 +2722,9 @@ export interface operations {
           };
         };
       };
-      /** @description Not authenticated */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DetailError"];
-        };
-      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403UntrustedOrigin"];
+      500: components["responses"]["500InternalError"];
     };
   };
   getCurrentUser: {
@@ -2521,31 +2745,27 @@ export interface operations {
           "application/json": components["schemas"]["UserProfileResponse"];
         };
       };
-      /** @description Not authenticated */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DetailError"];
-        };
-      };
+      401: components["responses"]["401Unauthorized"];
+      500: components["responses"]["500InternalError"];
     };
   };
   listUsers: {
     parameters: {
       query?: {
+        /** @description Filter by workspace role. */
         role?: components["schemas"]["UserRole"] | null;
+        /** @description Filter by current account status. */
         is_active?: boolean | null;
+        /** @description Search for matching text within the list. */
         search?: string | null;
+        /** @description One-based page number. On grouped results, this applies to each group without an override. */
         page?: number;
+        /** @description Maximum number of items per page or per ranking group. */
         per_page?: number;
       };
       header?: never;
       path?: never;
-      cookie?: {
-        access_token?: string | null;
-      };
+      cookie?: never;
     };
     requestBody?: never;
     responses: {
@@ -2558,33 +2778,10 @@ export interface operations {
           "application/json": components["schemas"]["PaginatedUsersResponse"];
         };
       };
-      /** @description Not authenticated */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DetailError"];
-        };
-      };
-      /** @description Admin privileges required */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DetailError"];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DetailError"];
-        };
-      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403AdminRequired"];
+      422: components["responses"]["422InvalidPage"];
+      500: components["responses"]["500InternalError"];
     };
   };
   inviteUser: {
@@ -2592,12 +2789,16 @@ export interface operations {
       query?: never;
       header?: never;
       path?: never;
-      cookie?: {
-        access_token?: string | null;
-      };
+      cookie?: never;
     };
     requestBody: {
       content: {
+        /**
+         * @example {
+         *       "email": "riley@example.com",
+         *       "role": "recruiter"
+         *     }
+         */
         "application/json": components["schemas"]["InviteUserRequest"];
       };
     };
@@ -2611,30 +2812,19 @@ export interface operations {
           "application/json": components["schemas"]["UserInvitationResponse"];
         };
       };
-      /** @description Not authenticated */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DetailError"];
-        };
-      };
-      /** @description Admin privileges required */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DetailError"];
-        };
-      };
-      /** @description Existing member, last active admin or self-deactivation conflict */
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403AdminWrite"];
+      /** @description An account with the invited email already exists. */
       409: {
         headers: {
           [name: string]: unknown;
         };
         content: {
+          /**
+           * @example {
+           *       "detail": "A user with this email already exists"
+           *     }
+           */
           "application/json": components["schemas"]["DetailError"];
         };
       };
@@ -2644,9 +2834,24 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
+          /**
+           * @example {
+           *       "detail": [
+           *         {
+           *           "loc": [
+           *             "body",
+           *             "email"
+           *           ],
+           *           "msg": "Field required",
+           *           "type": "missing"
+           *         }
+           *       ]
+           *     }
+           */
           "application/json": components["schemas"]["DetailError"];
         };
       };
+      500: components["responses"]["500InternalError"];
     };
   };
   changeUserRole: {
@@ -2654,14 +2859,18 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description Resource UUID within the caller’s visible workspace. */
         id: string;
       };
-      cookie?: {
-        access_token?: string | null;
-      };
+      cookie?: never;
     };
     requestBody: {
       content: {
+        /**
+         * @example {
+         *       "role": "viewer"
+         *     }
+         */
         "application/json": components["schemas"]["UpdateUserRoleRequest"];
       };
     };
@@ -2675,39 +2884,33 @@ export interface operations {
           "application/json": components["schemas"]["UserProfileResponse"];
         };
       };
-      /** @description Not authenticated */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DetailError"];
-        };
-      };
-      /** @description Admin privileges required */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DetailError"];
-        };
-      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403AdminWrite"];
       /** @description User not found in this organization */
       404: {
         headers: {
           [name: string]: unknown;
         };
         content: {
+          /**
+           * @example {
+           *       "detail": "User was not found"
+           *     }
+           */
           "application/json": components["schemas"]["DetailError"];
         };
       };
-      /** @description Existing member, last active admin or self-deactivation conflict */
+      /** @description The requested role change would remove the last active admin. */
       409: {
         headers: {
           [name: string]: unknown;
         };
         content: {
+          /**
+           * @example {
+           *       "detail": "The last active admin cannot be removed"
+           *     }
+           */
           "application/json": components["schemas"]["DetailError"];
         };
       };
@@ -2717,9 +2920,24 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
+          /**
+           * @example {
+           *       "detail": [
+           *         {
+           *           "loc": [
+           *             "body",
+           *             "role"
+           *           ],
+           *           "msg": "Field required",
+           *           "type": "missing"
+           *         }
+           *       ]
+           *     }
+           */
           "application/json": components["schemas"]["DetailError"];
         };
       };
+      500: components["responses"]["500InternalError"];
     };
   };
   deactivateUser: {
@@ -2727,11 +2945,10 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description Resource UUID within the caller’s visible workspace. */
         id: string;
       };
-      cookie?: {
-        access_token?: string | null;
-      };
+      cookie?: never;
     };
     requestBody?: never;
     responses: {
@@ -2744,51 +2961,38 @@ export interface operations {
           "application/json": components["schemas"]["UserProfileResponse"];
         };
       };
-      /** @description Not authenticated */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DetailError"];
-        };
-      };
-      /** @description Admin privileges required */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DetailError"];
-        };
-      };
+      401: components["responses"]["401Unauthorized"];
+      403: components["responses"]["403AdminWrite"];
       /** @description User not found in this organization */
       404: {
         headers: {
           [name: string]: unknown;
         };
         content: {
+          /**
+           * @example {
+           *       "detail": "User was not found"
+           *     }
+           */
           "application/json": components["schemas"]["DetailError"];
         };
       };
-      /** @description Existing member, last active admin or self-deactivation conflict */
+      /** @description The caller tried to deactivate their own account or the last active admin. */
       409: {
         headers: {
           [name: string]: unknown;
         };
         content: {
+          /**
+           * @example {
+           *       "detail": "You cannot deactivate your own account"
+           *     }
+           */
           "application/json": components["schemas"]["DetailError"];
         };
       };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DetailError"];
-        };
-      };
+      422: components["responses"]["422InvalidResourceId"];
+      500: components["responses"]["500InternalError"];
     };
   };
   acceptInvitation: {
@@ -2800,6 +3004,13 @@ export interface operations {
     };
     requestBody: {
       content: {
+        /**
+         * @example {
+         *       "token": "example-invitation-token",
+         *       "full_name": "Riley Example",
+         *       "password": "example-local-password"
+         *     }
+         */
         "application/json": components["schemas"]["AcceptInvitationRequest"];
       };
     };
@@ -2813,21 +3024,32 @@ export interface operations {
           "application/json": components["schemas"]["UserProfileResponse"];
         };
       };
-      /** @description Invalid, expired, superseded or already-used invitation */
+      /** @description The invitation is invalid, expired, superseded, or already used. */
       400: {
         headers: {
           [name: string]: unknown;
         };
         content: {
+          /**
+           * @example {
+           *       "detail": "Invalid or expired invitation"
+           *     }
+           */
           "application/json": components["schemas"]["DetailError"];
         };
       };
-      /** @description Existing member, last active admin or self-deactivation conflict */
+      403: components["responses"]["403UntrustedOrigin"];
+      /** @description An account with the invited email was registered before redemption. */
       409: {
         headers: {
           [name: string]: unknown;
         };
         content: {
+          /**
+           * @example {
+           *       "detail": "A user with this email already exists"
+           *     }
+           */
           "application/json": components["schemas"]["DetailError"];
         };
       };
@@ -2837,9 +3059,24 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
+          /**
+           * @example {
+           *       "detail": [
+           *         {
+           *           "loc": [
+           *             "body",
+           *             "token"
+           *           ],
+           *           "msg": "Field required",
+           *           "type": "missing"
+           *         }
+           *       ]
+           *     }
+           */
           "application/json": components["schemas"]["DetailError"];
         };
       };
+      500: components["responses"]["500InternalError"];
     };
   };
   getOrganization: {
@@ -2860,6 +3097,7 @@ export interface operations {
           "application/json": components["schemas"]["OrganizationResponse"];
         };
       };
+      401: components["responses"]["401Unauthorized"];
     };
   };
   getOrganizationRetention: {
@@ -2881,7 +3119,8 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
+      403: components["responses"]["403AdminRequired"];
+      500: components["responses"]["500InternalError"];
     };
   };
   updateOrganizationRetention: {
@@ -2893,6 +3132,11 @@ export interface operations {
     };
     requestBody: {
       content: {
+        /**
+         * @example {
+         *       "retention_months": 9
+         *     }
+         */
         "application/json": components["schemas"]["UpdateOrganizationRetention"];
       };
     };
@@ -2907,14 +3151,30 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
+      403: components["responses"]["403AdminWrite"];
       /** @description The request must contain at least one valid retention setting. */
       422: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          /**
+           * @example {
+           *       "detail": [
+           *         {
+           *           "loc": [
+           *             "body"
+           *           ],
+           *           "msg": "Value error, Provide at least one retention setting.",
+           *           "type": "value_error"
+           *         }
+           *       ]
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
       };
+      500: components["responses"]["500InternalError"];
     };
   };
   getLatestRetentionPurgeReport: {
@@ -2937,27 +3197,38 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
+      403: components["responses"]["403AdminRequired"];
       /** @description No scheduled report has been generated for the current organization. */
       404: {
         headers: {
           [name: string]: unknown;
         };
         content: {
+          /**
+           * @example {
+           *       "detail": "No retention purge report has been generated."
+           *     }
+           */
           "application/json": components["schemas"]["DetailError"];
         };
       };
+      500: components["responses"]["500InternalError"];
     };
   };
   listJobs: {
     parameters: {
       query?: {
+        /** @description Filter by the resource’s current status. */
         status?: "draft" | "open" | "paused" | "closed" | "archived";
         /** @description Case-insensitive substring match on title, department and location. */
         search?: string;
+        /** @description One-based page number. On grouped results, this applies to each group without an override. */
         page?: number;
+        /** @description Maximum number of items per page or per ranking group. */
         per_page?: number;
+        /** @description Field used for sorting. */
         sort_by?: "created_at" | "updated_at" | "title" | "status";
+        /** @description Sort direction. */
         sort_order?: "asc" | "desc";
       };
       header?: never;
@@ -2976,6 +3247,8 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
+      422: components["responses"]["422InvalidPage"];
+      500: components["responses"]["500InternalError"];
     };
   };
   createJob: {
@@ -2987,6 +3260,15 @@ export interface operations {
     };
     requestBody: {
       content: {
+        /**
+         * @example {
+         *       "title": "Backend Engineer",
+         *       "description": "Build Python APIs.",
+         *       "required_skills": [
+         *         "Python"
+         *       ]
+         *     }
+         */
         "application/json": components["schemas"]["CreateJobRequest"];
       };
     };
@@ -3001,7 +3283,31 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
+      403: components["responses"]["403RecruiterWrite"];
+      /** @description The path, query, or request body failed validation. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": [
+           *         {
+           *           "loc": [
+           *             "body",
+           *             "title"
+           *           ],
+           *           "msg": "Field required",
+           *           "type": "missing"
+           *         }
+           *       ]
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      500: components["responses"]["500InternalError"];
     };
   };
   getJob: {
@@ -3025,7 +3331,22 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      404: components["responses"]["404NotFound"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Job with ID '11111111-2222-4333-8444-000000000003' was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      422: components["responses"]["422InvalidResourceId"];
+      500: components["responses"]["500InternalError"];
     };
   };
   updateJob: {
@@ -3039,6 +3360,14 @@ export interface operations {
     };
     requestBody: {
       content: {
+        /**
+         * @example {
+         *       "required_skills": [
+         *         "Python",
+         *         "FastAPI"
+         *       ]
+         *     }
+         */
         "application/json": components["schemas"]["UpdateJobRequest"];
       };
     };
@@ -3053,8 +3382,44 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
-      404: components["responses"]["404NotFound"];
+      403: components["responses"]["403RecruiterWrite"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Job with ID '11111111-2222-4333-8444-000000000003' was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      /** @description The path, query, or request body failed validation. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": [
+           *         {
+           *           "loc": [
+           *             "body"
+           *           ],
+           *           "msg": "Value error, title cannot be null",
+           *           "type": "value_error"
+           *         }
+           *       ]
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      500: components["responses"]["500InternalError"];
     };
   };
   updateJobStatus: {
@@ -3068,6 +3433,11 @@ export interface operations {
     };
     requestBody: {
       content: {
+        /**
+         * @example {
+         *       "status": "open"
+         *     }
+         */
         "application/json": components["schemas"]["UpdateJobStatusRequest"];
       };
     };
@@ -3082,8 +3452,45 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
-      404: components["responses"]["404NotFound"];
+      403: components["responses"]["403RecruiterWrite"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Job with ID '11111111-2222-4333-8444-000000000003' was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      /** @description The path, query, or request body failed validation. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": [
+           *         {
+           *           "loc": [
+           *             "body",
+           *             "status"
+           *           ],
+           *           "msg": "Field required",
+           *           "type": "missing"
+           *         }
+           *       ]
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      500: components["responses"]["500InternalError"];
     };
   };
   archiveJob: {
@@ -3107,8 +3514,23 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
-      404: components["responses"]["404NotFound"];
+      403: components["responses"]["403RecruiterWrite"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Job with ID '11111111-2222-4333-8444-000000000003' was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      422: components["responses"]["422InvalidResourceId"];
+      500: components["responses"]["500InternalError"];
     };
   };
   getJobStages: {
@@ -3132,7 +3554,22 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      404: components["responses"]["404NotFound"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Job with ID '11111111-2222-4333-8444-000000000003' was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      422: components["responses"]["422InvalidResourceId"];
+      500: components["responses"]["500InternalError"];
     };
   };
   getRankedCandidates: {
@@ -3148,6 +3585,7 @@ export interface operations {
         required_skill?: string;
         /** @description Inclusive minimum years of experience from the score explanation. Unknown values are excluded. */
         min_experience_years?: number;
+        /** @description Field used for sorting. */
         sort_by?: "score" | "applied_at";
         /** @description Sort direction. Under score sorting, the review and unranked groups use newest applications first. */
         sort_order?: "asc" | "desc";
@@ -3159,6 +3597,7 @@ export interface operations {
         review_page?: number;
         /** @description Page for the unranked group. */
         unranked_page?: number;
+        /** @description Maximum number of items per page or per ranking group. */
         per_page?: number;
       };
       header?: never;
@@ -3186,24 +3625,24 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
+          /**
+           * @example {
+           *       "detail": "Job with ID '11111111-2222-4333-8444-000000000003' was not found."
+           *     }
+           */
           "application/json": components["schemas"]["DetailError"];
         };
       };
-      /** @description Invalid path or query parameter. */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["DetailError"];
-        };
-      };
+      422: components["responses"]["422InvalidPage"];
+      500: components["responses"]["500InternalError"];
     };
   };
   getJobShortlist: {
     parameters: {
       query?: {
+        /** @description One-based page number. On grouped results, this applies to each group without an override. */
         page?: number;
+        /** @description Maximum number of items per page or per ranking group. */
         per_page?: number;
       };
       header?: never;
@@ -3224,12 +3663,28 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      404: components["responses"]["404NotFound"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Job with ID '11111111-2222-4333-8444-000000000003' was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      422: components["responses"]["422InvalidPage"];
+      500: components["responses"]["500InternalError"];
     };
   };
   compareJobApplications: {
     parameters: {
       query: {
+        /** @description Two or three distinct application IDs from this job. Repeat the query parameter for each ID. */
         application_ids: string[];
       };
       header?: never;
@@ -3250,14 +3705,30 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      404: components["responses"]["404NotFound"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Job with ID '11111111-2222-4333-8444-000000000003' was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
       /** @description Supply two or three distinct application UUIDs */
       422: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["DetailError"];
+        };
       };
+      500: components["responses"]["500InternalError"];
     };
   };
   listCandidates: {
@@ -3265,9 +3736,13 @@ export interface operations {
       query?: {
         /** @description Case-insensitive substring match on name and email. */
         search?: string;
+        /** @description One-based page number. On grouped results, this applies to each group without an override. */
         page?: number;
+        /** @description Maximum number of items per page or per ranking group. */
         per_page?: number;
+        /** @description Field used for sorting. */
         sort_by?: "created_at" | "updated_at" | "full_name" | "email";
+        /** @description Sort direction. */
         sort_order?: "asc" | "desc";
       };
       header?: never;
@@ -3286,6 +3761,8 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
+      422: components["responses"]["422InvalidPage"];
+      500: components["responses"]["500InternalError"];
     };
   };
   createCandidate: {
@@ -3297,6 +3774,12 @@ export interface operations {
     };
     requestBody: {
       content: {
+        /**
+         * @example {
+         *       "full_name": "Jamie Example",
+         *       "email": "jamie@example.com"
+         *     }
+         */
         "application/json": components["schemas"]["CreateCandidateRequest"];
       };
     };
@@ -3311,14 +3794,41 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
+      403: components["responses"]["403RecruiterWrite"];
+      /** @description The path, query, or request body failed validation. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": [
+           *         {
+           *           "loc": [
+           *             "body",
+           *             "full_name"
+           *           ],
+           *           "msg": "Field required",
+           *           "type": "missing"
+           *         }
+           *       ]
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      500: components["responses"]["500InternalError"];
     };
   };
   listCandidatesDueForDeletion: {
     parameters: {
       query?: {
+        /** @description Days to look ahead for retention deadlines. Overdue candidates are included. */
         days?: number;
+        /** @description One-based page number. On grouped results, this applies to each group without an override. */
         page?: number;
+        /** @description Maximum number of items per page or per ranking group. */
         per_page?: number;
       };
       header?: never;
@@ -3337,7 +3847,9 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
+      403: components["responses"]["403AdminRequired"];
+      422: components["responses"]["422InvalidPage"];
+      500: components["responses"]["500InternalError"];
     };
   };
   bulkDeleteRetentionCandidates: {
@@ -3349,6 +3861,14 @@ export interface operations {
     };
     requestBody: {
       content: {
+        /**
+         * @example {
+         *       "candidate_ids": [
+         *         "11111111-2222-4333-8444-000000000004"
+         *       ],
+         *       "days": 30
+         *     }
+         */
         "application/json": components["schemas"]["BulkRetentionRequest"];
       };
     };
@@ -3363,16 +3883,60 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
-      404: components["responses"]["404NotFound"];
+      403: components["responses"]["403AdminWrite"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "A candidate was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
       /** @description A candidate is outside the retention review window */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          /**
+           * @example {
+           *       "detail": "A candidate is no longer due in the selected retention window."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      /** @description The path, query, or request body failed validation. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": [
+           *         {
+           *           "loc": [
+           *             "body",
+           *             "candidate_ids"
+           *           ],
+           *           "msg": "Field required",
+           *           "type": "missing"
+           *         }
+           *       ]
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
       };
       429: components["responses"]["429RateLimited"];
+      500: components["responses"]["500InternalError"];
       503: components["responses"]["503RateLimitUnavailable"];
     };
   };
@@ -3385,6 +3949,16 @@ export interface operations {
     };
     requestBody: {
       content: {
+        /**
+         * @example {
+         *       "candidate_ids": [
+         *         "11111111-2222-4333-8444-000000000004"
+         *       ],
+         *       "days": 30,
+         *       "retain_until": "2027-03-01T10:00:00Z",
+         *       "basis": "Candidate requested retention for an upcoming role"
+         *     }
+         */
         "application/json": components["schemas"]["BulkRetentionExtensionRequest"];
       };
     };
@@ -3399,15 +3973,45 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
-      404: components["responses"]["404NotFound"];
+      403: components["responses"]["403AdminWrite"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "A candidate was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
       /** @description A candidate is outside the window or the extension does not move their deadline later with a fresh basis */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          /**
+           * @example {
+           *       "detail": "The extension must move every selected deadline later."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
       };
+      /** @description The path, query, or request body failed validation. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      500: components["responses"]["500InternalError"];
     };
   };
   getCandidate: {
@@ -3431,7 +4035,22 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      404: components["responses"]["404NotFound"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Candidate with ID '11111111-2222-4333-8444-000000000004' was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      422: components["responses"]["422InvalidResourceId"];
+      500: components["responses"]["500InternalError"];
     };
   };
   hardDeleteCandidate: {
@@ -3464,9 +4083,24 @@ export interface operations {
         content?: never;
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
-      404: components["responses"]["404NotFound"];
+      403: components["responses"]["403AdminWrite"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Candidate was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      422: components["responses"]["422InvalidResourceId"];
       429: components["responses"]["429RateLimited"];
+      500: components["responses"]["500InternalError"];
       503: components["responses"]["503RateLimitUnavailable"];
     };
   };
@@ -3481,6 +4115,11 @@ export interface operations {
     };
     requestBody: {
       content: {
+        /**
+         * @example {
+         *       "location": "Bucharest"
+         *     }
+         */
         "application/json": components["schemas"]["UpdateCandidateRequest"];
       };
     };
@@ -3495,8 +4134,44 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
-      404: components["responses"]["404NotFound"];
+      403: components["responses"]["403RecruiterWrite"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Candidate with ID '11111111-2222-4333-8444-000000000004' was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      /** @description The path, query, or request body failed validation. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": [
+           *         {
+           *           "loc": [
+           *             "body"
+           *           ],
+           *           "msg": "Value error, full_name cannot be null",
+           *           "type": "value_error"
+           *         }
+           *       ]
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      500: components["responses"]["500InternalError"];
     };
   };
   exportCandidate: {
@@ -3522,15 +4197,31 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
-      404: components["responses"]["404NotFound"];
+      403: components["responses"]["403AdminRequired"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Candidate was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      422: components["responses"]["422InvalidResourceId"];
       429: components["responses"]["429RateLimited"];
+      500: components["responses"]["500InternalError"];
       503: components["responses"]["503RateLimitUnavailable"];
     };
   };
   listSimilarCandidates: {
     parameters: {
       query?: {
+        /** @description Maximum number of similar candidates to return. */
         limit?: number;
       };
       header?: never;
@@ -3552,7 +4243,22 @@ export interface operations {
       };
       401: components["responses"]["401Unauthorized"];
       403: components["responses"]["403Forbidden"];
-      404: components["responses"]["404NotFound"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Candidate with ID '11111111-2222-4333-8444-000000000004' was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      422: components["responses"]["422InvalidResourceId"];
+      500: components["responses"]["500InternalError"];
     };
   };
   getCandidateDeletionStatus: {
@@ -3576,8 +4282,23 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
-      404: components["responses"]["404NotFound"];
+      403: components["responses"]["403AdminRequired"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Candidate deletion was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      422: components["responses"]["422InvalidResourceId"];
+      500: components["responses"]["500InternalError"];
     };
   };
   updateCandidateParsedProfile: {
@@ -3593,15 +4314,7 @@ export interface operations {
       content: {
         /**
          * @example {
-         *       "contact": {
-         *         "name": "Jane Smith"
-         *       },
-         *       "skills": [
-         *         {
-         *           "raw": "Docker",
-         *           "normalized": "Docker"
-         *         }
-         *       ]
+         *       "headline": "Backend Engineer"
          *     }
          */
         "application/json": components["schemas"]["ParsedProfilePatch"];
@@ -3618,14 +4331,32 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
-      404: components["responses"]["404NotFound"];
+      403: components["responses"]["403RecruiterWrite"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Candidate with ID '11111111-2222-4333-8444-000000000004' was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
       /** @description Profile not ready for correction */
       409: {
         headers: {
           [name: string]: unknown;
         };
         content: {
+          /**
+           * @example {
+           *       "detail": "The candidate does not have a valid parsed profile yet."
+           *     }
+           */
           "application/json": components["schemas"]["DetailError"];
         };
       };
@@ -3635,9 +4366,25 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
+          /**
+           * @example {
+           *       "detail": [
+           *         {
+           *           "loc": [
+           *             "body",
+           *             "contact",
+           *             "email"
+           *           ],
+           *           "msg": "Value error, email cannot be null",
+           *           "type": "value_error"
+           *         }
+           *       ]
+           *     }
+           */
           "application/json": components["schemas"]["DetailError"];
         };
       };
+      500: components["responses"]["500InternalError"];
     };
   };
   listCandidateCvDocuments: {
@@ -3661,7 +4408,22 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      404: components["responses"]["404NotFound"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Candidate with ID '11111111-2222-4333-8444-000000000004' was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      422: components["responses"]["422InvalidResourceId"];
+      500: components["responses"]["500InternalError"];
     };
   };
   uploadCandidateCV: {
@@ -3675,6 +4437,11 @@ export interface operations {
     };
     requestBody: {
       content: {
+        /**
+         * @example {
+         *       "file": "(binary PDF data)"
+         *     }
+         */
         "multipart/form-data": {
           /**
            * Format: binary
@@ -3685,7 +4452,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description CV stored and queued */
+      /** @description PDF stored and its processing status returned */
       201: {
         headers: {
           [name: string]: unknown;
@@ -3694,9 +4461,50 @@ export interface operations {
           "application/json": components["schemas"]["CvDocumentResponse"];
         };
       };
+      /** @description Malformed multipart request or invalid Content-Length. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Invalid content length."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
-      404: components["responses"]["404NotFound"];
+      403: components["responses"]["403RecruiterWrite"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Candidate with ID '11111111-2222-4333-8444-000000000004' was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      /** @description The upload did not finish within the request deadline. */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "CV upload took too long."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
       /** @description The file exceeds the per-file size limit or the organization's remaining CV storage quota. */
       413: {
         headers: {
@@ -3706,16 +4514,45 @@ export interface operations {
           "application/json": components["schemas"]["DetailError"];
         };
       };
-      /** @description The file content is not a PDF */
+      /** @description The uploaded content is not a PDF. */
       415: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["ErrorEnvelope"];
+          /**
+           * @example {
+           *       "detail": "Only PDF files are accepted."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      /** @description The path, query, or request body failed validation. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": [
+           *         {
+           *           "loc": [
+           *             "body",
+           *             "file"
+           *           ],
+           *           "msg": "Field required",
+           *           "type": "missing"
+           *         }
+           *       ]
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
         };
       };
       429: components["responses"]["429RateLimited"];
+      500: components["responses"]["500InternalError"];
       503: components["responses"]["503RateLimitUnavailable"];
     };
   };
@@ -3741,7 +4578,22 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      404: components["responses"]["404NotFound"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "CV document with ID '11111111-2222-4333-8444-000000000009' was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      422: components["responses"]["422InvalidResourceId"];
+      500: components["responses"]["500InternalError"];
     };
   };
   retryCandidateCvExtraction: {
@@ -3766,9 +4618,37 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
-      404: components["responses"]["404NotFound"];
-      409: components["responses"]["409Conflict"];
+      403: components["responses"]["403RecruiterWrite"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "CV document with ID '11111111-2222-4333-8444-000000000009' was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      /** @description The CV status is outside the retryable failed, queued, or extracting states. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "A CV document with status 'parsed' cannot be retried."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      422: components["responses"]["422InvalidResourceId"];
+      500: components["responses"]["500InternalError"];
     };
   };
   downloadCandidateCV: {
@@ -3786,6 +4666,11 @@ export interface operations {
       /** @description The PDF file, sent as an attachment */
       200: {
         headers: {
+          /**
+           * @description Attachment with the escaped original filename.
+           * @example attachment; filename*=UTF-8''resume.pdf
+           */
+          "Content-Disposition"?: string;
           [name: string]: unknown;
         };
         content: {
@@ -3793,17 +4678,38 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      404: components["responses"]["404NotFound"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "CV document with ID '11111111-2222-4333-8444-000000000009' was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      422: components["responses"]["422InvalidResourceId"];
+      500: components["responses"]["500InternalError"];
     };
   };
   listApplications: {
     parameters: {
       query?: {
+        /** @description Filter by exact job UUID. */
         job_id?: string;
+        /** @description Filter by exact candidate UUID. */
         candidate_id?: string;
+        /** @description Filter by exact pipeline-stage UUID. */
         stage_id?: string;
+        /** @description Filter by the resource’s current status. */
         status?: "active" | "hired" | "rejected" | "withdrawn";
+        /** @description One-based page number. On grouped results, this applies to each group without an override. */
         page?: number;
+        /** @description Maximum number of items per page or per ranking group. */
         per_page?: number;
       };
       header?: never;
@@ -3822,6 +4728,8 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
+      422: components["responses"]["422InvalidPage"];
+      500: components["responses"]["500InternalError"];
     };
   };
   createApplication: {
@@ -3833,6 +4741,12 @@ export interface operations {
     };
     requestBody: {
       content: {
+        /**
+         * @example {
+         *       "job_id": "11111111-2222-4333-8444-000000000003",
+         *       "candidate_id": "11111111-2222-4333-8444-000000000004"
+         *     }
+         */
         "application/json": components["schemas"]["CreateApplicationRequest"];
       };
     };
@@ -3847,9 +4761,59 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
-      404: components["responses"]["404NotFound"];
-      409: components["responses"]["409Conflict"];
+      403: components["responses"]["403RecruiterWrite"];
+      /** @description The job or candidate is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Candidate with ID '11111111-2222-4333-8444-000000000004' was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      /** @description The application already exists, the job is closed or archived, or no stages are configured. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "This candidate already has an application for this job."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      /** @description The path, query, or request body failed validation. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": [
+           *         {
+           *           "loc": [
+           *             "body",
+           *             "job_id"
+           *           ],
+           *           "msg": "Field required",
+           *           "type": "missing"
+           *         }
+           *       ]
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      500: components["responses"]["500InternalError"];
     };
   };
   getApplication: {
@@ -3873,7 +4837,22 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      404: components["responses"]["404NotFound"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Application with ID '11111111-2222-4333-8444-000000000005' was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      422: components["responses"]["422InvalidResourceId"];
+      500: components["responses"]["500InternalError"];
     };
   };
   updateHumanOnlyAssessment: {
@@ -3887,6 +4866,11 @@ export interface operations {
     };
     requestBody: {
       content: {
+        /**
+         * @example {
+         *       "human_only_assessment": true
+         *     }
+         */
         "application/json": components["schemas"]["UpdateHumanOnlyAssessmentRequest"];
       };
     };
@@ -3901,15 +4885,45 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
-      404: components["responses"]["404NotFound"];
+      403: components["responses"]["403RecruiterWrite"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Application with ID '11111111-2222-4333-8444-000000000005' was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
       /** @description Supply a boolean flag. Recorder and timestamp are server-managed. */
       422: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          /**
+           * @example {
+           *       "detail": [
+           *         {
+           *           "loc": [
+           *             "body",
+           *             "human_only_assessment"
+           *           ],
+           *           "msg": "Field required",
+           *           "type": "missing"
+           *         }
+           *       ]
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
       };
+      500: components["responses"]["500InternalError"];
     };
   };
   getApplicationHistory: {
@@ -3933,7 +4947,22 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      404: components["responses"]["404NotFound"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Application with ID '11111111-2222-4333-8444-000000000005' was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      422: components["responses"]["422InvalidResourceId"];
+      500: components["responses"]["500InternalError"];
     };
   };
   listRejectionReasons: {
@@ -3955,6 +4984,7 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
+      500: components["responses"]["500InternalError"];
     };
   };
   updateApplicationStage: {
@@ -3968,6 +4998,12 @@ export interface operations {
     };
     requestBody: {
       content: {
+        /**
+         * @example {
+         *       "stage_id": "11111111-2222-4333-8444-000000000008",
+         *       "reason": "relevant_experience"
+         *     }
+         */
         "application/json": components["schemas"]["UpdateStageRequest"];
       };
     };
@@ -3982,14 +5018,32 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
-      404: components["responses"]["404NotFound"];
+      403: components["responses"]["403RecruiterWrite"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Application with ID '11111111-2222-4333-8444-000000000005' was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
       /** @description The current application stage or status does not permit this move. */
       409: {
         headers: {
           [name: string]: unknown;
         };
         content: {
+          /**
+           * @example {
+           *       "detail": "Cannot move an application from Rejected (rejected)."
+           *     }
+           */
           "application/json": components["schemas"]["DetailError"];
         };
       };
@@ -4002,6 +5056,7 @@ export interface operations {
           "application/json": components["schemas"]["DetailError"];
         };
       };
+      500: components["responses"]["500InternalError"];
     };
   };
   patchApplicationStage: {
@@ -4015,6 +5070,12 @@ export interface operations {
     };
     requestBody: {
       content: {
+        /**
+         * @example {
+         *       "stage_id": "11111111-2222-4333-8444-000000000008",
+         *       "reason": "relevant_experience"
+         *     }
+         */
         "application/json": components["schemas"]["UpdateStageRequest"];
       };
     };
@@ -4029,22 +5090,45 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
-      404: components["responses"]["404NotFound"];
+      403: components["responses"]["403RecruiterWrite"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Application with ID '11111111-2222-4333-8444-000000000005' was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
       /** @description The current application stage or status does not permit this move. */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          /**
+           * @example {
+           *       "detail": "Cannot move an application from Rejected (rejected)."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
       };
       /** @description Invalid request or missing or unknown rejection reason code. */
       422: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["DetailError"];
+        };
       };
+      500: components["responses"]["500InternalError"];
     };
   };
   getApplicationScore: {
@@ -4068,22 +5152,30 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      404: components["responses"]["404NotFound"];
-      /** @description Invalid application ID. */
-      422: {
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
         headers: {
           [name: string]: unknown;
         };
         content: {
+          /**
+           * @example {
+           *       "detail": "Application with ID '11111111-2222-4333-8444-000000000005' was not found."
+           *     }
+           */
           "application/json": components["schemas"]["DetailError"];
         };
       };
+      422: components["responses"]["422InvalidResourceId"];
+      500: components["responses"]["500InternalError"];
     };
   };
   exportDecisionEvents: {
     parameters: {
       query?: {
+        /** @description One-based page number. On grouped results, this applies to each group without an override. */
         page?: number;
+        /** @description Maximum number of items per page or per ranking group. */
         per_page?: number;
       };
       header?: never;
@@ -4103,15 +5195,19 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
+      403: components["responses"]["403AdminRequired"];
+      422: components["responses"]["422InvalidPage"];
       429: components["responses"]["429RateLimited"];
+      500: components["responses"]["500InternalError"];
       503: components["responses"]["503RateLimitUnavailable"];
     };
   };
   listFairnessReports: {
     parameters: {
       query?: {
+        /** @description One-based page number. On grouped results, this applies to each group without an override. */
         page?: number;
+        /** @description Maximum number of items per page or per ranking group. */
         per_page?: number;
       };
       header?: never;
@@ -4130,7 +5226,9 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
+      403: components["responses"]["403AdminRequired"];
+      422: components["responses"]["422InvalidPage"];
+      500: components["responses"]["500InternalError"];
     };
   };
   getLatestFairnessReport: {
@@ -4152,8 +5250,22 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
-      404: components["responses"]["404NotFound"];
+      403: components["responses"]["403AdminRequired"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "No fairness report has been imported."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
+      500: components["responses"]["500InternalError"];
     };
   };
   listScorerModels: {
@@ -4175,7 +5287,8 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
+      403: components["responses"]["403AdminRequired"];
+      500: components["responses"]["500InternalError"];
     };
   };
   getActiveScorerModel: {
@@ -4197,6 +5310,7 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
+      500: components["responses"]["500InternalError"];
     };
   };
   activateScorerModel: {
@@ -4208,6 +5322,11 @@ export interface operations {
     };
     requestBody: {
       content: {
+        /**
+         * @example {
+         *       "version": "hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952"
+         *     }
+         */
         "application/json": {
           version: string;
         };
@@ -4227,22 +5346,59 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
-      404: components["responses"]["404NotFound"];
+      403: components["responses"]["403AdminWrite"];
+      /** @description The resource is missing or outside the caller’s visible scope. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          /**
+           * @example {
+           *       "detail": "Scorer model was not found."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
+      };
       /** @description The selected model cannot be loaded by this deployment. */
       409: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          /**
+           * @example {
+           *       "detail": "Scorer model is unavailable in this deployment."
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
       };
       /** @description Invalid activation request. */
       422: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          /**
+           * @example {
+           *       "detail": [
+           *         {
+           *           "loc": [
+           *             "body",
+           *             "version"
+           *           ],
+           *           "msg": "Field required",
+           *           "type": "missing"
+           *         }
+           *       ]
+           *     }
+           */
+          "application/json": components["schemas"]["DetailError"];
+        };
       };
+      500: components["responses"]["500InternalError"];
     };
   };
   getScorerEvaluation: {
@@ -4266,6 +5422,7 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
+      500: components["responses"]["500InternalError"];
     };
   };
   listAuditEvents: {
@@ -4280,7 +5437,9 @@ export interface operations {
         from_date?: components["parameters"]["AuditFromDate"];
         /** @description Inclusive upper bound. Calendar dates include the whole UTC day. */
         to_date?: components["parameters"]["AuditToDate"];
+        /** @description One-based page number. On grouped results, this applies to each group without an override. */
         page?: number;
+        /** @description Maximum number of audit records per page. */
         size?: number;
       };
       header?: never;
@@ -4299,14 +5458,17 @@ export interface operations {
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
+      403: components["responses"]["403AdminRequired"];
       /** @description Invalid filter, date range, or pagination parameter. */
       422: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["DetailError"];
+        };
       };
+      500: components["responses"]["500InternalError"];
     };
   };
   exportAuditEvents: {
@@ -4336,19 +5498,26 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
+          /**
+           * @example id,org_id,user_id,action,target_entity,target_id,details,ip_address,user_agent,created_at
+           *     11111111-2222-4333-8444-000000000011,11111111-2222-4333-8444-000000000001,11111111-2222-4333-8444-000000000002,move_application_stage,application,11111111-2222-4333-8444-000000000005,"{""has_reason"":false}",192.0.2.10,Example client,2026-12-01T10:30:00Z
+           */
           "text/csv": string;
         };
       };
       401: components["responses"]["401Unauthorized"];
-      403: components["responses"]["403Forbidden"];
+      403: components["responses"]["403AdminRequired"];
       /** @description Invalid filter or date range. */
       422: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["DetailError"];
+        };
       };
       429: components["responses"]["429RateLimited"];
+      500: components["responses"]["500InternalError"];
       503: components["responses"]["503RateLimitUnavailable"];
     };
   };
