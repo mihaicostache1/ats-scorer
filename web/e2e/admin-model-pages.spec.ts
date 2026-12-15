@@ -34,3 +34,27 @@ test("an admin sees the fairness reports in the default demo", async ({ page }) 
   await expect(page.getByRole("region", { name: "Compare model versions" })).toBeVisible();
   await expect(page.getByLabel("Report", { exact: true })).toBeVisible();
 });
+
+test("the model-switch dialog fits a 320px screen, version strings included", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await signIn(page, "admin@demo.com", "/how-scoring-works");
+  await page.getByLabel("Scoring model").selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Switch model…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Switch the active scoring model?" });
+  await expect(dialog).toBeVisible();
+  // Nothing inside the dialog is wider than the dialog, and both buttons are on screen.
+  const clipped = await dialog.evaluate((el) => ({
+    scroll: el.scrollWidth,
+    client: el.clientWidth,
+    overflowing: [...el.querySelectorAll("*")].filter(
+      (child) => child.getBoundingClientRect().right > el.getBoundingClientRect().right + 1
+    ).length,
+  }));
+  expect(clipped.scroll).toBeLessThanOrEqual(clipped.client + 1);
+  expect(clipped.overflowing).toBe(0);
+  for (const name of ["Cancel", "Switch and rescore"]) {
+    const box = await dialog.getByRole("button", { name }).boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+  }
+});

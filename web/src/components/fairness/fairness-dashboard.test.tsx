@@ -289,9 +289,12 @@ describe("Fairness dashboard (F-23)", () => {
       ).toBeGreaterThan(0);
       expect(panel("Impact ratios")).toHaveTextContent("The dashed line is the 0.90 yardstick");
       expect(panel("Report details")).toHaveTextContent("0.90 impact ratio");
-      expect(panel("What this report shows and does not show")).toHaveTextContent(
-        "The 0.90 four-fifths line"
-      );
+      // The federal benchmark stays 0.80; the report's own 0.90 is named as its own line.
+      const explanation = panel("What this report shows and does not show");
+      expect(explanation).toHaveTextContent("benchmark is 0.80");
+      expect(explanation).toHaveTextContent("29 CFR § 1607.4(d)");
+      expect(explanation).toHaveTextContent("This report used its own line, 0.90");
+      expect(explanation).not.toHaveTextContent("0.90 four-fifths");
       expect(panel("Shortlist rates by group")).toHaveTextContent("below 0.90");
       const table = within(panel("Shortlist rates by group")).getByRole("table", {
         name: "Shortlist rate by gender: data",
@@ -311,6 +314,9 @@ describe("Fairness dashboard (F-23)", () => {
       expect(row.querySelector('[data-standing="above"]')).toHaveTextContent("At or above 0.80");
       expect(row.querySelector('[data-standing="below"]')).toBeNull();
       expect(panel("Impact ratios")).toHaveTextContent("The dashed line is the 0.80 yardstick");
+      expect(panel("What this report shows and does not show")).not.toHaveTextContent(
+        "used its own line"
+      );
       const table = within(panel("Shortlist rates by group")).getByRole("table", {
         name: "Shortlist rate by gender: data",
         hidden: true,
