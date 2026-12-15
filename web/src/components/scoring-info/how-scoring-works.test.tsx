@@ -75,8 +75,55 @@ describe("HowScoringWorks", () => {
   it("does not report the redaction-off failure as a production failure", async () => {
     render(<HowScoringWorks />);
     expect(
-      await screen.findByText(/With redaction on, as in production, every grouping stayed above/)
+      await screen.findByText(
+        /With redaction on, as in production, no group in the two groupings checked fell below/
+      )
     ).toBeInTheDocument();
+  });
+
+  it("limits the fairness claims to the signals the experiment tested", async () => {
+    const { container } = render(<HowScoringWorks />);
+    await screen.findByRole("heading", { name: "How well it was tested" });
+    const scope = container.querySelector("[data-fairness-scope]")!;
+    expect(scope).toHaveTextContent("gender and age band");
+    expect(scope).toHaveTextContent("names, pronouns, graduation years");
+    expect(scope).toHaveTextContent("affinity-group line");
+    expect(scope).toHaveTextContent("schools, employers");
+    expect(scope).toHaveTextContent("held equal");
+    expect(scope).toHaveTextContent("other protected traits");
+
+    // The kept proxies are not all "measured": only the affinity line was varied.
+    const kept = screen.getByRole("region", { name: "What is left out" });
+    expect(kept).toHaveTextContent("varied only the affinity-group line");
+    expect(kept).not.toHaveTextContent("and measured");
+    expect(kept).not.toHaveTextContent("never sees");
+    expect(kept).toHaveTextContent("some of it can slip through");
+  });
+
+  it("says the weights and bands belong to the version in use when they match", async () => {
+    const { container } = render(<HowScoringWorks />);
+    await screen.findByRole("heading", { name: "What a score is made of" });
+    expect(container.querySelector('[data-model-scope="evaluated"]')).toBeNull();
+    const factors = screen.getByRole("region", { name: "What a score is made of" });
+    expect(factors).toHaveTextContent(`Describes ${ACTIVE_VERSION}, the version in use.`);
+  });
+
+  it("labels the weights, bands, inputs and measurements as the evaluated model's when versions differ", async () => {
+    getActiveScorerModel.mockResolvedValue(ok({ ...ACTIVE, version: "hybrid-9.9.9" }));
+    const { container } = render(<HowScoringWorks />);
+    await screen.findByRole("heading", { name: "What a score is made of" });
+    const notes = container.querySelectorAll('[data-model-scope="evaluated"]');
+    expect(notes).toHaveLength(3);
+    for (const name of ["What a score is made of", "What is left out", "How well it was tested"]) {
+      const section = screen.getByRole("region", { name });
+      const note = section.querySelector('[data-model-scope="evaluated"]')!;
+      expect(note).toHaveTextContent("Evaluated model, not the one in use");
+      expect(note).toHaveTextContent(ACTIVE_VERSION);
+      expect(note).toHaveTextContent("hybrid-9.9.9");
+    }
+    // The weights and bands are still shown, next to that label.
+    const factors = screen.getByRole("region", { name: "What a score is made of" });
+    expect(within(factors).getByRole("meter", { name: "Skills match weight" })).toBeInTheDocument();
   });
 
   it("says when the evaluation was measured on a different version", async () => {
@@ -92,6 +139,39 @@ describe("HowScoringWorks", () => {
     getScorerEvaluation.mockResolvedValue(ok({ card: "model_card", schema_version: "9.0" }));
     render(<HowScoringWorks />);
     expect(await screen.findByText("The evaluation summary isn't available")).toBeInTheDocument();
+  });
+
+  it("keeps the admin model switcher when the evaluation endpoint fails", async () => {
+    session.role = "admin";
+    getScorerEvaluation.mockResolvedValue({
+      error: { detail: "boom" },
+      response: { status: 500 },
+    });
+    render(<HowScoringWorks />);
+    expect(await screen.findByText("Couldn't load the evaluation summary")).toBeInTheDocument();
+    // The model in use is still shown, and the switcher still works.
+    expect(screen.getByRole("heading", { name: "The model in use" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "What a score is made of" })).toBeNull();
+    expect(
+      await screen.findByRole("heading", { name: "Switch the active model" })
+    ).toBeInTheDocument();
+    expect(await screen.findByLabelText("Scoring model")).toBeInTheDocument();
+  });
+
+  it("keeps the admin model switcher when the active model can't be read either", async () => {
+    session.role = "admin";
+    getActiveScorerModel.mockResolvedValue({ error: { detail: "x" }, response: { status: 500 } });
+    getScorerEvaluation.mockResolvedValue({ error: { detail: "x" }, response: { status: 500 } });
+    render(<HowScoringWorks />);
+    expect(await screen.findByText("Couldn't load the scoring information")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Scoring model")).toBeInTheDocument();
+  });
+
+  it("does not offer the switcher to a recruiter when the evaluation fails", async () => {
+    getScorerEvaluation.mockResolvedValue({ error: { detail: "x" }, response: { status: 500 } });
+    render(<HowScoringWorks />);
+    expect(await screen.findByText("Couldn't load the evaluation summary")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Switch the active model" })).toBeNull();
   });
 
   it("shows an error with a way to retry when the API fails", async () => {
