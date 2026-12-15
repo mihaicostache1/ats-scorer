@@ -89,9 +89,13 @@ function SwitcherPanel({ onSwitched }: { onSwitched: () => void }) {
               <ShieldCheck className="size-4" aria-hidden="true" />
               Switch model…
             </Button>
+            {/* The version string is ~46 characters: let the badge wrap rather than push the page wide. */}
             {active && (
-              <Badge variant="info">
-                Active: <span className="font-mono">{active.version}</span>
+              <Badge
+                variant="info"
+                className="h-auto min-h-[22px] max-w-full py-1 leading-snug whitespace-normal"
+              >
+                Active: <span className="font-mono break-all">{active.version}</span>
               </Badge>
             )}
           </div>
