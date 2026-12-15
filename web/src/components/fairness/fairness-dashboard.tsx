@@ -314,7 +314,11 @@ const doesNotShow = (threshold: number | null) => [
   `Real groups differ in more than wording: ${HELD_EQUAL} are all held equal here on purpose.`,
   `Only the listed signals, with ${TESTED_GROUPS}. No other protected trait, no other language and no non-binary candidates are tested.`,
   "Small groups give noisy ratios. The 95% interval covers the choice of jobs only, not the choice of profiles or signals.",
-  `The ${threshold === null ? "" : `${formatRatio(threshold)} `}four-fifths line is a yardstick from US employment guidance. It is not a legal test in the EU and sets no pass mark under NYC Local Law 144, which needs an independent audit.`,
+  `The four-fifths rule's benchmark is 0.80, from US employment guidance (29 CFR § 1607.4(d)).${
+    threshold === null || threshold === 0.8
+      ? ""
+      : ` This report used its own line, ${formatRatio(threshold)}, so a group can sit above one and below the other.`
+  } It is a yardstick, not a legal test in the EU, and it sets no pass mark under NYC Local Law 144, which needs an independent audit.`,
   "A top-of-the-list shortlist is a simplification: recruiters may read further down, filter or use the score bands.",
 ];
 
