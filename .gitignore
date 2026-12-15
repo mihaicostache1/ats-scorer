@@ -7,3 +7,7 @@ node_modules/
 api/storage/
 # Downloaded embedding model (python -m ats_scoring.embeddings download)
 ml/models/
+
+# Private recovery data
+deletion-ledger/
+*.dump

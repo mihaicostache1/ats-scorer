@@ -65,6 +65,7 @@ services:
       FORWARDED_ALLOW_IPS: "*"
     volumes:
       - cvdata:/data/storage
+      - ledger:/app/api/deletion-ledger
     depends_on:
       postgres:
         condition: service_healthy
@@ -90,6 +91,7 @@ services:
       <<: *app-env
     volumes:
       - cvdata:/data/storage
+      - ledger:/app/api/deletion-ledger
     depends_on:
       api:
         condition: service_healthy # the API has applied the migrations
@@ -142,5 +144,6 @@ volumes:
   pgdata:
   redisdata:
   cvdata:
+  ledger:
   caddy_data:
   caddy_config:

@@ -133,6 +133,7 @@ async def test_retention_uses_last_terminal_application_and_calendar_months(
 
 
 async def test_bulk_actions_validate_then_use_b21_cleanup(
+    deleted_ids: Callable[[], set[uuid.UUID]],
     async_client: AsyncClient,
     committed_db: Session,
     create_user: Callable[..., User],
@@ -201,6 +202,7 @@ async def test_bulk_actions_validate_then_use_b21_cleanup(
         assert before["candidate_id"] == after["candidate_id"]
         assert before["cleanup"]["id"] == after["cleanup"]["id"]
         assert before["cleanup"]["status"] == after["cleanup"]["status"]
+    assert deleted_ids() == {first.id, second.id}
     assert set(committed_db.scalars(select(Candidate.id))) == {active.id, foreign.id}
     assert committed_db.query(CandidateRetentionExtension).count() == 0
     assert committed_db.query(AuditEvent).filter_by(action="delete_candidate").count() == 2
@@ -475,6 +477,7 @@ async def test_scheduled_deletion_requires_admin_opt_in_and_uses_b21_receipts(
 
 
 async def test_failed_organization_rolls_back_midway_and_retry_preserves_other_reports(
+    deleted_ids: Callable[[], set[uuid.UUID]],
     async_client: AsyncClient,
     committed_db: Session,
     create_user: Callable[..., User],
@@ -509,6 +512,7 @@ async def test_failed_organization_rolls_back_midway_and_retry_preserves_other_r
         patch.setattr(retention_purge, "request_candidate_deletion", error_after_second)
         with pytest.raises(Retry):
             await retention_purge.run_retention_purge(ctx)
+    assert deleted_ids() == set()
     assert set(attempted) == candidate_ids
     assert set(committed_db.scalars(select(Candidate.id))) == candidate_ids
     assert committed_db.query(AuditEvent).filter_by(action="delete_candidate").count() == 0
@@ -521,6 +525,7 @@ async def test_failed_organization_rolls_back_midway_and_retry_preserves_other_r
     assert committed_db.query(Candidate).count() == 0
     assert committed_db.query(AuditEvent).filter_by(action="delete_candidate").count() == 2
     summaries = committed_db.query(AuditEvent).filter_by(action="run_retention_purge").all()
+    assert deleted_ids() == candidate_ids
     assert len(summaries) == 2 and sum(event.details["deleted_count"] for event in summaries) == 2
     assert committed_db.query(RetentionPurgeReport).count() == 2
 

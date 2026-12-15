@@ -50,6 +50,7 @@ for that role. The API and worker check the runtime login on startup.
 - Web: `npm run dev` (from the web folder)
 - Web tests: `npm test` and `npm run test:e2e` (from the web folder). See [web/README.md](../web/README.md#testing).
 
+The [backup test](backup-restore.md) requires PostgreSQL 17 client tools on PATH and a test login with CREATEDB.
 API tests use PostgreSQL and Redis. Start both services, then run `pytest -q` from `api/`
 with `DATABASE_URL` pointing to a disposable database and `REDIS_URL` pointing to Redis.
 The Compose worker listens on Redis database 0. If the hiring-flow test uses that database,

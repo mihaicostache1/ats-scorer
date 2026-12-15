@@ -79,6 +79,19 @@ jobs:
       - name: Mypy
         run: mypy app
 
+      # Use the service's matching PG17 clients even on runners with older pg_dump.
+      - name: Set up dump and restore clients
+        run: |
+          mkdir -p "$RUNNER_TEMP/pg-bin"
+          for tool in pg_dump pg_restore; do
+            cat > "$RUNNER_TEMP/pg-bin/$tool" <<EOF
+          #!/bin/sh
+          exec docker exec -i -e PGUSER -e PGPASSWORD ${{ job.services.postgres.id }} $tool "\$@"
+          EOF
+            chmod +x "$RUNNER_TEMP/pg-bin/$tool"
+          done
+          echo "$RUNNER_TEMP/pg-bin" >> "$GITHUB_PATH"
+
       - name: Pytest
         run: pytest -q --ignore=tests/test_hiring_flow.py
 

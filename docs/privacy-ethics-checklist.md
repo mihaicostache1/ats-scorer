@@ -47,7 +47,7 @@ Drafted with AI assistance from public sources and not independently verified. C
   - Scheduled deletion is opt-in (dry-run by default), and candidates with no closed application are never due (risks O1, O2). The 6 months must still be confirmed against local rules per deployment
 - [x] Deletion removes the candidate row, CV files, parsed data, embeddings, scores and cached copies. Audit events keep only an ID (US-17). B-21, against the L-22 test plan
 - [ ] Backup and log expiry is documented, and logs never contain CV text
-  - Logs never contain CV text: tested in B-21. Backup and log expiry, and a restore runbook, are not documented yet (risk O3)
+  - Logs never contain CV text: tested in B-21. [Self-managed backup expiry and restore procedure](backup-restore.md). Verify provider and log expiry per deployment (risk O3)
   - **Review (L-34): not ticked.** Owner: ML/DevOps lead (provider retention, runbook that re-applies deletions), backend developer (log retention setting). Risk **O3, blocks real use**.
 - [x] Deletion is tested end to end, including the vector column and file storage. `test_delete_candidate` with a leak sweep over every text column (B-21)
   - Every place candidate data can live, and the test for each: [candidate-deletion-test-plan.md](candidate-deletion-test-plan.md) (L-22, implemented in B-21)
