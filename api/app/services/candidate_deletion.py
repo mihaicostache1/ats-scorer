@@ -18,6 +18,7 @@ from app.models.consent_record import ConsentRecord
 from app.models.cv_document import CvDocument
 from app.schemas.candidate import DeletionStatus
 from app.services.audit_service import log_audit_event
+from app.services.deletion_ledger import record_deletion
 from app.services.storage import Storage, get_storage
 
 # After reaching the last interval, the worker continues to retry hourly.
@@ -80,6 +81,7 @@ def request_candidate_deletion(
         next_attempt_at=datetime.now(UTC) if keys else None,
     )
     db.add(receipt)
+    record_deletion(db, candidate_id)
 
     # The consent FK detaches the candidate. Retain its hash and consent history.
     db.execute(

@@ -154,6 +154,7 @@ class Settings(BaseSettings):
         return value
 
     # File storage (local disk in development). Must not be a publicly served directory.
+    DELETION_LEDGER_DIR: str = "deletion-ledger"
     STORAGE_LOCAL_DIR: str = Field(default="storage", alias="STORAGE_LOCAL_DIR")
     MAX_CV_SIZE_BYTES: int = Field(default=10 * 1024 * 1024, gt=0)
     CV_UPLOAD_TIMEOUT_SECONDS: float = Field(default=30, gt=0)
