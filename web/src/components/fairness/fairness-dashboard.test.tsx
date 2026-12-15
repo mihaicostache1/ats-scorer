@@ -22,7 +22,7 @@ vi.mock("@/providers/session-provider", async () => {
 
 import { FairnessAccess } from "./fairness-access";
 import { FairnessDashboard } from "./fairness-dashboard";
-import { envelope, MAIN, NO_EMBEDDINGS, SAMPLE } from "./fairness-fixtures.test-utils";
+import { atThreshold, envelope, MAIN, NO_EMBEDDINGS, SAMPLE } from "./fairness-fixtures.test-utils";
 import {
   attributeLabel,
   differences,
@@ -260,6 +260,87 @@ describe("Fairness dashboard (F-23)", () => {
     for (const word of ["unbiased", "is fair", "passes", "passed", "failed", "bias-free"]) {
       expect(text).not.toContain(word);
     }
+  });
+
+  describe("reports with different thresholds", () => {
+    // Female has a lowest ratio of 0.81: at or above 0.80, below 0.90.
+    const STRICT = atThreshold(MAIN, 0.9);
+    const both = () =>
+      listFairnessReports.mockResolvedValue(
+        list([
+          envelope("lenient", MAIN),
+          envelope("strict", STRICT, { created_at: "2026-12-01T09:00:00Z" }),
+        ])
+      );
+    const genderRow = (container: HTMLElement) => rowOf(container, "Gender", "Female");
+
+    it("judges and labels the open report by its own threshold", async () => {
+      both();
+      url.search = "report=strict&run=hybrid-unredacted";
+      page();
+      await ready();
+      const row = rowOf(panel("Impact ratios"), "Impact ratios by gender", "Female");
+      expect(row).toHaveTextContent("0.81");
+      expect(row.querySelector('[data-standing="below"]')).toHaveTextContent("Below 0.90");
+      expect(
+        within(panel("Impact ratios")).getAllByRole("columnheader", {
+          name: "Against the 0.90 line",
+        }).length
+      ).toBeGreaterThan(0);
+      expect(panel("Impact ratios")).toHaveTextContent("The dashed line is the 0.90 yardstick");
+      expect(panel("Report details")).toHaveTextContent("0.90 impact ratio");
+      expect(panel("What this report shows and does not show")).toHaveTextContent(
+        "The 0.90 four-fifths line"
+      );
+      expect(panel("Shortlist rates by group")).toHaveTextContent("below 0.90");
+      const table = within(panel("Shortlist rates by group")).getByRole("table", {
+        name: "Shortlist rate by gender: data",
+        hidden: true,
+      });
+      expect(
+        within(table).getByRole("rowheader", { name: "Female", hidden: true }).closest("tr")
+      ).toHaveTextContent("ratio 0.81, below the line");
+    });
+
+    it("judges the same group above the line in the report with the lower threshold", async () => {
+      both();
+      url.search = "report=lenient&run=hybrid-unredacted";
+      page();
+      await ready();
+      const row = rowOf(panel("Impact ratios"), "Impact ratios by gender", "Female");
+      expect(row.querySelector('[data-standing="above"]')).toHaveTextContent("At or above 0.80");
+      expect(row.querySelector('[data-standing="below"]')).toBeNull();
+      expect(panel("Impact ratios")).toHaveTextContent("The dashed line is the 0.80 yardstick");
+      const table = within(panel("Shortlist rates by group")).getByRole("table", {
+        name: "Shortlist rate by gender: data",
+        hidden: true,
+      });
+      expect(
+        within(table).getByRole("rowheader", { name: "Female", hidden: true }).closest("tr")
+      ).not.toHaveTextContent("below the line");
+    });
+
+    it("compares them with each report's own threshold on its badges and chart", async () => {
+      both();
+      url.search = "report=lenient&run=hybrid-unredacted&compare=strict";
+      page();
+      await ready();
+      const compare = panel("Compare model versions");
+      const row = genderRow(compare);
+      const badges = [...row.querySelectorAll("[data-standing]")];
+      expect(badges.map((b) => [b.getAttribute("data-standing"), b.textContent])).toEqual([
+        ["above", "At or above 0.80"],
+        ["below", "Below 0.90"],
+      ]);
+      expect(compare).toHaveTextContent("for this report, 0.90 for the compared one");
+      expect(compare).toHaveTextContent("threshold: 0.8 against 0.9");
+      // The chart marks each bar against its own line: 0.81 is below 0.90 only.
+      const table = within(compare).getByRole("table", {
+        name: "Lowest impact ratio by grouping: data",
+        hidden: true,
+      });
+      expect(table).toBeInTheDocument();
+    });
   });
 
   it("handles one report, no report, an unknown format and errors", async () => {

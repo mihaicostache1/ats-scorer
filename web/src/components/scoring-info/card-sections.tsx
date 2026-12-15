@@ -2,6 +2,7 @@ import * as React from "react";
 import { AlertTriangle, Ban, Check, Eye, FlaskConical, HandHelping, Scale } from "lucide-react";
 
 import { Callout, Panel } from "@/components/fairness/fairness-parts";
+import { HELD_EQUAL, TESTED_GROUPS, TESTED_SIGNALS } from "@/components/fairness/fairness-scope";
 import { Badge } from "@/components/ui/badge";
 import { BAND_STYLE } from "@/components/scoring/bands";
 import { cn } from "@/lib/utils";
@@ -30,10 +31,44 @@ function BulletList({ items, icon: Icon }: { items: string[]; icon: typeof Check
 
 const SUB = "text-foreground text-[13px] font-semibold";
 
-/** The version in use now, and whether the evaluation below was measured on it. */
-export function ActiveModelPanel({ active, card }: { active: ScorerModel; card: ModelCard }) {
+/**
+ * Says which model a section describes. The API gives the active model only a version, type and
+ * hash, so its own weights, bands and inputs are not available: they come from the evaluated
+ * model's card. When the two versions differ the section must not read as the active model's.
+ */
+function ModelScope({ active, card }: { active: ScorerModel; card: ModelCard }) {
   const evaluated = card.model.model_version;
-  const sameModel = active.version === evaluated;
+  if (active.version === evaluated) {
+    return (
+      <p className="text-muted-foreground mb-4 text-xs">
+        Describes <span className="font-mono">{evaluated}</span>, the version in use.
+      </p>
+    );
+  }
+  return (
+    <p
+      data-model-scope="evaluated"
+      className="border-warning text-foreground/90 mb-4 border-l-2 pl-3 text-[12.5px] leading-relaxed"
+    >
+      <span className="font-semibold">Evaluated model, not the one in use.</span> This describes{" "}
+      <span className="font-mono text-[12px] break-all">{evaluated}</span>. The version in use,{" "}
+      <span className="font-mono text-[12px] break-all">{active.version}</span>, may weigh and band
+      scores differently; its own weights and bands are not published here.
+    </p>
+  );
+}
+
+/** The version in use now, and whether the evaluation below was measured on it. */
+export function ActiveModelPanel({
+  active,
+  card,
+}: {
+  active: ScorerModel;
+  /** Null when the evaluation summary could not be loaded or read. */
+  card: ModelCard | null;
+}) {
+  const evaluated = card?.model.model_version ?? null;
+  const sameModel = evaluated === active.version;
   return (
     <Panel
       title="The model in use"
@@ -58,16 +93,21 @@ export function ActiveModelPanel({ active, card }: { active: ScorerModel; card: 
             </dd>
           </div>
         </dl>
-        <p className="text-foreground/90 text-[13.5px] leading-relaxed">{card.model.output}</p>
-        <p className="text-muted-foreground text-xs">
-          Text similarity uses {card.model.embedding_model.model}, pinned to revision{" "}
-          <span className="font-mono">{card.model.embedding_model.revision.slice(0, 8)}</span>.
-        </p>
-        {!sameModel && (
+        {card && (
+          <>
+            <p className="text-foreground/90 text-[13.5px] leading-relaxed">{card.model.output}</p>
+            <p className="text-muted-foreground text-xs">
+              Text similarity uses {card.model.embedding_model.model}, pinned to revision{" "}
+              <span className="font-mono">{card.model.embedding_model.revision.slice(0, 8)}</span>.
+            </p>
+          </>
+        )}
+        {card && !sameModel && (
           <Callout tone="info" title="The figures below describe a different version" role="status">
-            They were measured on <span className="font-mono text-[12.5px]">{evaluated}</span>, not
-            on the version in use. The factors and limits are the same kind of model, but check the
-            version history before relying on the numbers.
+            The weights, bands, inputs and measurements below belong to{" "}
+            <span className="font-mono text-[12.5px]">{evaluated}</span>, the version that was
+            evaluated, not to the version in use. Check the version history before relying on them
+            for the version in use.
           </Callout>
         )}
       </div>
@@ -75,12 +115,13 @@ export function ActiveModelPanel({ active, card }: { active: ScorerModel; card: 
   );
 }
 
-export function FactorsPanel({ card }: { card: ModelCard }) {
+export function FactorsPanel({ card, active }: { card: ModelCard; active: ScorerModel }) {
   return (
     <Panel
       title="What a score is made of"
-      description="Each part is scored for one job, then combined with these fixed weights into a number from 0 to 100."
+      description="Each part is scored for one job, then combined with fixed weights into a number from 0 to 100."
     >
+      <ModelScope active={active} card={card} />
       <div className="space-y-5">
         <ul className="space-y-3">
           {card.components.items.map((item) => (
@@ -140,19 +181,21 @@ export function FactorsPanel({ card }: { card: ModelCard }) {
   );
 }
 
-export function ExcludedPanel({ card }: { card: ModelCard }) {
+export function ExcludedPanel({ card, active }: { card: ModelCard; active: ScorerModel }) {
   return (
     <Panel
       title="What is left out"
-      description="Removed from every CV before it is scored or compared, so the model never sees it."
+      description="Removed from the CV text before it is scored or compared. Removal is rule-based and English-first, so some of it can slip through."
     >
+      <ModelScope active={active} card={card} />
       <div className="space-y-5">
         <BulletList items={card.inputs.removed_before_scoring} icon={Ban} />
         <section aria-label="Known proxies that are kept">
-          <h3 className={cn(SUB, "mb-1")}>Kept on purpose, and measured</h3>
+          <h3 className={cn(SUB, "mb-1")}>Kept on purpose</h3>
           <p className="text-muted-foreground mb-2 text-xs">
-            These can correlate with protected traits. They stay because they matter for the work,
-            and the fairness check measures their effect.
+            These can correlate with protected traits. They stay because they matter for the work.
+            The fairness check varied only the affinity-group line among them; for the rest it says
+            nothing about their effect.
           </p>
           <BulletList items={card.inputs.kept_known_proxies} icon={Scale} />
         </section>
@@ -161,7 +204,7 @@ export function ExcludedPanel({ card }: { card: ModelCard }) {
   );
 }
 
-export function EvaluationPanel({ card }: { card: ModelCard }) {
+export function EvaluationPanel({ card, active }: { card: ModelCard; active: ScorerModel }) {
   // Redaction off exists only inside the check, to show what redaction prevents: it is not what
   // production runs, so a failure there is not reported as one.
   const failing = card.fairness.results.filter((r) => r.redaction && !r.passes_four_fifths);
@@ -170,6 +213,7 @@ export function EvaluationPanel({ card }: { card: ModelCard }) {
       title="How well it was tested"
       description={`Evaluation summary, last updated ${card.updated}.`}
     >
+      <ModelScope active={active} card={card} />
       <div className="space-y-5">
         <section aria-label="Evaluation data">
           <h3 className={cn(SUB, "mb-2")}>Data used</h3>
@@ -223,9 +267,18 @@ export function EvaluationPanel({ card }: { card: ModelCard }) {
           </p>
           <p className="text-muted-foreground mt-1.5 text-xs">
             {failing.length === 0
-              ? `With redaction on, as in production, every grouping stayed above the four-fifths threshold (${card.fairness.four_fifths_threshold}) in the top ${card.fairness.top_k}.`
-              : `With redaction on, ${failing.length} grouping${failing.length === 1 ? "" : "s"} fell below the four-fifths threshold (${card.fairness.four_fifths_threshold}) in the top ${card.fairness.top_k}.`}{" "}
+              ? `With redaction on, as in production, no group in the two groupings checked fell below the four-fifths line (${card.fairness.four_fifths_threshold}) in the top ${card.fairness.top_k}.`
+              : `With redaction on, ${failing.length} grouping${failing.length === 1 ? "" : "s"} fell below the four-fifths line (${card.fairness.four_fifths_threshold}) in the top ${card.fairness.top_k}.`}{" "}
             Admins can open the full report on the Fairness page.
+          </p>
+          <p
+            data-fairness-scope=""
+            className="text-muted-foreground mt-1.5 text-xs leading-relaxed"
+          >
+            Limited to what was tested: gender and age band, with {TESTED_GROUPS}, and these signals
+            written into synthetic CVs: {TESTED_SIGNALS}. {HELD_EQUAL[0].toUpperCase()}
+            {HELD_EQUAL.slice(1)} were held equal, so nothing here speaks to them, to other
+            protected traits or to real candidates.
           </p>
         </section>
 
