@@ -47,6 +47,12 @@ describe("ActivateModelDialog", () => {
       screen.getByText(/Scores, bands and the order of candidates can change/)
     ).toBeInTheDocument();
     expect(screen.getByText(/recorded in the audit log/)).toBeInTheDocument();
+    // Closed and archived jobs are not queued, and the dialog says how they will look.
+    expect(screen.getByText(/Closed and archived jobs are not queued/)).toBeInTheDocument();
+    expect(screen.getByText(/On a closed or archived job nothing is queued/)).toHaveTextContent(
+      "keep showing “Being rescored” with their old result"
+    );
+    expect(dialog).not.toHaveTextContent("keep their scores");
     expect(activateScorerModel).not.toHaveBeenCalled();
   });
 

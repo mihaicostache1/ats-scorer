@@ -114,12 +114,17 @@ export function ActivateModelDialog({
             {current && (
               <>
                 From{" "}
-                <span className="text-foreground font-mono text-[13px]">{current.version}</span>{" "}
+                <span className="text-foreground font-mono text-[13px] break-all">
+                  {current.version}
+                </span>{" "}
                 to{" "}
               </>
             )}
             {!current && "To "}
-            <span className="text-foreground font-mono text-[13px]">{target?.version}</span>, for
+            <span className="text-foreground font-mono text-[13px] break-all">
+              {target?.version}
+            </span>
+            , for
             your whole organization.
           </DialogDescription>
         </DialogHeader>
@@ -129,16 +134,18 @@ export function ActivateModelDialog({
           className="border-warning/30 bg-warning-soft text-foreground flex gap-2.5 rounded-[10px] border px-3 py-3 text-sm"
         >
           <AlertTriangle className="text-warning mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2">
             <p className="font-semibold">Every open job is rescored</p>
             <ul className="text-foreground/90 list-disc space-y-1 pl-4 text-[13px] leading-relaxed">
               <li>
                 Open jobs, and any job already waiting for a rescore, are queued straight away.
-                Closed and archived jobs keep their scores.
+                Closed and archived jobs are not queued, so nothing rescores them.
               </li>
               <li>
                 Until the new scores arrive, candidates show as &ldquo;Being rescored&rdquo; with
-                their previous result. Scores from two models are never ranked together.
+                their previous result. Scores from two models are never ranked together. On a
+                closed or archived job nothing is queued, so its candidates keep showing &ldquo;Being
+                rescored&rdquo; with their old result until that job is scored again.
               </li>
               <li>
                 Scores, bands and the order of candidates can change, including for people already
