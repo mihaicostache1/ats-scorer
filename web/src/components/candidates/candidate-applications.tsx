@@ -25,6 +25,9 @@ import {
   type ScoreResponse,
 } from "@/components/scoring/score-breakdown";
 import { ScoreExplanationPanel } from "@/components/scoring/score-explanation-panel";
+import { HumanReviewBadge } from "@/components/decision-history/human-review-badge";
+import { HumanReviewToggle } from "@/components/decision-history/human-review-toggle";
+import { ScoringInfoLink } from "@/components/scoring-info/scoring-info-link";
 import { Badge, StatusDot, type BadgeProps } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
@@ -70,6 +73,9 @@ export interface ApplicationRow {
    * pending or needs manual review. `null` when it couldn't be loaded.
    */
   score: ScoreResponse | null;
+  /** F-25 (B-30): the candidate asked for a person, not the score, to assess them. */
+  humanReviewRequested: boolean;
+  humanReviewRecordedAt: string | null;
 }
 
 /** A missing score is normal (not computed yet), so any failure here just means "no score". */
@@ -125,6 +131,8 @@ export async function loadApplicationRows(candidateId: string): Promise<Applicat
       rejectionReason: a.rejection_reason,
       appliedAt: a.applied_at,
       score: scores.get(a.id) ?? null,
+      humanReviewRequested: a.human_only_assessment,
+      humanReviewRecordedAt: a.human_only_recorded_at ?? null,
     };
   });
 }
@@ -147,6 +155,13 @@ function ApplicationItem({
   onMove: (to: PipelineStage, input?: RejectionInput) => void;
 }) {
   const status = STATUS_BADGE[row.status];
+  // The flag changes on this row without reloading the profile: keep the API's answer.
+  const [requested, setRequested] = React.useState(row.humanReviewRequested);
+  const [seen, setSeen] = React.useState(row.humanReviewRequested);
+  if (row.humanReviewRequested !== seen) {
+    setSeen(row.humanReviewRequested);
+    setRequested(row.humanReviewRequested);
+  }
   return (
     <li style={staggerStyle(index)} className="animate-row-in py-4 first:pt-0 last:pb-0">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3">
@@ -188,9 +203,26 @@ function ApplicationItem({
               <span className="sr-only">Status: </span>
               {status.label}
             </Badge>
+            {requested && (
+              <HumanReviewBadge
+                detail={
+                  row.humanReviewRecordedAt
+                    ? `Recorded ${formatDate(row.humanReviewRecordedAt)}`
+                    : undefined
+                }
+              />
+            )}
             <span className="text-muted-foreground text-xs">
               Applied {formatDate(row.appliedAt)}
             </span>
+          </div>
+          <div className="mt-2.5 empty:hidden">
+            <HumanReviewToggle
+              applicationId={row.id}
+              candidateName={candidateName}
+              requested={requested}
+              onChanged={(application) => setRequested(application.human_only_assessment)}
+            />
           </div>
           {row.rejectionReason && (
             <p className="text-muted-foreground mt-1.5 text-xs">
@@ -199,7 +231,10 @@ function ApplicationItem({
           )}
         </div>
         <div className="flex flex-col items-end gap-1">
-          <span className="text-muted-foreground text-eyebrow-sm">Match</span>
+          <span className="text-muted-foreground text-eyebrow-sm inline-flex items-center gap-1.5">
+            Match
+            {hasScoreDetail(row.score) && <ScoringInfoLink compact />}
+          </span>
           {hasScoreDetail(row.score) ? (
             row.score.band ? (
               <ScoreBand score={row.score.score} band={row.score.band} />
@@ -213,8 +248,8 @@ function ApplicationItem({
           )}
         </div>
       </div>
-      {hasScoreDetail(row.score) && (
-        <div className="mt-3">
+      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+        {hasScoreDetail(row.score) && (
           <button
             type="button"
             aria-haspopup="dialog"
@@ -225,8 +260,18 @@ function ApplicationItem({
             Why this score
             <ChevronRight aria-hidden="true" className="size-3.5" />
           </button>
-        </div>
-      )}
+        )}
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-label={`Decision history${row.jobTitle ? `: ${row.jobTitle}` : ""}`}
+          onClick={() => onExplain(row)}
+          className="text-link focus-visible:ring-ring inline-flex items-center gap-1 rounded-sm text-[13px] font-medium hover:underline focus-visible:ring-2 focus-visible:outline-none"
+        >
+          Decision history
+          <ChevronRight aria-hidden="true" className="size-3.5" />
+        </button>
+      </div>
     </li>
   );
 }

@@ -86,3 +86,44 @@ describe("ranked filters in the URL (F-17)", () => {
     expect(sameFilters(parse("skill=python"), parse("skill=Python"))).toBe(true);
   });
 });
+
+describe("the human review filter in the URL (F-25)", () => {
+  it("reads requested and none, and ignores anything else", () => {
+    expect(parse("human_review=requested").humanReview).toBe("requested");
+    expect(parse("human_review=none").humanReview).toBe("none");
+    for (const bad of [
+      "human_review=",
+      "human_review=yes",
+      "human_review=true",
+      "human_review=REQUESTED",
+    ]) {
+      expect(parse(bad)).toEqual(EMPTY_FILTERS);
+    }
+  });
+
+  it("asks the API for the flag, true for requested and false for none", () => {
+    expect(toApiQuery({ ...EMPTY_FILTERS, humanReview: "requested" }).human_only_assessment).toBe(
+      true
+    );
+    expect(toApiQuery({ ...EMPTY_FILTERS, humanReview: "none" }).human_only_assessment).toBe(false);
+    expect(toApiQuery(EMPTY_FILTERS)).not.toHaveProperty("human_only_assessment");
+  });
+
+  it("round-trips through the URL, and stays out of a default URL", () => {
+    const filters = { ...EMPTY_FILTERS, humanReview: "requested" as const, minScore: 40 };
+    const params = filterParams(filters);
+    expect(params.human_review).toBe("requested");
+    expect(filterParams(EMPTY_FILTERS).human_review).toBeUndefined();
+
+    const written = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v !== undefined) as [string, string][]
+    );
+    expect(sameFilters(parse(written.toString()), filters)).toBe(true);
+  });
+
+  it("counts as an active filter but not a fit filter, so unscored groups stay visible", () => {
+    const filters = { ...EMPTY_FILTERS, humanReview: "requested" as const };
+    expect(hasActiveFilters(filters)).toBe(true);
+    expect(hasFitFilter(filters)).toBe(false);
+  });
+});

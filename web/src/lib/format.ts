@@ -10,6 +10,21 @@ export function formatDate(iso: string): string {
   return dateFormat.format(new Date(iso));
 }
 
+const dateTimeFormat = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: "UTC",
+});
+
+/** "2026-10-01T09:15:00Z" → "Oct 1, 2026, 09:15 UTC". UTC, so server and browser agree. */
+export function formatDateTime(iso: string): string {
+  return `${dateTimeFormat.format(new Date(iso))} UTC`;
+}
+
 /** "Alex Mercer" → "AM"; "?" for an empty name. */
 export function getInitials(name: string): string {
   const initials = name

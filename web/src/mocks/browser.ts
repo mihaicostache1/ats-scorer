@@ -8,6 +8,7 @@ import { jobHandlers } from "./handlers/jobs";
 import { candidateHandlers } from "./handlers/candidates";
 import { applicationHandlers } from "./handlers/applications";
 import { userHandlers } from "./handlers/users";
+import { fairnessReportHandlers, scorerModelHandlers } from "./handlers/scorer-models";
 
 export const worker = setupWorker(
   sessionGuard,
@@ -15,7 +16,9 @@ export const worker = setupWorker(
   ...jobHandlers,
   ...candidateHandlers,
   ...applicationHandlers,
-  ...userHandlers
+  ...userHandlers,
+  ...scorerModelHandlers,
+  ...fairnessReportHandlers
 );
 
 const globalForMsw = globalThis as typeof globalThis & { __mswStarted?: Promise<unknown> };
