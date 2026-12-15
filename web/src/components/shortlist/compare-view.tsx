@@ -14,6 +14,7 @@ import { useJob } from "@/components/jobs/use-job";
 import { PageHeader } from "@/components/layout/page-header";
 import { BAND_LABELS, BAND_STYLE, formatListScore } from "@/components/scoring/bands";
 import { componentValueText, scoreStatusLabel } from "@/components/scoring/score-breakdown";
+import { ScoringInfoLink } from "@/components/scoring-info/scoring-info-link";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -241,6 +242,7 @@ function Comparison({ jobId, ids }: { jobId: string; ids: string[] }) {
       <EmptyState
         icon={Columns3}
         title="One of these applications is no longer on the shortlist"
+        headingLevel={1}
         description="It may have been moved or removed. Choose again from the shortlist."
         action={
           <Link href={shortlistHref(jobId)} className={buttonVariants({ variant: "outline" })}>
@@ -251,6 +253,7 @@ function Comparison({ jobId, ids }: { jobId: string; ids: string[] }) {
     ) : (
       <ErrorState
         title="Couldn't load the comparison"
+        headingLevel={1}
         description="Something went wrong while fetching these applications."
         error={state.error}
         onRetry={refetch}
@@ -274,6 +277,9 @@ function Comparison({ jobId, ids }: { jobId: string; ids: string[] }) {
         <p className="text-foreground">{advisory_note}</p>
         <p className={cn(MUTED, "mt-1")}>
           Names and other identifying details are left out. Columns follow the order you picked.
+        </p>
+        <p className="mt-1.5">
+          <ScoringInfoLink />
         </p>
       </aside>
 

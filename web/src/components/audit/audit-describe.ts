@@ -174,6 +174,20 @@ const ACTIONS: Record<string, { label: string; describe: (c: Context) => string 
         "month"
       )}`,
   },
+  change_retention_auto_purge: {
+    label: "Automatic deletion changed",
+    describe: ({ d }) =>
+      d.enabled === true
+        ? "Turned on automatic deletion of candidates past their retention deadline"
+        : "Turned off automatic deletion; scheduled runs only report",
+  },
+  run_retention_purge: {
+    label: "Retention run",
+    describe: ({ d }) =>
+      d.dry_run === true
+        ? `Scheduled retention run (dry run): ${plural(count(d, "due_count"), "candidate")} overdue, nothing deleted`
+        : `Scheduled retention run: erased ${plural(count(d, "deleted_count"), "candidate")}, skipped ${count(d, "skipped_count") ?? 0}`,
+  },
   list_candidates_due_for_deletion: {
     label: "Due deletions viewed",
     describe: () => "Viewed candidates due for deletion",

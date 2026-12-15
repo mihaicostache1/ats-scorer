@@ -4,6 +4,7 @@ import * as React from "react";
 import { ClipboardList, FileSearch } from "lucide-react";
 
 import { getApplicationScore } from "@/api";
+import { DecisionHistory } from "@/components/decision-history/decision-history";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorState } from "@/components/common/error-state";
 import { unwrap, useResource } from "@/components/candidates/use-resource";
@@ -135,12 +136,16 @@ export function ScoreExplanationPanel({
         </SheetHeader>
         <SheetBody>
           {applicationId !== null && (
-            <PanelContent
-              key={applicationId}
-              applicationId={applicationId}
-              jobTitle={jobTitle}
-              initialScore={initialScore}
-            />
+            <div key={applicationId} className="space-y-8">
+              <PanelContent
+                applicationId={applicationId}
+                jobTitle={jobTitle}
+                initialScore={initialScore}
+              />
+              <div className="border-border border-t pt-6">
+                <DecisionHistory applicationId={applicationId} />
+              </div>
+            </div>
           )}
         </SheetBody>
         {actions && <SheetFooter>{actions}</SheetFooter>}

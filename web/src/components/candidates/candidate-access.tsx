@@ -21,6 +21,7 @@ export function CandidateAccess({ children }: { children: React.ReactNode }) {
     <EmptyState
       icon={Lock}
       title="You don't have access to candidates"
+      headingLevel={1}
       description="Candidate lists and profiles are limited to admins and recruiters."
       action={
         <Link href="/jobs" className={buttonVariants({ variant: "outline" })}>

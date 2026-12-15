@@ -25,6 +25,8 @@ import { useStageMove, withOverride } from "@/components/stages/use-stage-move";
 import { scoreStatusLabel } from "@/components/scoring/score-breakdown";
 import { ScoreExplanationPanel } from "@/components/scoring/score-explanation-panel";
 import { ScoringStatus } from "@/components/scoring/scoring-status";
+import { HumanReviewBadge } from "@/components/decision-history/human-review-badge";
+import { ScoringInfoLink } from "@/components/scoring-info/scoring-info-link";
 import { useJobScoring } from "@/components/scoring/use-job-scoring";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -154,6 +156,9 @@ function AdvisoryPanel({ note }: { note: string }) {
       <div className="space-y-1.5 text-sm leading-relaxed">
         <p className="text-foreground">{note}</p>
         <p className="text-muted-foreground text-[13px]">{BAND_HELP}</p>
+        <p>
+          <ScoringInfoLink />
+        </p>
       </div>
     </aside>
   );
@@ -206,6 +211,11 @@ function CandidateCell({ row, showApplied }: { row: RankedCandidate; showApplied
           Applied {formatDate(row.applied_at)}
         </div>
       )}
+      {row.human_only_assessment && (
+        <div className="mt-1">
+          <HumanReviewBadge />
+        </div>
+      )}
     </>
   );
 }
@@ -256,9 +266,9 @@ function GroupSection({
         <Badge
           variant={isReview && pagination.total_items > 0 ? "warning" : "secondary"}
           className="font-mono tabular-nums"
-          aria-label={plural(pagination.total_items, noun[0], noun[1])}
         >
-          {pagination.total_items}
+          <span aria-hidden="true">{pagination.total_items}</span>
+          <span className="sr-only">{plural(pagination.total_items, noun[0], noun[1])}</span>
         </Badge>
       </div>
       <p className="text-muted-foreground max-w-[75ch] text-sm">{description}</p>
@@ -286,7 +296,7 @@ function GroupSection({
               <tr>
                 {columns.map((col) => (
                   <th key={col.key} scope="col" className={cn(TABLE.th, col.className)}>
-                    {col.header}
+                    {col.header || <span className="sr-only">Actions</span>}
                   </th>
                 ))}
               </tr>
@@ -321,6 +331,7 @@ function GroupSection({
           totalItems={pagination.total_items}
           totalPages={pagination.total_pages}
           noun={pagination.total_items === 1 ? noun[0] : noun[1]}
+          label={`Pagination, ${title}`}
           onPageChange={onPageChange}
           disabled={refreshing}
         />
@@ -436,9 +447,8 @@ function reviewColumns(actions: RowActions): Column[] {
         <Link
           href={`/candidates/${row.candidate_id}`}
           className={buttonVariants({ variant: "outline", size: "sm" })}
-          aria-label={`Check the CV of ${row.full_name}`}
         >
-          Check CV
+          Check CV<span className="sr-only"> of {row.full_name}</span>
         </Link>
       ),
     },

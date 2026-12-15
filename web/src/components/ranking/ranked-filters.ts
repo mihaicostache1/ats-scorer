@@ -9,8 +9,18 @@ export const FILTER_PARAMS = {
   minScore: "min_score",
   skill: "skill",
   minYears: "min_years",
+  humanReview: "human_review",
   sort: "sort",
 } as const;
+
+/** F-25 (B-30): candidates who asked for a person to assess them, or who did not. */
+export const HUMAN_REVIEW_VALUES = ["requested", "none"] as const;
+export type HumanReviewFilter = (typeof HUMAN_REVIEW_VALUES)[number];
+
+export const HUMAN_REVIEW_LABELS: Record<HumanReviewFilter, string> = {
+  requested: "Human review requested",
+  none: "No request",
+};
 
 export const SORTS = ["score_desc", "score_asc", "newest", "oldest"] as const;
 export type RankedSort = (typeof SORTS)[number];
@@ -32,6 +42,7 @@ export interface RankedFilters {
   /** One of the job's required skills, in the job's spelling. */
   skill?: string;
   minYears?: number;
+  humanReview?: HumanReviewFilter;
   sort: RankedSort;
 }
 
@@ -59,6 +70,7 @@ export function parseRankedFilters(
   const stage = params.get(FILTER_PARAMS.stage) || undefined;
   const skill = params.get(FILTER_PARAMS.skill)?.trim() || undefined;
   const sort = params.get(FILTER_PARAMS.sort);
+  const humanReview = params.get(FILTER_PARAMS.humanReview);
   return {
     stage: stage && (stageIds === null || stageIds.includes(stage)) ? stage : undefined,
     minScore: parseBoundedNumber(params.get(FILTER_PARAMS.minScore), 0, 100),
@@ -67,6 +79,7 @@ export function parseRankedFilters(
         ? skills.find((s) => s.toLowerCase() === skill.toLowerCase())
         : skill,
     minYears: parseBoundedNumber(params.get(FILTER_PARAMS.minYears), 0, MAX_YEARS),
+    humanReview: HUMAN_REVIEW_VALUES.find((value) => value === humanReview),
     sort: SORTS.find((s) => s === sort) ?? DEFAULT_SORT,
   };
 }
@@ -78,6 +91,7 @@ export function filterParams(filters: RankedFilters): Record<string, string | un
     [FILTER_PARAMS.minScore]: filters.minScore?.toString(),
     [FILTER_PARAMS.skill]: filters.skill,
     [FILTER_PARAMS.minYears]: filters.minYears?.toString(),
+    [FILTER_PARAMS.humanReview]: filters.humanReview,
     [FILTER_PARAMS.sort]: filters.sort === DEFAULT_SORT ? undefined : filters.sort,
   };
 }
@@ -99,6 +113,7 @@ export function toApiQuery(filters: RankedFilters) {
     ...(filters.minScore !== undefined ? { min_score: filters.minScore } : {}),
     ...(filters.skill ? { required_skill: filters.skill } : {}),
     ...(filters.minYears !== undefined ? { min_experience_years: filters.minYears } : {}),
+    ...(filters.humanReview ? { human_only_assessment: filters.humanReview === "requested" } : {}),
     ...SORT_QUERY[filters.sort],
   };
 }
@@ -114,7 +129,12 @@ export function hasFitFilter(filters: RankedFilters): boolean {
 }
 
 export function hasActiveFilters(filters: RankedFilters): boolean {
-  return hasFitFilter(filters) || filters.stage !== undefined || filters.sort !== DEFAULT_SORT;
+  return (
+    hasFitFilter(filters) ||
+    filters.stage !== undefined ||
+    filters.humanReview !== undefined ||
+    filters.sort !== DEFAULT_SORT
+  );
 }
 
 /** The two values must parse to the same filters (used to tell when the URL needs fixing). */

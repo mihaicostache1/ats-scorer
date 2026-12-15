@@ -21,6 +21,7 @@ export function AuditAccess({ children }: { children: React.ReactNode }) {
     <EmptyState
       icon={Lock}
       title="You don't have access to the audit log"
+      headingLevel={1}
       description="The record of who did what is limited to admins."
       action={
         <Link href="/jobs" className={buttonVariants({ variant: "outline" })}>

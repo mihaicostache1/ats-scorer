@@ -155,6 +155,7 @@ export function JobForm({ job }: { job?: JobResponse }) {
       <EmptyState
         icon={Lock}
         title="You can't edit jobs"
+        headingLevel={1}
         description="Your role is read-only. Ask an admin or recruiter to create or change job postings."
         action={
           <Link href="/jobs" className={buttonVariants({ variant: "outline" })}>

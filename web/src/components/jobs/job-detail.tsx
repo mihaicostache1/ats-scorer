@@ -239,6 +239,7 @@ export function JobDetail({ id }: { id: string }) {
       <EmptyState
         icon={Briefcase}
         title="Job not found"
+        headingLevel={1}
         description="It may have been removed, or the link is wrong."
         action={
           <Link href="/jobs" className={buttonVariants({ variant: "outline" })}>
@@ -249,6 +250,7 @@ export function JobDetail({ id }: { id: string }) {
     ) : (
       <ErrorState
         title="Couldn't load this job"
+        headingLevel={1}
         description="Something went wrong while fetching the job."
         error={state.error}
         onRetry={refetch}

@@ -123,6 +123,38 @@ describe("audit event descriptions (F-22)", () => {
     ).toBe("Changed the role of Demo Admin from viewer to admin");
   });
 
+  it("describes retention switches and scheduled runs (F-26)", () => {
+    const org = { target_entity: "organization" };
+    expect(
+      describeEvent(
+        event({ ...org, action: "change_retention_auto_purge", details: { enabled: true } })
+      )
+    ).toBe("Turned on automatic deletion of candidates past their retention deadline");
+    expect(
+      describeEvent(
+        event({ ...org, action: "change_retention_auto_purge", details: { enabled: false } })
+      )
+    ).toBe("Turned off automatic deletion; scheduled runs only report");
+    expect(
+      describeEvent(
+        event({
+          action: "run_retention_purge",
+          target_entity: "retention_purge_report",
+          details: { dry_run: true, due_count: 3, deleted_count: 0, skipped_count: 0 },
+        })
+      )
+    ).toBe("Scheduled retention run (dry run): 3 candidates overdue, nothing deleted");
+    expect(
+      describeEvent(
+        event({
+          action: "run_retention_purge",
+          target_entity: "retention_purge_report",
+          details: { dry_run: false, due_count: 3, deleted_count: 2, skipped_count: 1 },
+        })
+      )
+    ).toBe("Scheduled retention run: erased 2 candidates, skipped 1");
+  });
+
   it.each(AUDIT_ACTIONS.map((a) => a.code))(
     "has a sentence for %s, even without details",
     (code) => {

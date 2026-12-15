@@ -110,6 +110,7 @@ export function CandidateProfile({ id }: { id: string }) {
       <EmptyState
         icon={UserX}
         title="Candidate not found"
+        headingLevel={1}
         description="They may have been removed, or the link is wrong."
         action={
           <Link href="/candidates" className={buttonVariants({ variant: "outline" })}>
@@ -120,6 +121,7 @@ export function CandidateProfile({ id }: { id: string }) {
     ) : (
       <ErrorState
         title="Couldn't load this candidate"
+        headingLevel={1}
         description="Something went wrong while fetching the profile."
         error={state.error}
         onRetry={refetch}

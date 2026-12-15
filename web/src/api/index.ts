@@ -69,6 +69,32 @@ export function getOrganization() {
   return apiClient.GET("/orgs/current");
 }
 
+// ─── Retention (B-23, B-29; admins only) ─────────────────────────────────────
+
+/** The retention period and whether the daily run may delete. Reading it is audit-logged. */
+export function getRetentionPolicy() {
+  return apiClient.GET("/orgs/current/retention");
+}
+
+/** Turns scheduled deletion on or off. Audit-logged when the value changes. */
+export function updateRetentionPolicy(body: components["schemas"]["UpdateOrganizationRetention"]) {
+  return apiClient.PATCH("/orgs/current/retention", { body });
+}
+
+/** The newest scheduled run's report. The API answers 404 before the first run. */
+export function getLatestRetentionReport() {
+  return apiClient.GET("/orgs/current/retention/purge-reports/latest");
+}
+
+/** Candidates whose retention deadline falls within `days` from now; `days: 0` is overdue. */
+export function listCandidatesDueForRetention(params?: {
+  days?: number;
+  page?: number;
+  per_page?: number;
+}) {
+  return apiClient.GET("/candidates/retention/due", { params: { query: params } });
+}
+
 // ─── Jobs ─────────────────────────────────────────────────────────────────────
 
 export function listJobs(params?: {
@@ -219,6 +245,40 @@ export function listAuditEvents(query?: operations["listAuditEvents"]["parameter
 /** Every matching row as CSV. The export is itself recorded in the audit log. */
 export function exportAuditEvents(query?: operations["exportAuditEvents"]["parameters"]["query"]) {
   return apiClient.GET("/audit/events/export", { params: { query }, parseAs: "blob" });
+}
+
+// ─── Fairness reports (B-25, admins only) ─────────────────────────────────────
+
+export function listFairnessReports(
+  query?: operations["listFairnessReports"]["parameters"]["query"]
+) {
+  return apiClient.GET("/fairness-reports", { params: { query } });
+}
+
+export function getLatestFairnessReport() {
+  return apiClient.GET("/fairness-reports/latest");
+}
+
+// ─── Scorer models (B-27) ─────────────────────────────────────────────────────
+
+/** The organization's active model. Every role may read it. */
+export function getActiveScorerModel() {
+  return apiClient.GET("/scorer-models/active");
+}
+
+/** Registered models and the bundled hybrid, active first. Admins only. */
+export function listScorerModels() {
+  return apiClient.GET("/scorer-models");
+}
+
+/** Makes `version` the active model and schedules rescoring. Admins only. */
+export function activateScorerModel(version: string) {
+  return apiClient.PUT("/scorer-models/active", { body: { version } });
+}
+
+/** The L-27 model card summary (typed in components/scoring-info/model-card.ts). */
+export function getScorerEvaluation() {
+  return apiClient.GET("/scorer-models/evaluation");
 }
 
 // ─── Applications ─────────────────────────────────────────────────────────────

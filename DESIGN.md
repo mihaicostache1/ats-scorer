@@ -43,7 +43,7 @@ Colour scheme A · **Ink & Cobalt**.
 
 ### Semantic tokens (what components use)
 
-`background`, `background-secondary` (the canvas), `foreground`, `card`, `popover`, `muted-foreground`, `border`, `border-strong`, `input`, `ring`, `primary` (+`-hover`, `-pressed`, `-foreground`), `link`, `electric` (+`-soft`), `inverse` (+`-hover`, `-foreground`), and independent status tokens `success`, `warning`, `destructive`, `info` (each with `-soft`), plus `disabled` / `disabled-foreground`. Every token has a light value (`:root`, `.light`) and a dark Ink value (`.dark`).
+`background`, `background-secondary` (the canvas), `foreground`, `card`, `popover`, `muted-foreground`, `border`, `border-strong`, `control-border`, `input`, `ring`, `primary` (+`-hover`, `-pressed`, `-foreground`), `link`, `electric` (+`-soft`), `inverse` (+`-hover`, `-foreground`), and independent status tokens `success`, `warning`, `destructive`, `info` (each with `-soft`), plus `disabled` / `disabled-foreground`. Every token has a light value (`:root`, `.light`) and a dark Ink value (`.dark`).
 
 Glass tokens: `--glass` / `--glass-strong` (translucent fills), `--glass-border`, `--glass-highlight` (inset top light), `--glass-blur` / `--glass-blur-strong`, `--glow` (Cobalt hover halo) and `--ambient` (two faint Cobalt radials behind the canvas). They are applied centrally by the `surface`, `surface-overlay`, `glass-bar` and `interactive` utilities; Ink-only brand surfaces use `glass-bar-ink`, `ambient-ink` and `glow-on-ink`.
 
@@ -64,12 +64,17 @@ All pairs below were measured, including the worst case for glass: a glass surfa
 | Ink label on `#7C96FF` (dark filled button) | 6.9:1 |
 | Mist `#9AA5BF` on Ink / on dark glass | 7.7:1 / 6.4:1 |
 | Ink on the white marketing CTA | 18.9:1 |
+| `control-border` `#78849C` on white / Canvas (field, checkbox and switch outlines) | 3.8:1 / 3.5:1 |
+| `control-border` dark `#5F70A0` on card / on the input fill | 3.5:1 / 3.8:1 |
+| Placeholder (`muted-foreground`, no opacity) on white | 6.3:1 |
 
 - **On Ink, filled buttons are `#7C96FF` with an Ink label**, not Cobalt with white: crisper, and consistent with every other accent on Ink.
 - **The main marketing CTA on Ink is a white button with an Ink label** (`inverse`), with a soft Cobalt glow on hover.
 - **Focus rings** are Cobalt on light (5.9:1 against white) and `#7C96FF` on Ink (6.9:1). `#7C96FF` is never a focus ring on white (2.7:1).
 - **Status text** (`success #0F7A4B`, `warning #9A5B00`, `destructive #C8283D`) stays at or above 5:1 on white and on light glass; dark-mode equivalents are tuned for Ink. "Parsed" is soft green and "Needs review" soft amber wherever they appear.
 - `steel` is never used for text on light surfaces.
+- **The outline of a control is `border-control`, not `border-strong`.** WCAG 1.4.11 needs 3:1 for the edge that tells a person where a field, checkbox or switch is; `border-strong` (1.6:1) stays for separating regions only. `src/lib/contrast.test.ts` reads the tokens from `globals.css` and fails if a text pair drops under 4.5:1 or a control, ring or primary pair under 3:1.
+- **Colour that must follow a section, not the OS, uses a scope class.** `dark:` also matches inside a nested `.light` block under a dark page, so a label on a white marketing section sets `light` on the section and uses tokens (`text-muted-foreground`, `text-primary-foreground`) instead of `dark:` overrides.
 
 ### Glass fallbacks
 
@@ -165,7 +170,11 @@ Durations: `--motion-fast` 120ms (hover, press), `--motion-base` 200ms (menus, d
 - The CV review divider is a focusable `role="separator"` with arrow, Shift+arrow, Home/End keys; double-click resets.
 - The mobile navigation drawer is a modal dialog: focus moves in, Tab is trapped, Escape closes.
 - Touch targets are at least 32px in dense tables and 40–48px on marketing and auth.
-- Layouts reflow to 390px without horizontal page scroll; tables scroll inside their container.
+- Layouts reflow to 390px without horizontal page scroll (checked down to 320px in e2e); tables scroll inside their container.
+- Focus: every control shows a ring (`:focus-visible`, 2–3px, 3:1 or more). Rings are box-shadows, which forced-colours mode does not draw, so a `forced-colors: active` rule in `globals.css` adds a 2px `Highlight` outline. `html` has `scroll-padding-top` so a focused element is never hidden under the sticky header (2.4.11).
+- A page that replaces the whole screen with an `EmptyState` or `ErrorState` (no access, not found) passes `headingLevel={1}`, so the page still has an `h1` and the route announcer reads it.
+- A toast is announced politely (`role="alert"` only for errors and warnings), lasts 5 s (10 s for errors and warnings), and pauses while the pointer or focus is on it (2.2.1).
+- Everything in the app is checked by `npm run test:a11y`; the method, findings and what is left are in [docs/accessibility.md](docs/accessibility.md).
 
 ---
 

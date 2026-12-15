@@ -11,10 +11,15 @@ export interface PaginationProps {
   noun: string;
   onPageChange: (page: number) => void;
   disabled?: boolean;
+  /**
+   * The landmark's name. The default is fine when a page has one pagination; give each its own
+   * (e.g. "Pagination, ranked candidates") when there are several, so they can be told apart.
+   */
+  label?: string;
   className?: string;
 }
 
-/** "Showing 1 – 10 of 24 jobs" with Prev/Next, as in the wireframe footer. */
+/** "Showing 1 – 10 of 24 jobs" with Previous/Next, as in the wireframe footer. */
 export function Pagination({
   page,
   perPage,
@@ -23,6 +28,7 @@ export function Pagination({
   noun,
   onPageChange,
   disabled = false,
+  label = "Pagination",
   className,
 }: PaginationProps) {
   if (totalItems === 0) return null;
@@ -32,7 +38,7 @@ export function Pagination({
 
   return (
     <nav
-      aria-label="Pagination"
+      aria-label={label}
       className={cn(
         "border-border flex flex-col items-center justify-between gap-3 border-t px-5 py-2.5 sm:flex-row",
         className
@@ -50,7 +56,7 @@ export function Pagination({
           aria-label="Previous page"
         >
           <ChevronLeft className="size-3.5" />
-          Prev
+          Previous
         </Button>
         <span
           className="text-muted-foreground px-1.5 font-mono text-[11.5px] tabular-nums"

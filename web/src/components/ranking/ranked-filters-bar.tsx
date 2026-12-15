@@ -9,10 +9,13 @@ import { Select } from "@/components/ui/select";
 import {
   hasActiveFilters,
   hasFitFilter,
+  HUMAN_REVIEW_LABELS,
+  HUMAN_REVIEW_VALUES,
   MAX_YEARS,
   parseBoundedNumber,
   SORT_LABELS,
   SORTS,
+  type HumanReviewFilter,
   type RankedFilters,
   type RankedSort,
 } from "./ranked-filters";
@@ -138,7 +141,7 @@ export function RankedFiltersBar({
 
   return (
     <section role="search" aria-label="Filter and sort candidates" className="surface rounded-xl">
-      <div className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <NumberFilter
           id={`${id}-score`}
           inputRef={firstControl}
@@ -184,6 +187,33 @@ export function RankedFiltersBar({
           step={0.5}
           onCommit={commitYears}
         />
+
+        <div className="grid gap-1.5">
+          <label htmlFor={`${id}-human`} className="text-foreground text-[13px] font-medium">
+            Human review
+          </label>
+          <Select
+            id={`${id}-human`}
+            value={filters.humanReview ?? ""}
+            aria-describedby={`${id}-human-hint`}
+            onChange={(event) =>
+              onChange(
+                { humanReview: (event.target.value || undefined) as HumanReviewFilter | undefined },
+                "push"
+              )
+            }
+          >
+            <option value="">Any</option>
+            {HUMAN_REVIEW_VALUES.map((value) => (
+              <option key={value} value={value}>
+                {HUMAN_REVIEW_LABELS[value]}
+              </option>
+            ))}
+          </Select>
+          <p id={`${id}-human-hint`} className="text-muted-foreground text-xs">
+            Whether the candidate asked for a person to assess them.
+          </p>
+        </div>
 
         <div className="grid gap-1.5">
           <label htmlFor={`${id}-sort`} className="text-foreground text-[13px] font-medium">
