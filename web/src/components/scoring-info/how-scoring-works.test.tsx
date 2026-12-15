@@ -66,12 +66,11 @@ describe("HowScoringWorks", () => {
     expect(screen.getByRole("heading", { name: "Known limitations" })).toBeInTheDocument();
     expect(screen.getByText("Evaluated on synthetic CVs and jobs only.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Asking for a human review" })).toBeInTheDocument();
-    // Only what recruiters can do today: no on-screen control is promised.
+    // The controls ship in this PR (F-25), so the steps can point at them.
     const steps = screen.getByRole("region", { name: "Asking for a human review" });
     expect(within(steps).getByText(/records a human-only assessment request/)).toHaveTextContent(
-      "through the API"
+      "can be filtered on"
     );
-    expect(steps).not.toHaveTextContent("filtered on");
 
     // The card's notice is shown as written.
     expect(screen.getByText(CARD.notice)).toBeInTheDocument();

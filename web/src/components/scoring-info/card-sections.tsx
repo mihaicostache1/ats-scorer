@@ -328,7 +328,7 @@ export function LimitationsPanel({ card }: { card: ModelCard }) {
 
 const REVIEW_STEPS = [
   "Tell the hiring team you want a person, not the score, to assess your application. Use the contact on the job posting.",
-  "A recruiter or admin records a human-only assessment request for your application. In this release that is done through the API; there are no on-screen controls for it yet.",
+  "A recruiter opens your application and records a human-only assessment request. It shows on the application and can be filtered on.",
   "The score is still calculated, but the recruiter must set it aside and read your CV themselves.",
   "Only a person moves an application between stages, and a rejection always needs a reason from a fixed list.",
 ];
