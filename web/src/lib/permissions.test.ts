@@ -28,5 +28,23 @@ describe("can", () => {
   it("keeps admin-only actions admin-only", () => {
     expect(can("admin", "user:manage")).toBe(true);
     expect(can("recruiter", "user:manage")).toBe(false);
+    expect(can("admin", "retention:manage")).toBe(true);
+    expect(can("recruiter", "retention:manage")).toBe(false);
+    expect(can("viewer", "retention:manage")).toBe(false);
+    expect(can("admin", "fairness:read")).toBe(true);
+    expect(can("recruiter", "fairness:read")).toBe(false);
+    expect(can("viewer", "fairness:read")).toBe(false);
+    expect(can("admin", "scorer-model:manage")).toBe(true);
+    expect(can("recruiter", "scorer-model:manage")).toBe(false);
+    expect(can("viewer", "scorer-model:manage")).toBe(false);
+  });
+
+  it("gives viewers the limited decision history and no way to record the human-review flag", () => {
+    for (const action of ["decision-history:full", "human-review:record"] as const) {
+      expect(can("admin", action)).toBe(true);
+      expect(can("recruiter", action)).toBe(true);
+      expect(can("viewer", action)).toBe(false);
+      expect(can(undefined, action)).toBe(false);
+    }
   });
 });

@@ -1,7 +1,10 @@
 import {
   Briefcase,
+  Gauge,
   FileCode2,
   LayoutGrid,
+  Scale,
+  ShieldCheck,
   ScrollText,
   Shapes,
   UserCog,
@@ -38,6 +41,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { title: "Overview", href: "/overview", icon: LayoutGrid },
       { title: "Jobs", href: "/jobs", icon: Briefcase },
       { title: "Candidates", href: "/candidates", icon: Users, requires: "candidate:read" },
+      { title: "How scoring works", href: "/how-scoring-works", icon: Gauge },
     ],
   },
   {
@@ -45,6 +49,13 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { title: "Team", href: "/users", icon: UserCog, requires: "user:manage" },
       { title: "Audit log", href: "/audit", icon: ScrollText, requires: "audit:read" },
+      { title: "Fairness", href: "/fairness", icon: Scale, requires: "fairness:read" },
+      {
+        title: "Data retention",
+        href: "/retention",
+        icon: ShieldCheck,
+        requires: "retention:manage",
+      },
     ],
   },
   {
@@ -74,6 +85,9 @@ export const SEGMENT_LABELS: Record<string, string> = {
   review: "CV review",
   users: "Team",
   audit: "Audit log",
+  fairness: "Fairness",
+  retention: "Data retention",
+  "how-scoring-works": "How scoring works",
   dev: "Developer",
   components: "Components",
 };
