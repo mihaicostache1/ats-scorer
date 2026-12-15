@@ -16,6 +16,7 @@ import { jobHandlers } from "./handlers/jobs";
 import { candidateHandlers } from "./handlers/candidates";
 import { applicationHandlers } from "./handlers/applications";
 import { userHandlers } from "./handlers/users";
+import { fairnessReportHandlers, scorerModelHandlers } from "./handlers/scorer-models";
 
 export const server = setupServer(
   sessionGuard,
@@ -23,5 +24,7 @@ export const server = setupServer(
   ...jobHandlers,
   ...candidateHandlers,
   ...applicationHandlers,
-  ...userHandlers
+  ...userHandlers,
+  ...scorerModelHandlers,
+  ...fairnessReportHandlers
 );

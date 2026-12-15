@@ -131,7 +131,9 @@ describe("ShortlistView (F-19) as a viewer", () => {
     const dialog = await screen.findByRole("dialog", { name: "Score explanation" });
     expect(await within(dialog).findByRole("meter", { name: "Skills" })).toBeInTheDocument();
     expect(getApplicationScore).toHaveBeenCalledWith(id(1));
-    expect(within(dialog).queryByRole("link")).not.toBeInTheDocument();
+    // The only link a viewer gets is to "How scoring works", which every role may open.
+    const links = within(dialog).queryAllByRole("link");
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(["/how-scoring-works"]);
     expect(
       screen.queryByRole("button", { name: "Why this score: Riley Fox" })
     ).not.toBeInTheDocument();

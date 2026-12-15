@@ -14,6 +14,7 @@ import { useJob } from "@/components/jobs/use-job";
 import { PageHeader } from "@/components/layout/page-header";
 import { BAND_LABELS, BAND_STYLE, formatListScore } from "@/components/scoring/bands";
 import { componentValueText, scoreStatusLabel } from "@/components/scoring/score-breakdown";
+import { ScoringInfoLink } from "@/components/scoring-info/scoring-info-link";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -274,6 +275,9 @@ function Comparison({ jobId, ids }: { jobId: string; ids: string[] }) {
         <p className="text-foreground">{advisory_note}</p>
         <p className={cn(MUTED, "mt-1")}>
           Names and other identifying details are left out. Columns follow the order you picked.
+        </p>
+        <p className="mt-1.5">
+          <ScoringInfoLink />
         </p>
       </aside>
 
