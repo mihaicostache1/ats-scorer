@@ -4,7 +4,7 @@ Target: WCAG 2.2 level AA across the web app. This page records how it was check
 
 ## Summary
 
-- axe-core (WCAG 2.0, 2.1 and 2.2 A and AA, plus best-practice rules) reports **no violations** on 3 public pages and 13 signed-in pages in the light and dark themes, and on the open rejection dialog, invite dialog and score panel.
+- axe-core (WCAG 2.0, 2.1 and 2.2 A and AA, plus best-practice rules) reports **no violations** on 3 public pages and 15 signed-in pages (including `/how-scoring-works` and `/fairness`, served by the demo mocks) in the light and dark themes, and on the open rejection dialog, invite dialog and score panel.
 - Against the real API, the same holds for `/how-scoring-works`, `/fairness`, `/audit`, `/retention`, `/users`, `/overview`, a job's ranked list with the score panel open, the audit-log drawer and the retention dialog.
 - Lighthouse accessibility is **100** on `/`, `/login` and `/register` (Lighthouse 12.8, production build).
 - Colour contrast is held by a unit test on the design tokens (`src/lib/contrast.test.ts`) and by axe in the e2e suite.

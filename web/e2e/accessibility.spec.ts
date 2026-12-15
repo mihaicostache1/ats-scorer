@@ -4,7 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 /**
  * F-27: the accessibility regression suite (WCAG 2.2 AA). It runs against the production build with
  * the MSW mocks, like the other e2e tests, so it needs no API. What the mocks don't cover (the
- * fairness and audit data, the F-24 to F-26 pages) is scanned against the real API by
+ * audit data and the F-25 and F-26 pages) is scanned against the real API by
  * `accessibility-live.spec.ts`. Findings, fixes and the manual checks that can't be automated are in
  * docs/accessibility.md.
  *
@@ -34,6 +34,8 @@ const WORKSPACE_PAGES = [
   `/candidates/${ALEX}`,
   `/candidates/${ALEX}/cvs/${CV}/review`,
   "/users",
+  "/how-scoring-works",
+  "/fairness",
   "/dev/components",
 ];
 
