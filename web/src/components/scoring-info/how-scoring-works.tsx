@@ -37,13 +37,25 @@ export function HowScoringWorksSkeleton() {
  * where it is limited and how to ask for a person to look instead. Everything comes from the real
  * API: the active model (B-27) and the L-27 model card. Open to every signed-in role, because
  * everyone who sees a score may ask what it means. Only admins get the switcher.
+ *
+ * The two requests fail independently, and the switcher has its own request, so a broken
+ * evaluation summary never takes away an admin's way to change the model.
  */
 export function HowScoringWorks() {
-  const load = React.useCallback(async () => {
-    const [active, evaluation] = await Promise.all([getActiveScorerModel(), getScorerEvaluation()]);
-    return { active: unwrap(active), card: parseModelCard(unwrap(evaluation)) };
-  }, []);
-  const { state, refetch } = useResource(load);
+  const loadActive = React.useCallback(async () => unwrap(await getActiveScorerModel()), []);
+  const loadCard = React.useCallback(
+    async () => parseModelCard(unwrap(await getScorerEvaluation())),
+    []
+  );
+  const active = useResource(loadActive);
+  const evaluation = useResource(loadCard);
+  const refetchAll = () => {
+    active.refetch();
+    evaluation.refetch();
+  };
+
+  const loading = active.state.phase === "loading" || evaluation.state.phase === "loading";
+  const card = evaluation.state.phase === "success" ? evaluation.state.data : null;
 
   return (
     <div className="space-y-6">
@@ -52,18 +64,28 @@ export function HowScoringWorks() {
         description="What the match score is made of, what it ignores, how well it was tested and what to do if you want a person to decide instead."
       />
 
-      {state.phase === "loading" && <HowScoringWorksSkeleton />}
+      {loading && <HowScoringWorksSkeleton />}
 
-      {state.phase === "error" && (
+      {!loading && active.state.phase === "error" && (
         <ErrorState
           title="Couldn't load the scoring information"
-          description="Something went wrong while fetching the active model and its evaluation."
-          error={state.error}
-          onRetry={refetch}
+          description="Something went wrong while fetching the active model."
+          error={active.state.error}
+          onRetry={active.refetch}
         />
       )}
 
-      {state.phase === "success" && !state.data.card && (
+      {!loading && evaluation.state.phase === "error" && (
+        <ErrorState
+          title="Couldn't load the evaluation summary"
+          description="The weights, bands and test results are unavailable right now. The model in use is unaffected."
+          error={evaluation.state.error}
+          onRetry={evaluation.refetch}
+          className="min-h-[160px]"
+        />
+      )}
+
+      {!loading && evaluation.state.phase === "success" && !card && (
         <EmptyState
           icon={FileQuestion}
           title="The evaluation summary isn't available"
@@ -71,25 +93,31 @@ export function HowScoringWorks() {
         />
       )}
 
-      {state.phase === "success" && state.data.card && (
+      {!loading && active.state.phase === "success" && (
         <>
-          <p className="text-muted-foreground max-w-3xl text-[13px] leading-relaxed">
-            {state.data.card.notice}
-          </p>
-          <ActiveModelPanel active={state.data.active} card={state.data.card} />
-          <div className="grid items-start gap-6 lg:grid-cols-2">
-            <FactorsPanel card={state.data.card} />
-            <ExcludedPanel card={state.data.card} />
-          </div>
-          <EvaluationPanel card={state.data.card} />
-          <LimitationsPanel card={state.data.card} />
-          <HumanReviewPanel card={state.data.card} />
-          <VersionsPanel card={state.data.card} />
+          {card && (
+            <p className="text-muted-foreground max-w-3xl text-[13px] leading-relaxed">
+              {card.notice}
+            </p>
+          )}
+          <ActiveModelPanel active={active.state.data} card={card} />
+          {card && (
+            <>
+              <div className="grid items-start gap-6 lg:grid-cols-2">
+                <FactorsPanel card={card} active={active.state.data} />
+                <ExcludedPanel card={card} active={active.state.data} />
+              </div>
+              <EvaluationPanel card={card} active={active.state.data} />
+              <LimitationsPanel card={card} />
+              <HumanReviewPanel card={card} />
+              <VersionsPanel card={card} />
+            </>
+          )}
         </>
       )}
 
-      {/* Outside the card check: an admin can still switch models if the summary can't be read. */}
-      {state.phase === "success" && <ModelSwitcher onSwitched={refetch} />}
+      {/* Always mounted, whatever the two requests above did: it loads the models itself. */}
+      <ModelSwitcher onSwitched={refetchAll} />
     </div>
   );
 }

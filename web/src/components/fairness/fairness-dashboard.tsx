@@ -16,6 +16,7 @@ import { NETWORK_ERROR_MESSAGE } from "@/lib/api-error";
 import { buildUrl } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
 import { ComparisonChart } from "./fairness-charts";
+import { HELD_EQUAL, TESTED_GROUPS, TESTED_SIGNALS } from "./fairness-scope";
 import { CompareReports, type LoadedReport } from "./fairness-compare";
 import { Callout, ImpactTable, IntersectionMatrix, Panel, StandingBadge } from "./fairness-parts";
 import {
@@ -304,20 +305,21 @@ function RateCharts({ report, run }: { report: FairnessReport; run: Run }) {
 }
 
 const SHOWS = [
-  "Whether this scorer's shortlists react to the identity signals written into these synthetic CVs: names, pronouns, graduation years, personal details, a gendered title and an affinity line.",
+  `Whether this scorer's shortlists react to the identity signals written into these synthetic CVs: ${TESTED_SIGNALS}.`,
   "Because every profile is written once for each group with the same qualifications, a gap between groups here comes from those signals.",
   "With redaction off, what redaction prevents. That run exists only inside the check and is not how the system runs.",
 ];
-const DOES_NOT_SHOW = [
+const doesNotShow = (threshold: number | null) => [
   "It is not proof of fairness, and says nothing about real populations. The groups are labels we assigned and the signals are ones we wrote.",
-  "Real groups differ in more than wording: career gaps, schools, employers and hobbies are all held equal here on purpose.",
-  "Only the listed signals, in English, with two genders and two age bands. No other protected trait, no other language and no non-binary candidates are tested.",
+  `Real groups differ in more than wording: ${HELD_EQUAL} are all held equal here on purpose.`,
+  `Only the listed signals, with ${TESTED_GROUPS}. No other protected trait, no other language and no non-binary candidates are tested.`,
   "Small groups give noisy ratios. The 95% interval covers the choice of jobs only, not the choice of profiles or signals.",
-  "The 0.8 four-fifths line is a yardstick from US employment guidance. It is not a legal test in the EU and sets no pass mark under NYC Local Law 144, which needs an independent audit.",
+  `The ${threshold === null ? "" : `${formatRatio(threshold)} `}four-fifths line is a yardstick from US employment guidance. It is not a legal test in the EU and sets no pass mark under NYC Local Law 144, which needs an independent audit.`,
   "A top-of-the-list shortlist is a simplification: recruiters may read further down, filter or use the score bands.",
 ];
 
-function Explanation() {
+/** `threshold` is the shown report's own line; null when no report is readable. */
+function Explanation({ threshold }: { threshold: number | null }) {
   const list = (items: string[]) => (
     <ul className="text-foreground/90 mt-2 list-disc space-y-1.5 pl-5 text-[13.5px] leading-relaxed">
       {items.map((item) => (
@@ -334,7 +336,7 @@ function Explanation() {
         </div>
         <div>
           <h3 className="text-foreground text-sm font-semibold">What it does not show</h3>
-          {list(DOES_NOT_SHOW)}
+          {list(doesNotShow(threshold))}
         </div>
       </div>
     </Panel>
@@ -560,7 +562,7 @@ export function FairnessDashboard() {
         </>
       )}
 
-      <Explanation />
+      <Explanation threshold={report?.settings.four_fifths_threshold ?? null} />
     </div>
   );
 }
