@@ -49,7 +49,9 @@ function GroupComparison({
   runId: string;
   attribute: string;
 }) {
+  // Each report is judged against its own yardstick, and its badge says which.
   const threshold = current.settings.four_fifths_threshold;
+  const otherThreshold = other.settings.four_fifths_threshold;
   const theirs = new Map(rowsFor(other, runId, attribute).map((row) => [row.group, row]));
   return (
     <div className="overflow-x-auto">
@@ -99,7 +101,7 @@ function GroupComparison({
                     : "Not in that report"}
                 </td>
                 <td className={TD}>
-                  {match && <StandingBadge value={standing(match)} threshold={threshold} />}
+                  {match && <StandingBadge value={standing(match)} threshold={otherThreshold} />}
                 </td>
                 <td className={cn(TD, "whitespace-nowrap tabular-nums")}>
                   {match && match.impact_ratio !== null && row.impact_ratio !== null
@@ -139,6 +141,8 @@ export function CompareReports({
   const diffs = other ? differences(a, other) : [];
   const shared = other && hasRun ? attributes(a, runId) : [];
   const threshold = a.settings.four_fifths_threshold;
+  const otherThreshold = other?.settings.four_fifths_threshold ?? threshold;
+  const sameThreshold = threshold === otherThreshold;
 
   return (
     <Panel
@@ -212,9 +216,13 @@ export function CompareReports({
                 <>
                   <ComparisonChart
                     title="Lowest impact ratio by grouping"
-                    summary={`Each bar is the lowest judged impact ratio. The dashed line is the ${formatRatio(
-                      threshold
-                    )} yardstick.`}
+                    summary={`Each bar is the lowest judged impact ratio. ${
+                      sameThreshold
+                        ? `The dashed line is the ${formatRatio(threshold)} yardstick.`
+                        : `The dashed lines are each report's own yardstick: ${formatRatio(
+                            threshold
+                          )} for this report, ${formatRatio(otherThreshold)} for the compared one.`
+                    }`}
                     series={[
                       { key: "a", name: "This report" },
                       { key: "b", name: "Compared report" },
@@ -222,19 +230,32 @@ export function CompareReports({
                     data={shared.map((attribute) => {
                       const mine = summaryFor(a, runId, attribute)?.min_impact_ratio ?? null;
                       const theirs = summaryFor(other, runId, attribute)?.min_impact_ratio ?? null;
-                      const text = (v: number | null) =>
-                        v === null ? "not judged" : `${formatRatio(v)}${v < threshold ? " ▼" : ""}`;
+                      const text = (v: number | null, line: number) =>
+                        v === null ? "not judged" : `${formatRatio(v)}${v < line ? " ▼" : ""}`;
                       return {
                         label: attributeLabel(attribute),
                         a: mine,
                         b: theirs,
-                        aText: text(mine),
-                        bText: text(theirs),
+                        aText: text(mine, threshold),
+                        bText: text(theirs, otherThreshold),
                       };
                     })}
                     domainMax={1.2}
                     formatTick={(v) => v.toFixed(2)}
-                    threshold={{ value: threshold, label: `${formatRatio(threshold)} yardstick` }}
+                    thresholds={
+                      sameThreshold
+                        ? [{ value: threshold, label: `${formatRatio(threshold)} yardstick` }]
+                        : [
+                            {
+                              value: threshold,
+                              label: `${formatRatio(threshold)} this report`,
+                            },
+                            {
+                              value: otherThreshold,
+                              label: `${formatRatio(otherThreshold)} compared`,
+                            },
+                          ]
+                    }
                     tableHeaders={["Grouping", "This report", "Compared report"]}
                     tableRows={shared.map((attribute) => ({
                       label: attributeLabel(attribute),

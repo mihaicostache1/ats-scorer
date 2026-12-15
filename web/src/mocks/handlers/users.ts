@@ -88,14 +88,15 @@ const problems = (...items: { field: string; msg: string; type: string }[]) =>
   );
 
 /** The signed-in admin, or the response to send instead (401 / 403). */
-function requireAdmin(cookies: Record<string, string | undefined>): MockAccount | Response {
+export function requireAdmin(cookies: Record<string, string | undefined>): MockAccount | Response {
   const account = sessionAccount(cookies);
   if (!account) return detailResponse(401, "Not authenticated");
   if (account.user.role !== "admin") return detailResponse(403, "Admin privileges required");
   return account;
 }
 
-const isResponse = (value: MockAccount | Response): value is Response => value instanceof Response;
+export const isResponse = (value: MockAccount | Response): value is Response =>
+  value instanceof Response;
 
 function activeAdmins(orgId: string) {
   return accountStore

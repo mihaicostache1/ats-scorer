@@ -35,3 +35,28 @@ export const envelope = (
   report,
   ...over,
 });
+
+type Judged = { impact_ratio?: number | null; min_impact_ratio?: number | null };
+
+/**
+ * The same report judged against another yardstick: the threshold setting and every verdict are
+ * recomputed from the ratios, the way the check would have written them. Small groups stay
+ * unjudged.
+ */
+export function atThreshold(report: Record<string, unknown>, threshold: number) {
+  const copy = structuredClone(report) as {
+    settings: { four_fifths_threshold: number };
+    summary: (Judged & { passes_four_fifths: boolean | null })[];
+    groups: (Judged & { passes_four_fifths: boolean | null; small_sample: boolean })[];
+  };
+  copy.settings.four_fifths_threshold = threshold;
+  for (const row of copy.groups) {
+    row.passes_four_fifths =
+      row.small_sample || row.impact_ratio == null ? null : row.impact_ratio >= threshold;
+  }
+  for (const row of copy.summary) {
+    row.passes_four_fifths =
+      row.min_impact_ratio == null ? null : row.min_impact_ratio >= threshold;
+  }
+  return copy as unknown as Record<string, unknown>;
+}

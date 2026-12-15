@@ -97,7 +97,7 @@ export function ComparisonChart({
   series,
   domainMax,
   formatTick,
-  threshold,
+  thresholds,
   tableHeaders,
   tableRows,
 }: {
@@ -108,8 +108,11 @@ export function ComparisonChart({
   series: Series[];
   domainMax: number;
   formatTick: (value: number) => string;
-  /** A dashed reference line, e.g. the 0.8 yardstick. */
-  threshold?: { value: number; label: string };
+  /**
+   * Dashed reference lines, one per report shown. Two reports can use different yardsticks, so
+   * each is drawn at its own value and named.
+   */
+  thresholds?: { value: number; label: string }[];
   tableHeaders: string[];
   tableRows: ChartTableRow[];
 }) {
@@ -194,19 +197,20 @@ export function ComparisonChart({
                 <LabelList dataKey={`${s.key}Text`} content={BarLabel} />
               </Bar>
             ))}
-            {threshold && (
+            {thresholds?.map((threshold, index) => (
               <ReferenceLine
+                key={`${threshold.label}-${threshold.value}`}
                 y={threshold.value}
                 stroke="var(--foreground)"
                 strokeDasharray="6 4"
                 label={{
                   value: threshold.label,
-                  position: "insideBottomRight",
+                  position: index === 0 ? "insideBottomRight" : "insideTopRight",
                   fill: "var(--foreground)",
                   fontSize: 11,
                 }}
               />
-            )}
+            ))}
           </BarChart>
         </ResponsiveContainer>
       </div>
