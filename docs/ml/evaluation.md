@@ -110,7 +110,9 @@ Each run prints the metrics and saves them to `results/<date>_<model version>.js
 | `hybrid-1.1.0` (L-14, 1.0.0 plus redaction) | 0.739 | 0.809 | 0.985 | [redaction.md](redaction.md). Same scores: the set has no identity details in the fields the scorer reads |
 | `hybrid-1.2.0` (L-17, 1.1.0 plus explanation and band) | 0.739 | 0.809 | 0.985 | [score-explanation.md](score-explanation.md). Same scores as 1.1.0 on every pair: only the explanation is new |
 
-A random order gets an NDCG@10 of 0.784.
+The rows above use the first 30 pairs (L-9). On all 60 pairs, `hybrid-1.2.0` gets 0.810 over all pairs, 0.868 per job and an NDCG@10 of 0.988 (a random order: 0.756). It was rerun with the same result for the v1.0 release ([L-34](experiments.md#l-34-final-re-run-on-the-frozen-model-v10)).
+
+A random order gets an NDCG@10 of 0.784 on the first 30 pairs.
 
 ## Reading the numbers
 
