@@ -58,6 +58,19 @@ function ModelScope({ active, card }: { active: ScorerModel; card: ModelCard }) 
   );
 }
 
+/** What the evaluated model outputs and which embedding model it uses. */
+function ModelOutline({ card }: { card: ModelCard }) {
+  return (
+    <div className="space-y-1.5">
+      <p className="text-foreground/90 text-[13.5px] leading-relaxed">{card.model.output}</p>
+      <p className="text-muted-foreground text-xs">
+        Text similarity uses {card.model.embedding_model.model}, pinned to revision{" "}
+        <span className="font-mono">{card.model.embedding_model.revision.slice(0, 8)}</span>.
+      </p>
+    </div>
+  );
+}
+
 /** The version in use now, and whether the evaluation below was measured on it. */
 export function ActiveModelPanel({
   active,
@@ -93,15 +106,7 @@ export function ActiveModelPanel({
             </dd>
           </div>
         </dl>
-        {card && (
-          <>
-            <p className="text-foreground/90 text-[13.5px] leading-relaxed">{card.model.output}</p>
-            <p className="text-muted-foreground text-xs">
-              Text similarity uses {card.model.embedding_model.model}, pinned to revision{" "}
-              <span className="font-mono">{card.model.embedding_model.revision.slice(0, 8)}</span>.
-            </p>
-          </>
-        )}
+        {card && sameModel && <ModelOutline card={card} />}
         {card && !sameModel && (
           <Callout tone="info" title="The figures below describe a different version" role="status">
             The weights, bands, inputs and measurements below belong to{" "}
@@ -122,6 +127,11 @@ export function FactorsPanel({ card, active }: { card: ModelCard; active: Scorer
       description="Each part is scored for one job, then combined with fixed weights into a number from 0 to 100."
     >
       <ModelScope active={active} card={card} />
+      {active.version !== card.model.model_version && (
+        <div className="mb-5">
+          <ModelOutline card={card} />
+        </div>
+      )}
       <div className="space-y-5">
         <ul className="space-y-3">
           {card.components.items.map((item) => (
@@ -318,7 +328,7 @@ export function LimitationsPanel({ card }: { card: ModelCard }) {
 
 const REVIEW_STEPS = [
   "Tell the hiring team you want a person, not the score, to assess your application. Use the contact on the job posting.",
-  "A recruiter opens your application and records a human-only assessment request. It shows on the application and can be filtered on.",
+  "A recruiter or admin records a human-only assessment request for your application. In this release that is done through the API; there are no on-screen controls for it yet.",
   "The score is still calculated, but the recruiter must set it aside and read your CV themselves.",
   "Only a person moves an application between stages, and a rejection always needs a reason from a fixed list.",
 ];

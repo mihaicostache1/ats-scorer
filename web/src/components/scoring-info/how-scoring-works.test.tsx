@@ -66,7 +66,12 @@ describe("HowScoringWorks", () => {
     expect(screen.getByRole("heading", { name: "Known limitations" })).toBeInTheDocument();
     expect(screen.getByText("Evaluated on synthetic CVs and jobs only.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Asking for a human review" })).toBeInTheDocument();
-    expect(screen.getByText(/records a human-only assessment request/)).toBeInTheDocument();
+    // Only what recruiters can do today: no on-screen control is promised.
+    const steps = screen.getByRole("region", { name: "Asking for a human review" });
+    expect(within(steps).getByText(/records a human-only assessment request/)).toHaveTextContent(
+      "through the API"
+    );
+    expect(steps).not.toHaveTextContent("filtered on");
 
     // The card's notice is shown as written.
     expect(screen.getByText(CARD.notice)).toBeInTheDocument();
@@ -133,6 +138,24 @@ describe("HowScoringWorks", () => {
       name: /The figures below describe a different version/,
     });
     expect(within(note).getByText(ACTIVE_VERSION)).toBeInTheDocument();
+  });
+
+  it("keeps the evaluated model's output and embedding out of the active-model panel", async () => {
+    // Same version: the active-model panel describes it.
+    const same = render(<HowScoringWorks />);
+    const inUse = await screen.findByRole("region", { name: "The model in use" });
+    expect(inUse).toHaveTextContent("Text similarity uses");
+    same.unmount();
+
+    // Different version: the description moves under the evaluated-model label.
+    getActiveScorerModel.mockResolvedValue(ok({ ...ACTIVE, version: "tfidf-skills-0.1.0" }));
+    render(<HowScoringWorks />);
+    const panel = await screen.findByRole("region", { name: "The model in use" });
+    expect(panel).not.toHaveTextContent("Text similarity uses");
+    expect(panel).not.toHaveTextContent("multilingual-e5-small");
+    const factors = screen.getByRole("region", { name: "What a score is made of" });
+    expect(factors.querySelector('[data-model-scope="evaluated"]')).not.toBeNull();
+    expect(factors).toHaveTextContent("Text similarity uses");
   });
 
   it("explains when the model card can't be read, without hiding the rest", async () => {
