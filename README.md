@@ -125,6 +125,8 @@ Sign in with `admin@demo.com`, `recruiter@demo.com` or `viewer@demo.com`, passwo
 
 The **10-minute demo** follows three people at a fictional 60-person company, Larkfield Software, through the whole product: Maya ranks and decides, Daniel reads a shortlist, Priya audits the process and checks fairness. The step-by-step script, with what to click and what to say, is [docs/demo-script.md](docs/demo-script.md). Run Quick start first.
 
+For team rehearsals, follow the [demo bug bash runbook](docs/demo-bug-bash.md).
+
 A hosted version runs on one VM and redeploys from `main` ([docs/demo-deploy.md](docs/demo-deploy.md)). It is shared by link and holds synthetic data only. Never upload a real CV to it.
 
 ## Tests and checks
