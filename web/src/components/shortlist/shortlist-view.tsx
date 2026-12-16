@@ -18,6 +18,7 @@ import { BAND_HELP } from "@/components/scoring/bands";
 import { scoreStatusLabel } from "@/components/scoring/score-breakdown";
 import { ScoreExplanationPanel } from "@/components/scoring/score-explanation-panel";
 import { ScoringStatus } from "@/components/scoring/scoring-status";
+import { ScoringInfoLink } from "@/components/scoring-info/scoring-info-link";
 import { useJobScoring } from "@/components/scoring/use-job-scoring";
 import { StageBadge } from "@/components/stages/stage-select";
 import { Badge } from "@/components/ui/badge";
@@ -91,7 +92,10 @@ function CandidateCard({
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <h3 className="text-foreground min-w-0 text-[15px] font-semibold break-words">{name}</h3>
         {candidate.score !== null && candidate.band !== null ? (
-          <ScoreBand score={candidate.score} band={candidate.band} />
+          <span className="inline-flex items-center gap-1.5">
+            <ScoreBand score={candidate.score} band={candidate.band} />
+            <ScoringInfoLink compact />
+          </span>
         ) : (
           <span className="text-muted-foreground text-xs">
             {scoreStatusLabel(candidate.status)}

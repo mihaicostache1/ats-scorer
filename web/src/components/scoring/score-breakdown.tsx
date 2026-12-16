@@ -2,6 +2,7 @@ import * as React from "react";
 import { Check, Minus } from "lucide-react";
 import type { components } from "@/api/generated/schema";
 import { cn } from "@/lib/utils";
+import { ScoringInfoLink } from "@/components/scoring-info/scoring-info-link";
 import { ScoreBand } from "./band-badge";
 import { BAND_HELP, formatListScore } from "./bands";
 
@@ -430,10 +431,13 @@ export function ScoreBreakdown({
 
       <HowToRead advisoryNote={explanation.advisory_note} open={!compact} Heading={Sub} />
 
-      <p className="text-muted-foreground font-mono text-[11px]">
-        Model {score.model_version ?? explanation.model_version} · Explanation{" "}
-        {explanation.explanation_version}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <p className="text-muted-foreground font-mono text-[11px]">
+          Model {score.model_version ?? explanation.model_version} · Explanation{" "}
+          {explanation.explanation_version}
+        </p>
+        <ScoringInfoLink />
+      </div>
     </div>
   );
 }
