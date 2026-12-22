@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 from operator import itemgetter
-from typing import Any
+from typing import Any, cast
 
 from ats_scoring import EMBEDDING_MODEL_VERSION
 from ats_scoring.explanation import TEMPLATES
@@ -74,7 +74,7 @@ def _outcomes(org_id: uuid.UUID, *columns: Any) -> Select[Any]:
     compact = ApplicationScore.inputs_hash.startswith(COMPACT_INPUTS_PREFIX)
     candidate_hash, candidate_vector = _embedding_columns(Candidate, compact)
     job_hash, job_vector = _embedding_columns(Job, compact)
-    return (
+    query = (
         select(
             Application.id.label("application_id"),
             Job,
@@ -134,6 +134,9 @@ def _outcomes(org_id: uuid.UUID, *columns: Any) -> Select[Any]:
         )
         .execution_options(populate_existing=True)
     )
+    # The column list is built dynamically (`*columns`), so SQLAlchemy 2.1 cannot give it one
+    # tuple type; callers read rows by attribute name.
+    return cast("Select[Any]", query)
 
 
 def _score_status(row: Any, job_hashes: dict[bool, str]) -> ScoreStatus:
