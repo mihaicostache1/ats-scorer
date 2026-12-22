@@ -45,6 +45,14 @@ test("review, correct and save a parsed CV using only the keyboard", async ({ pa
     await expect(page.getByText("2 fields to check")).toBeVisible();
     await expect(phone).toHaveValue("+1-555-0100");
     await expect(phone).not.toHaveAccessibleDescription(/Low confidence/);
+
+    // Close the toast from the keyboard. It is held open while a pointer rests over it, and the
+    // last pointer position can land there, so waiting for it to expire is timing-dependent. With
+    // it gone, the next step can prove that nothing new was saved.
+    const toast = page.locator('[data-slot="toast"]').filter({ hasText: "Corrections saved" });
+    await toast.getByRole("button", { name: "Dismiss notification" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Corrections saved")).toHaveCount(0);
   });
 
   await test.step("invalid data is not sent, and focus goes to the problem", async () => {
