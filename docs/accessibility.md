@@ -137,6 +137,22 @@ All CSS transitions and animations are behind the `--motion-*` tokens, which `pr
   `nav`; the polite "N candidates found" announcement is unchanged. See
   [frontend-performance.md](frontend-performance.md).
 
+## Pipeline board (F-31)
+
+`/jobs/{id}/pipeline`: one column per stage, candidates as cards, built on dnd-kit. Moves go through the same hook and API as the stage select (F-16, B-20), so the rules are the same.
+
+- **Two ways to move a card, neither needing a pointer.** Every movable card has a drag handle (a button named "Drag {name}") and a "Move" menu (named "Move {name} to another stage") listing the other stages. The menu is the plain alternative; the handle also works from the keyboard: focus it, Space or Enter picks the card up, Left and Right move it one column, Space or Enter drops it, Escape cancels. The handle's description says so, and a line above the board repeats it.
+- **Announcements.** dnd-kit's live region names the candidate and the stage ("Picked up Alex Mercer, in Applied", "Alex Mercer is over Interview", "Dropped Alex Mercer on Interview", "Cancelled. Alex Mercer stays in Applied"), never "draggable item 3". dnd-kit reports "over the stage it started in" the moment a card is picked up, which replaced the pick-up message before it could be read, so that first echo is suppressed (`createBoardAnnouncements`). The result of the move comes from the polite status of `useStageMove` ("Moved Alex Mercer to Interview", or why it failed, also as a toast).
+- **Rejecting.** Dropping on Rejected, or choosing it in the menu, opens the rejection dialog (reason required, note optional; focus trap, Escape closes). The card waits in Rejected, dimmed and marked "Waiting for a reason", and nothing is sent. Cancel or Escape puts it back and sends nothing; confirming sends the move with the reason.
+- **Focus follows the card.** A card that changes column is a new element, so the browser drops focus; the board puts it back on the card's handle (or the card itself, in a final stage) once any dialog has finished closing.
+- **Final stages.** Hired and Rejected are final (B-20 answers 409 to any move out of them). Their cards show a lock and "Final stage", have no handle and no menu, and the column heading says "a final stage". There is no "confirm moving out of Rejected" step, because the move could only fail.
+- **Viewers.** No handles, menus, dialog or links to profiles, and only the shortlist stages (Shortlisted, Interview, Offer, Hired) from the shortlist endpoint, with a line saying so. The API refuses the writes and the full list anyway.
+- **Structure.** The columns sit in a region named "Pipeline board"; each column is a group named by its `h2`, with a list of its cards. A column that is loading is one labelled status; a column that failed is an alert with "Try again".
+- **Reduced motion.** The drop animation and the lift of the carried card are off (the `useReducedMotion` hook, because they are not CSS), nothing loops, and the drop-zone highlight is a ring and a tint, not movement.
+- **Phones.** Handle, Move and "Show more" are 44px high at the `sm` breakpoint and below; the board scrolls sideways inside its own region, never the page.
+
+Checked in `e2e/seeded/pipeline-board.spec.ts` (keyboard move, Escape, mouse drag, menu, rejection cancel and confirm, reduced motion, viewer) and by axe in both themes (`/jobs/{id}/pipeline` is in `WORKSPACE_PAGES`).
+
 ## When you add something
 
 - Use `border-control` for the edge of anything a person must find (fields, checkboxes, toggles), `border` or `border-strong` only to separate regions.
@@ -146,6 +162,7 @@ All CSS transitions and animations are behind the `--motion-*` tokens, which `pr
 - A page that can be missing or off limits uses `NotFoundState` or `AccessDenied` (`components/common`), not a one-off `EmptyState`, so it gets the same frame, `h1` and way back.
 - Skeletons get one labelled `role="status"` around them, never one each.
 - Anything loaded on demand keeps its place at its final size (no layout shift), says what is loading in one status, and has a visible way to retry (`role="alert"` plus a button) if the code can't be fetched.
+- Drag and drop always has a button alternative that does the same through the same code path, and announces in words, not ids.
 - A form dialog opened from a list page goes through `lazyDialog` (`components/common/lazy-dialog.tsx`) so its form library is not part of the page.
 - Add the new route to `WORKSPACE_PAGES` in `e2e/accessibility.spec.ts` (or `accessibility-live.spec.ts` if the mocks don't serve it).
 - A new dialog or drawer should use `ui/dialog` or `ui/sheet` (Base UI): focus trap, Escape and focus return come with them.

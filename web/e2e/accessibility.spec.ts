@@ -29,6 +29,7 @@ const WORKSPACE_PAGES = [
   `/jobs/${JOB}/edit`,
   `/jobs/${JOB}/candidates`,
   `/jobs/${JOB}/shortlist`,
+  `/jobs/${JOB}/pipeline`,
   `/jobs/${JOB}/compare?ids=${APPLICATIONS}`,
   "/candidates",
   `/candidates/${ALEX}`,

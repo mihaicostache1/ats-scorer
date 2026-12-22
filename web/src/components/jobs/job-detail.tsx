@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Briefcase, Info, ListOrdered, Pencil, Users } from "lucide-react";
+import { Briefcase, Columns3, Info, ListOrdered, Pencil, Users } from "lucide-react";
 
 import { Can } from "@/components/auth/can";
 import { NotFoundState } from "@/components/common/not-found-state";
@@ -133,6 +133,14 @@ function JobDetailView({
             >
               <Users aria-hidden="true" />
               Shortlist
+            </Link>
+            {/* F-31: every role may look; only admins and recruiters can move cards. */}
+            <Link
+              href={`/jobs/${job.id}/pipeline`}
+              className={buttonVariants({ variant: "outline" })}
+            >
+              <Columns3 aria-hidden="true" />
+              Pipeline
             </Link>
             <Can action="candidate:read">
               <Link href={`/jobs/${job.id}/candidates`} className={buttonVariants()}>
