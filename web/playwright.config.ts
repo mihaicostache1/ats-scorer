@@ -5,8 +5,8 @@ const PORT = 3100;
 
 export default defineConfig({
   testDir: "./e2e",
-  // Needs a live API and demo data; run on request with `npm run test:a11y:live`.
-  testIgnore: "**/accessibility-live.spec.ts",
+  // These need a live API and demo data: `npm run test:a11y:live` and `npm run test:e2e:seeded`.
+  testIgnore: ["**/accessibility-live.spec.ts", "**/seeded/**"],
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,

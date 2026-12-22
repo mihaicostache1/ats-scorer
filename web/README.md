@@ -190,6 +190,38 @@ members and invitation tokens (`src/mocks/fixtures/users.ts`), 25 jobs (`src/moc
 and 28 candidates (`src/mocks/fixtures/candidates.ts`), of which Emilia Santos has no CV and no
 applications. If you change those fixtures, update the numbers in the specs.
 
+### Seeded end-to-end tests (F-28)
+
+`e2e/seeded/` runs the three personas of the demo through the real stack: no mocks, the API, the
+worker and Postgres from Docker, and the Larkfield Software organization that `make demo-data` builds
+(L-32, [docs/demo-script.md](../docs/demo-script.md)). It is a separate suite with its own config,
+`playwright.seeded.config.ts`, and `npm run test:e2e` does not run it.
+
+```bash
+scripts/e2e-stack.sh up        # from the repo root: back end + demo data, about 8 minutes the first time
+cd web && npm run test:e2e:seeded
+scripts/e2e-stack.sh down      # deletes the stack and its data
+```
+
+Next to a dev stack that already uses port 8000, start the test stack on another port and tell the
+tests where it is: `E2E_API_PORT=8010 scripts/e2e-stack.sh up`, then
+`E2E_API_URL=http://localhost:8010/api/v1 npm run test:e2e:seeded`. The stack is its own Compose
+project (`ats-e2e`), so it doesn't touch the data of the dev one. `docker-compose.e2e.yml` lists what
+differs: higher rate limits, the 0.5 review confidence the demo data needs, and the web origin the API
+accepts (`http://localhost:3100`). Against a stack with another password, set `E2E_PASSWORD`.
+
+| Spec                | Persona          | Covers                                                                                                                                                                                     |
+| ------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `recruiter.spec.ts` | Maya (recruiter) | creating, editing and closing a job; adding a candidate, uploading a PDF, reviewing and correcting what the parser read; the ranked list, and rejecting a candidate with a required reason |
+| `viewer.spec.ts`    | Daniel (viewer)  | the shortlist Maya made, and that no page he can reach has a control that writes (no stage dropdowns, edit, reject, upload, invite or admin links)                                         |
+| `admin.spec.ts`     | Priya (admin)    | inviting a colleague who joins and is then deactivated; the audit log exported as CSV; turning automatic deletion on and off behind its confirmation; the fairness dashboard               |
+
+The specs are independent and rerunnable on the same data: whatever a test creates has a name of its
+own (`unique()` in `e2e/seeded/support/personas.ts`), a test that changes a setting puts it back, and
+the rejection test takes the best candidate that nobody has decided on yet. What they do not do, because
+the app has no screen for it yet: publish a draft job or apply a candidate to a job. The ranked list and
+rejection therefore use a seeded job.
+
 ### Writing tests
 
 - Component tests: name them `*.test.tsx` next to the component, import `describe`, `it`, `expect`
@@ -203,3 +235,7 @@ applications. If you change those fixtures, update the numbers in the specs.
 `.github/workflows/ci.yml` runs `npm test` in the `web` job and the Playwright smoke test in the
 `web e2e` job. Neither needs the API, a database or Docker. When the e2e job fails, download the
 `playwright-report` artifact from the run and open `index.html` (it includes a trace on retry).
+
+The `web e2e (seeded)` job starts the back end with `scripts/e2e-stack.sh up` and runs the seeded
+suite. When it fails, download `playwright-report-seeded` (trace of the first retry, screenshots, the
+HTML report) and `e2e-backend-logs` (what the API and the worker said).
