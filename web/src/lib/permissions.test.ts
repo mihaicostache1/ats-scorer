@@ -35,4 +35,13 @@ describe("can", () => {
     expect(can("recruiter", "scorer-model:manage")).toBe(false);
     expect(can("viewer", "scorer-model:manage")).toBe(false);
   });
+
+  it("gives viewers the limited decision history and no way to record the human-review flag", () => {
+    for (const action of ["decision-history:full", "human-review:record"] as const) {
+      expect(can("admin", action)).toBe(true);
+      expect(can("recruiter", action)).toBe(true);
+      expect(can("viewer", action)).toBe(false);
+      expect(can(undefined, action)).toBe(false);
+    }
+  });
 });

@@ -3,7 +3,22 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const { getApplicationScore } = vi.hoisted(() => ({ getApplicationScore: vi.fn() }));
-vi.mock("@/api", () => ({ getApplicationScore }));
+const ok = <T,>(data: T) => ({ data, response: { status: 200 } });
+// The panel also shows the decision history (F-25); it has its own tests, so here it is empty.
+vi.mock("@/api", () => ({
+  getApplicationScore,
+  getApplication: vi.fn(async () => ok({ job_id: "job-1", human_only_assessment: false })),
+  getApplicationHistory: vi.fn(async () => ok([])),
+  getJobStages: vi.fn(async () => ok([])),
+  listRejectionReasons: vi.fn(async () => ok([])),
+  listUsers: vi.fn(async () => ok({ items: [] })),
+}));
+vi.mock("@/providers/session-provider", async () => {
+  const { can } = await import("@/lib/permissions");
+  return {
+    useSession: () => ({ can: (action: never) => can("recruiter", action), user: { id: "u-1" } }),
+  };
+});
 
 import { ScoreExplanationPanel } from "./score-explanation-panel";
 import { EXAMPLE_SCORE } from "./score-fixture.test-utils";
