@@ -64,6 +64,7 @@ services:
       - ORG_CV_STORAGE_QUOTA_BYTES
     volumes:
       - cvdata:/data/storage
+      - ledger:/app/api/deletion-ledger
     depends_on:
       postgres:
         condition: service_healthy
@@ -95,6 +96,7 @@ services:
     volumes:
       # The same volume as the api, which writes the files the worker reads.
       - cvdata:/data/storage
+      - ledger:/app/api/deletion-ledger
       - ./ml/models:/models:ro
     depends_on:
       postgres:
@@ -120,3 +122,4 @@ volumes:
   pgdata:
   redisdata:
   cvdata:
+  ledger:

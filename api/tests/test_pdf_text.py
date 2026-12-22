@@ -79,7 +79,21 @@ def test_all_generated_l5_cvs_produce_text() -> None:
     if len(pdfs) < 50:
         pytest.skip("full L-5 dataset not generated (run ml/synthetic/generate.py)")
     for path in pdfs:
-        assert len(extract_text(path.read_bytes(), ocr=_no_ocr_expected).text) > 300, path.name
+        # A generated CV can spill a short language section onto its own page.
+        data = path.read_bytes()
+        with pymupdf.open(stream=data, filetype="pdf") as document:
+            sparse_pages = [
+                page.get_text().strip()
+                for page in document
+                if len("".join(page.get_text().split())) < pdf_text.MIN_CHARS_PER_PAGE
+            ]
+        ocr = Mock(return_value="")
+        result = extract_text(data, ocr=ocr)
+        assert ocr.call_count == len(sparse_pages), path.name
+        assert result.ocr_pages == 0, path.name
+        assert len(result.text) > 300, path.name
+        for section in sparse_pages:
+            assert section in result.text, path.name
 
 
 def test_two_column_cv_is_read_column_by_column() -> None:

@@ -3,27 +3,75 @@ info:
   title: AI-Assisted ATS Platform API
   description: |
     RESTful API specification for the AI-Assisted Applicant Tracking System (ATS).
-    Supports multi-tenant workspaces, role-based access control, job management, candidate parsing, 
-    drag-and-drop hiring pipeline, hybrid candidate ranking, fairness auditing, and GDPR hard deletion.
-  version: 1.0.0-frozen
+    Use HttpOnly session cookies. POST, PATCH, PUT, and DELETE require a trusted
+    Origin or Referer. API errors use the JSON detail field.
+    The integration guide in docs/api.md covers pagination, rate limits, and events.
+  version: 1.0.0
 servers:
   - url: http://localhost:8000/api/v1
     description: Local Development FastAPI Server
 
 paths:
+  /health:
+    get:
+      tags:
+      - Health
+      summary: Get API process status
+      description: Return process status, service name, application version and environment. This endpoint is
+        public.
+      operationId: getHealth
+      responses:
+        '200':
+          description: Service information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/Health'
+  /me:
+    get:
+      tags:
+      - Users
+      summary: Get current user profile
+      description: Read the signed-in user and workspace identity. This endpoint returns the same fields as /auth/me.
+      operationId: getCurrentMember
+      security:
+      - CookieAuth: []
+      responses:
+        '200':
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/Member'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '500':
+          $ref: '#/components/responses/500InternalError'
   /auth/register:
     post:
       summary: Register Organization and First Admin
-      description: |
-        Create a new organization and its first admin user, then sign them in.
-        Tokens are set as httpOnly cookies; the body carries identity only.
+      description: Create a workspace and its first admin. Set both HttpOnly session cookies and return identity metadata.
       operationId: register
+      tags:
+      - Auth
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/RegisterRequest'
+            example:
+              org_name: Example Workspace
+              org_slug: example-workspace
+              admin_full_name: Alex Example
+              admin_email: alex@example.com
+              admin_password: example-local-password
       responses:
         '201':
           description: Organization created and admin signed in
@@ -31,18 +79,37 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TokenResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/RegistrationSession'
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SessionCookies'
+        '403':
+          $ref: '#/components/responses/403UntrustedOrigin'
         '409':
           description: Organization slug or email already exists
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Organisation slug or email already exists
         '422':
           description: Validation error
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DetailError'
+              example:
+                detail:
+                - loc:
+                  - body
+                  - org_name
+                  msg: Field required
+                  type: missing
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /auth/login:
     post:
@@ -52,12 +119,17 @@ paths:
         cookies and are never returned in the body. Login has per-IP and per-account budgets
         and a cooldown for repeated failed attempts.
       operationId: login
+      tags:
+      - Auth
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: riley@example.com
+              password: example-local-password
       responses:
         '200':
           description: Successfully authenticated
@@ -65,28 +137,51 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TokenResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/Session'
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SessionCookies'
         '401':
           description: Incorrect email or password
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Incorrect email or password
+        '403':
+          $ref: '#/components/responses/403UntrustedOrigin'
         '422':
           description: Validation error
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DetailError'
+              example:
+                detail:
+                - loc:
+                  - body
+                  - email
+                  msg: Field required
+                  type: missing
         '429':
           $ref: '#/components/responses/429RateLimited'
+        '500':
+          $ref: '#/components/responses/500InternalError'
         '503':
           $ref: '#/components/responses/503RateLimitUnavailable'
 
   /auth/refresh:
     post:
       summary: Refresh Access Token
-      description: Issue a new access token from the httpOnly refresh cookie.
+      description: Issue a fresh access and refresh cookie pair using the HttpOnly refresh cookie.
       operationId: refreshSession
+      security:
+      - RefreshCookieAuth: []
+      tags:
+      - Auth
       responses:
         '200':
           description: Session refreshed
@@ -94,18 +189,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TokenResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/Session'
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SessionCookies'
         '401':
           description: Missing, invalid or expired refresh token
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Invalid or expired refresh token
+        '403':
+          $ref: '#/components/responses/403UntrustedOrigin'
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /auth/logout:
     post:
       summary: Logout
-      description: Expire the auth cookies.
+      description: Require an active access cookie and expire both session cookies.
       operationId: logout
+      tags:
+      - Auth
       security:
         - CookieAuth: []
       responses:
@@ -119,18 +228,26 @@ paths:
                   message:
                     type: string
                     example: Logged out successfully
+              examples:
+                default:
+                  $ref: '#/components/examples/Logout'
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SessionCookies'
         '401':
-          description: Not authenticated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DetailError'
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403UntrustedOrigin'
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /auth/me:
     get:
       summary: Get Current User Profile
       description: Retrieve current user, role, and organization context.
       operationId: getCurrentUser
+      tags:
+      - Auth
       security:
         - CookieAuth: []
       responses:
@@ -140,12 +257,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserProfileResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/Member'
         '401':
-          description: Not authenticated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DetailError'
+          $ref: '#/components/responses/401Unauthorized'
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /users:
     get:
@@ -163,6 +281,7 @@ paths:
           - $ref: '#/components/schemas/UserRole'
           - type: 'null'
           title: Role
+        description: Filter by workspace role.
       - name: is_active
         in: query
         required: false
@@ -171,6 +290,7 @@ paths:
           - type: boolean
           - type: 'null'
           title: Is Active
+        description: Filter by current account status.
       - name: search
         in: query
         required: false
@@ -180,6 +300,7 @@ paths:
             maxLength: 255
           - type: 'null'
           title: Search
+        description: Search for matching text within the list.
       - name: page
         in: query
         required: false
@@ -188,6 +309,7 @@ paths:
           minimum: 1
           default: 1
           title: Page
+        description: One-based page number. On grouped results, this applies to each group without an override.
       - name: per_page
         in: query
         required: false
@@ -197,14 +319,7 @@ paths:
           minimum: 1
           default: 20
           title: Per Page
-      - name: access_token
-        in: cookie
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Access Token
+        description: Maximum number of items per page or per ranking group.
       responses:
         '200':
           description: Successful Response
@@ -212,24 +327,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginatedUsersResponse'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DetailError'
+              examples:
+                default:
+                  $ref: '#/components/examples/Members'
         '401':
-          description: Not authenticated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DetailError'
+          $ref: '#/components/responses/401Unauthorized'
         '403':
-          description: Admin privileges required
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DetailError'
+          $ref: '#/components/responses/403AdminRequired'
+        '422':
+          $ref: '#/components/responses/422InvalidPage'
+        '500':
+          $ref: '#/components/responses/500InternalError'
       security:
       - CookieAuth: []
   /users/invitations:
@@ -239,21 +347,15 @@ paths:
       summary: Create a shareable user invitation
       description: Return a single-use link for the admin to share. No email is sent.
       operationId: inviteUser
-      parameters:
-      - name: access_token
-        in: cookie
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Access Token
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/InviteUserRequest'
+            example:
+              email: riley@example.com
+              role: recruiter
       responses:
         '201':
           description: Successful Response
@@ -261,30 +363,36 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserInvitationResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/Invitation'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
+        '403':
+          $ref: '#/components/responses/403AdminWrite'
+        '409':
+          description: An account with the invited email already exists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: A user with this email already exists
         '422':
           description: Validation Error
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DetailError'
-        '401':
-          description: Not authenticated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DetailError'
-        '403':
-          description: Admin privileges required
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DetailError'
-        '409':
-          description: Existing member, last active admin or self-deactivation conflict
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DetailError'
+              example:
+                detail:
+                - loc:
+                  - body
+                  - email
+                  msg: Field required
+                  type: missing
+        '500':
+          $ref: '#/components/responses/500InternalError'
       security:
       - CookieAuth: []
   /users/{id}/role:
@@ -302,20 +410,15 @@ paths:
           type: string
           format: uuid
           title: Id
-      - name: access_token
-        in: cookie
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Access Token
+        description: Resource UUID within the caller’s visible workspace.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateUserRoleRequest'
+            example:
+              role: viewer
       responses:
         '200':
           description: Successful Response
@@ -323,36 +426,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserProfileResponse'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DetailError'
+              examples:
+                default:
+                  $ref: '#/components/examples/UpdatedRole'
         '401':
-          description: Not authenticated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DetailError'
+          $ref: '#/components/responses/401Unauthorized'
         '403':
-          description: Admin privileges required
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DetailError'
+          $ref: '#/components/responses/403AdminWrite'
         '404':
           description: User not found in this organization
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DetailError'
+              example:
+                detail: User was not found
         '409':
-          description: Existing member, last active admin or self-deactivation conflict
+          description: The requested role change would remove the last active admin.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DetailError'
+              example:
+                detail: The last active admin cannot be removed
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail:
+                - loc:
+                  - body
+                  - role
+                  msg: Field required
+                  type: missing
+        '500':
+          $ref: '#/components/responses/500InternalError'
       security:
       - CookieAuth: []
   /users/{id}/deactivate:
@@ -370,14 +481,7 @@ paths:
           type: string
           format: uuid
           title: Id
-      - name: access_token
-        in: cookie
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Access Token
+        description: Resource UUID within the caller’s visible workspace.
       responses:
         '200':
           description: Successful Response
@@ -385,36 +489,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserProfileResponse'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DetailError'
+              examples:
+                default:
+                  $ref: '#/components/examples/InactiveMember'
         '401':
-          description: Not authenticated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DetailError'
+          $ref: '#/components/responses/401Unauthorized'
         '403':
-          description: Admin privileges required
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DetailError'
+          $ref: '#/components/responses/403AdminWrite'
         '404':
           description: User not found in this organization
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DetailError'
+              example:
+                detail: User was not found
         '409':
-          description: Existing member, last active admin or self-deactivation conflict
+          description: The caller tried to deactivate their own account or the last active admin.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DetailError'
+              example:
+                detail: You cannot deactivate your own account
+        '422':
+          $ref: '#/components/responses/422InvalidResourceId'
+        '500':
+          $ref: '#/components/responses/500InternalError'
       security:
       - CookieAuth: []
   /auth/accept-invite:
@@ -429,6 +530,10 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AcceptInvitationRequest'
+            example:
+              token: example-invitation-token
+              full_name: Riley Example
+              password: example-local-password
         required: true
       responses:
         '201':
@@ -437,30 +542,52 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserProfileResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/Member'
+        '400':
+          description: The invitation is invalid, expired, superseded, or already used.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Invalid or expired invitation
+        '403':
+          $ref: '#/components/responses/403UntrustedOrigin'
+        '409':
+          description: An account with the invited email was registered before redemption.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: A user with this email already exists
         '422':
           description: Validation Error
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DetailError'
-        '400':
-          description: Invalid, expired, superseded or already-used invitation
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DetailError'
-        '409':
-          description: Existing member, last active admin or self-deactivation conflict
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DetailError'
+              example:
+                detail:
+                - loc:
+                  - body
+                  - token
+                  msg: Field required
+                  type: missing
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /orgs/current:
     get:
       summary: Get Current Organization Workspace
-      description: Retrieve details for the authenticated tenant workspace.
+      description: Frontend mock endpoint for workspace details. Use /auth/me to obtain the workspace ID from the
+        live API.
       operationId: getOrganization
+      x-mock-only: true
+      tags:
+      - Workspace
       security:
         - CookieAuth: []
       responses:
@@ -470,12 +597,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OrganizationResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/MockOrganization'
+        '401':
+          $ref: '#/components/responses/401Unauthorized'
 
   /orgs/current/retention:
     get:
       summary: Get the organization candidate retention policy
       description: Admin only. Organizations default to six calendar months and scheduled dry runs.
       operationId: getOrganizationRetention
+      tags:
+      - Retention
       security:
         - CookieAuth: []
       responses:
@@ -485,14 +619,21 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OrganizationRetention'
+              examples:
+                default:
+                  $ref: '#/components/examples/RetentionPolicy'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403AdminRequired'
+        '500':
+          $ref: '#/components/responses/500InternalError'
     patch:
       summary: Update the organization candidate retention policy
       description: Admin only. Update the retention period, scheduled deletion opt-in, or both.
       operationId: updateOrganizationRetention
+      tags:
+      - Retention
       security:
         - CookieAuth: []
       requestBody:
@@ -501,6 +642,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateOrganizationRetention'
+            example:
+              retention_months: 9
       responses:
         '200':
           description: The updated retention policy
@@ -508,18 +651,35 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OrganizationRetention'
+              examples:
+                default:
+                  $ref: '#/components/examples/UpdatedRetentionPolicy'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403AdminWrite'
         '422':
           description: The request must contain at least one valid retention setting.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail:
+                - loc:
+                  - body
+                  msg: Value error, Provide at least one retention setting.
+                  type: value_error
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /orgs/current/retention/purge-reports/latest:
     get:
       summary: Get the latest scheduled retention report
       description: Admin only. Lists candidate identifiers, deadlines, and the result of the run.
       operationId: getLatestRetentionPurgeReport
+      tags:
+      - Retention
       security:
         - CookieAuth: []
       responses:
@@ -527,21 +687,30 @@ paths:
           description: The newest completed retention report for the current organization.
           headers:
             Cache-Control:
-              schema: { type: string, const: no-store }
+              schema:
+                type: string
+                const: no-store
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/RetentionPurgeReportResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/RetentionPurgeReport'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403AdminRequired'
         '404':
           description: No scheduled report has been generated for the current organization.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DetailError'
+              example:
+                detail: No retention purge report has been generated.
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /jobs:
     get:
@@ -550,49 +719,67 @@ paths:
         Retrieve paginated list of job postings for the current organization.
         Archived jobs are excluded unless `status=archived` is requested.
       operationId: listJobs
+      tags:
+      - Jobs
       security:
         - CookieAuth: []
       parameters:
-        - name: status
-          in: query
-          required: false
-          schema:
-            type: string
-            enum: [draft, open, paused, closed, archived]
-        - name: search
-          in: query
-          required: false
-          description: Case-insensitive substring match on title, department and location.
-          schema:
-            type: string
-            maxLength: 255
-        - name: page
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            default: 1
-        - name: per_page
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 20
-        - name: sort_by
-          in: query
-          required: false
-          schema:
-            type: string
-            enum: [created_at, updated_at, title, status]
-            default: created_at
-        - name: sort_order
-          in: query
-          required: false
-          schema:
-            type: string
-            enum: [asc, desc]
-            default: desc
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - draft
+          - open
+          - paused
+          - closed
+          - archived
+        description: Filter by the resource’s current status.
+      - name: search
+        in: query
+        required: false
+        description: Case-insensitive substring match on title, department and location.
+        schema:
+          type: string
+          maxLength: 255
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+        description: One-based page number. On grouped results, this applies to each group without an override.
+      - name: per_page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+        description: Maximum number of items per page or per ranking group.
+      - name: sort_by
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - created_at
+          - updated_at
+          - title
+          - status
+          default: created_at
+        description: Field used for sorting.
+      - name: sort_order
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - asc
+          - desc
+          default: desc
+        description: Sort direction.
       responses:
         '200':
           description: Paginated job postings list
@@ -600,8 +787,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginatedJobsResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/Jobs'
         '401':
           $ref: '#/components/responses/401Unauthorized'
+        '422':
+          $ref: '#/components/responses/422InvalidPage'
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
     post:
       summary: Create Job Posting
@@ -609,6 +803,8 @@ paths:
         Create a new job posting with ESCO required and preferred skills.
         The job starts in `draft`. Requires the `admin` or `recruiter` role.
       operationId: createJob
+      tags:
+      - Jobs
       security:
         - CookieAuth: []
       requestBody:
@@ -617,6 +813,11 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CreateJobRequest'
+            example:
+              title: Backend Engineer
+              description: Build Python APIs.
+              required_skills:
+              - Python
       responses:
         '201':
           description: Job posting created successfully
@@ -624,16 +825,36 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/JobResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/DraftJob'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403RecruiterWrite'
+        '422':
+          description: The path, query, or request body failed validation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail:
+                - loc:
+                  - body
+                  - title
+                  msg: Field required
+                  type: missing
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /jobs/{id}:
     get:
       summary: Get Job Details
-      description: Retrieve specific job details including pipeline stages.
+      description: Read a job in the current workspace, including scoring status. Fetch its stages from /jobs/{id}/stages.
       operationId: getJob
+      tags:
+      - Jobs
       security:
         - CookieAuth: []
       parameters:
@@ -645,17 +866,30 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/JobResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/Job'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Job with ID '11111111-2222-4333-8444-000000000003' was not found.
+        '422':
+          $ref: '#/components/responses/422InvalidResourceId'
+        '500':
+          $ref: '#/components/responses/500InternalError'
     patch:
       summary: Update Job Posting
-      description: |
-        Partially update a job posting; omitted fields are left unchanged.
-        Status is changed through `/jobs/{id}/status` and `/jobs/{id}/archive`.
-        Requires the `admin` or `recruiter` role.
+      description: Update the supplied job fields. Changes to scoring inputs schedule background rescoring. Admin
+        or recruiter only.
       operationId: updateJob
+      tags:
+      - Jobs
       security:
         - CookieAuth: []
       parameters:
@@ -666,6 +900,10 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateJobRequest'
+            example:
+              required_skills:
+              - Python
+              - FastAPI
       responses:
         '200':
           description: Updated job posting
@@ -673,12 +911,35 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/JobResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/JobWithScoringScheduled'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403RecruiterWrite'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Job with ID '11111111-2222-4333-8444-000000000003' was not found.
+        '422':
+          description: The path, query, or request body failed validation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail:
+                - loc:
+                  - body
+                  msg: Value error, title cannot be null
+                  type: value_error
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /jobs/{id}/status:
     patch:
@@ -687,6 +948,8 @@ paths:
         Move a job posting to `draft`, `open` or `closed`.
         Requires the `admin` or `recruiter` role.
       operationId: updateJobStatus
+      tags:
+      - Jobs
       security:
         - CookieAuth: []
       parameters:
@@ -697,6 +960,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateJobStatusRequest'
+            example:
+              status: open
       responses:
         '200':
           description: Job posting with the new status
@@ -704,12 +969,36 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/JobResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/Job'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403RecruiterWrite'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Job with ID '11111111-2222-4333-8444-000000000003' was not found.
+        '422':
+          description: The path, query, or request body failed validation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail:
+                - loc:
+                  - body
+                  - status
+                  msg: Field required
+                  type: missing
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /jobs/{id}/archive:
     post:
@@ -718,6 +1007,8 @@ paths:
         Set a job posting's status to `archived`, hiding it from the default job list.
         Idempotent. Requires the `admin` or `recruiter` role.
       operationId: archiveJob
+      tags:
+      - Jobs
       security:
         - CookieAuth: []
       parameters:
@@ -729,12 +1020,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/JobResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/ArchivedJob'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403RecruiterWrite'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Job with ID '11111111-2222-4333-8444-000000000003' was not found.
+        '422':
+          $ref: '#/components/responses/422InvalidResourceId'
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /jobs/{id}/stages:
     get:
@@ -743,6 +1047,8 @@ paths:
         Retrieve the ordered pipeline stages for a job: the job's own stages,
         or the organization's default stages (`job_id` null) when it has none.
       operationId: getJobStages
+      tags:
+      - Jobs
       security:
         - CookieAuth: []
       parameters:
@@ -756,10 +1062,23 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/PipelineStageResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/Stages'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Job with ID '11111111-2222-4333-8444-000000000003' was not found.
+        '422':
+          $ref: '#/components/responses/422InvalidResourceId'
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /jobs/{id}/ranked-candidates:
     get:
@@ -776,56 +1095,94 @@ paths:
         The stage filter applies to every group. Score, skill, and experience filters require
         a score from the current model.
       operationId: getRankedCandidates
+      tags:
+      - Jobs
       security:
         - CookieAuth: []
       parameters:
-        - $ref: '#/components/parameters/UUIDPathParam'
-        - name: human_only_assessment
-          in: query
-          description: Filter every group by the candidate's recorded human-only assessment request.
-          schema: { type: boolean }
-        - name: stage_id
-          in: query
-          description: Application stage ID.
-          schema: { type: string, format: uuid }
-        - name: min_score
-          in: query
-          description: Inclusive score threshold.
-          schema: { type: number, minimum: 0, maximum: 100 }
-        - name: required_skill
-          in: query
-          description: A required job skill matched in the score explanation. Accepts case and common scorer aliases.
-          schema: { type: string, minLength: 1, maxLength: 255 }
-        - name: min_experience_years
-          in: query
-          description: Inclusive minimum years of experience from the score explanation. Unknown values are excluded.
-          schema: { type: number, minimum: 0 }
-        - name: sort_by
-          in: query
-          schema: { type: string, enum: [score, applied_at], default: score }
-        - name: sort_order
-          in: query
-          description: Sort direction. Under score sorting, the review and unranked groups use newest applications first.
-          schema: { type: string, enum: [asc, desc], default: desc }
-        - name: page
-          in: query
-          description: Fallback page for groups without a group-specific page.
-          schema: { type: integer, minimum: 1, default: 1 }
-        - name: ranked_page
-          in: query
-          description: Page for the ranked group.
-          schema: { type: integer, minimum: 1 }
-        - name: review_page
-          in: query
-          description: Page for the needs_manual_review group.
-          schema: { type: integer, minimum: 1 }
-        - name: unranked_page
-          in: query
-          description: Page for the unranked group.
-          schema: { type: integer, minimum: 1 }
-        - name: per_page
-          in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      - $ref: '#/components/parameters/UUIDPathParam'
+      - name: human_only_assessment
+        in: query
+        description: Filter every group by the candidate's recorded human-only assessment request.
+        schema:
+          type: boolean
+      - name: stage_id
+        in: query
+        description: Application stage ID.
+        schema:
+          type: string
+          format: uuid
+      - name: min_score
+        in: query
+        description: Inclusive score threshold.
+        schema:
+          type: number
+          minimum: 0
+          maximum: 100
+      - name: required_skill
+        in: query
+        description: A required job skill matched in the score explanation. Accepts case and common scorer aliases.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 255
+      - name: min_experience_years
+        in: query
+        description: Inclusive minimum years of experience from the score explanation. Unknown values are excluded.
+        schema:
+          type: number
+          minimum: 0
+      - name: sort_by
+        in: query
+        schema:
+          type: string
+          enum:
+          - score
+          - applied_at
+          default: score
+        description: Field used for sorting.
+      - name: sort_order
+        in: query
+        description: Sort direction. Under score sorting, the review and unranked groups use newest applications first.
+        schema:
+          type: string
+          enum:
+          - asc
+          - desc
+          default: desc
+      - name: page
+        in: query
+        description: Fallback page for groups without a group-specific page.
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: ranked_page
+        in: query
+        description: Page for the ranked group.
+        schema:
+          type: integer
+          minimum: 1
+      - name: review_page
+        in: query
+        description: Page for the needs_manual_review group.
+        schema:
+          type: integer
+          minimum: 1
+      - name: unranked_page
+        in: query
+        description: Page for the unranked group.
+        schema:
+          type: integer
+          minimum: 1
+      - name: per_page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+        description: Maximum number of items per page or per ranking group.
       responses:
         '200':
           description: Ranked candidates, candidates for manual review, and unranked candidates.
@@ -833,6 +1190,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RankedCandidatesResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/Ranking'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
@@ -843,35 +1203,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Job with ID '11111111-2222-4333-8444-000000000003' was not found.
         '422':
-          description: Invalid path or query parameter.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DetailError'
+          $ref: '#/components/responses/422InvalidPage'
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /jobs/{id}/shortlist:
     get:
       summary: List a job's shortlisted candidates
       description: Returns the ranked, review and unranked groups for screening, interview, offer and hired applications.
       operationId: getJobShortlist
+      tags:
+      - Jobs
       security:
         - CookieAuth: []
       parameters:
-        - $ref: '#/components/parameters/UUIDPathParam'
-        - name: page
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            default: 1
-        - name: per_page
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 20
+      - $ref: '#/components/parameters/UUIDPathParam'
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+        description: One-based page number. On grouped results, this applies to each group without an override.
+      - name: per_page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+        description: Maximum number of items per page or per ranking group.
       responses:
         '200':
           description: The job shortlist, grouped by scoring status
@@ -879,33 +1243,49 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RankedCandidatesResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/Ranking'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Job with ID '11111111-2222-4333-8444-000000000003' was not found.
+        '422':
+          $ref: '#/components/responses/422InvalidPage'
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /jobs/{id}/compare:
     get:
       summary: Compare two or three applications for a job
       description: Returns redacted qualifications and numeric score components in request order. Viewers can compare shortlisted applications.
       operationId: compareJobApplications
+      tags:
+      - Jobs
       security:
         - CookieAuth: []
       parameters:
-        - $ref: '#/components/parameters/UUIDPathParam'
-        - name: application_ids
-          in: query
-          required: true
-          style: form
-          explode: true
-          schema:
-            type: array
-            minItems: 2
-            maxItems: 3
-            uniqueItems: true
-            items:
-              type: string
-              format: uuid
+      - $ref: '#/components/parameters/UUIDPathParam'
+      - name: application_ids
+        in: query
+        required: true
+        style: form
+        explode: true
+        schema:
+          type: array
+          minItems: 2
+          maxItems: 3
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+        description: Two or three distinct application IDs from this job. Repeat the query parameter for each ID.
       responses:
         '200':
           description: Redacted qualifications and score breakdowns
@@ -913,55 +1293,96 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApplicationComparison'
+              examples:
+                default:
+                  $ref: '#/components/examples/Comparison'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Job with ID '11111111-2222-4333-8444-000000000003' was not found.
         '422':
           description: Supply two or three distinct application UUIDs
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              examples:
+                invalidInput:
+                  value:
+                    detail:
+                    - loc:
+                      - path
+                      - id
+                      msg: 'Input should be a valid UUID, invalid length: expected length 32 for simple format, found
+                        3'
+                      type: uuid_parsing
+                businessRule:
+                  value:
+                    detail: Application IDs must be distinct.
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /candidates:
     get:
       summary: List Candidates
-      description: Retrieve paginated candidate pool for tenant workspace.
+      description: List visible candidate profiles in the current workspace. Viewers only see candidates with a shortlisted
+        application.
       operationId: listCandidates
+      tags:
+      - Candidates
       security:
         - CookieAuth: []
       parameters:
-        - name: search
-          in: query
-          required: false
-          description: Case-insensitive substring match on name and email.
-          schema:
-            type: string
-            maxLength: 255
-        - name: page
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            default: 1
-        - name: per_page
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 20
-        - name: sort_by
-          in: query
-          required: false
-          schema:
-            type: string
-            enum: [created_at, updated_at, full_name, email]
-            default: created_at
-        - name: sort_order
-          in: query
-          required: false
-          schema:
-            type: string
-            enum: [asc, desc]
-            default: desc
+      - name: search
+        in: query
+        required: false
+        description: Case-insensitive substring match on name and email.
+        schema:
+          type: string
+          maxLength: 255
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+        description: One-based page number. On grouped results, this applies to each group without an override.
+      - name: per_page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+        description: Maximum number of items per page or per ranking group.
+      - name: sort_by
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - created_at
+          - updated_at
+          - full_name
+          - email
+          default: created_at
+        description: Field used for sorting.
+      - name: sort_order
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - asc
+          - desc
+          default: desc
+        description: Sort direction.
       responses:
         '200':
           description: Paginated candidate list
@@ -969,17 +1390,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginatedCandidatesResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/Candidates'
         '401':
           $ref: '#/components/responses/401Unauthorized'
+        '422':
+          $ref: '#/components/responses/422InvalidPage'
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
     post:
       summary: Add Candidate
       description: |
-        Add a candidate to the organization. `consent_given_at` stays null until
-        consent is recorded. Requires the `admin` or `recruiter` role.
-        Shared emails are allowed; possible_duplicates contains review-only warnings.
+        Add a candidate to the organization. Supply consent_given_at only when consent has been recorded.
+        Requires the admin or recruiter role. Shared emails can produce review-only warnings in possible_duplicates.
         Candidates are never merged automatically.
       operationId: createCandidate
+      tags:
+      - Candidates
       security:
         - CookieAuth: []
       requestBody:
@@ -988,6 +1417,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CreateCandidateRequest'
+            example:
+              full_name: Jamie Example
+              email: jamie@example.com
       responses:
         '201':
           description: Candidate created
@@ -995,39 +1427,62 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CandidateResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/NewCandidate'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403RecruiterWrite'
+        '422':
+          description: The path, query, or request body failed validation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail:
+                - loc:
+                  - body
+                  - full_name
+                  msg: Field required
+                  type: missing
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /candidates/retention/due:
     get:
       summary: List candidates due for retention review
       description: Admin only. Includes overdue candidates and those due within the lookahead.
       operationId: listCandidatesDueForDeletion
+      tags:
+      - Retention
       security:
         - CookieAuth: []
       parameters:
-        - name: days
-          in: query
-          schema:
-            type: integer
-            minimum: 0
-            maximum: 3650
-            default: 30
-        - name: page
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            default: 1
-        - name: per_page
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 20
+      - name: days
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 3650
+          default: 30
+        description: Days to look ahead for retention deadlines. Overdue candidates are included.
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+        description: One-based page number. On grouped results, this applies to each group without an override.
+      - name: per_page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+        description: Maximum number of items per page or per ranking group.
       responses:
         '200':
           description: A page of candidates sorted by earliest deadline
@@ -1035,16 +1490,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RetentionReview'
+              examples:
+                default:
+                  $ref: '#/components/examples/DueCandidates'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403AdminRequired'
+        '422':
+          $ref: '#/components/responses/422InvalidPage'
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /candidates/retention/delete:
     post:
       summary: Erase selected candidates from retention review
       description: Admin only. Rechecks every candidate before deleting records and scheduling file cleanup.
       operationId: bulkDeleteRetentionCandidates
+      tags:
+      - Retention
       security:
         - CookieAuth: []
       requestBody:
@@ -1053,6 +1517,10 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/BulkRetentionRequest'
+            example:
+              candidate_ids:
+              - 11111111-2222-4333-8444-000000000004
+              days: 30
       responses:
         '200':
           description: Cleanup receipts in request order
@@ -1062,16 +1530,46 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/RetentionDeletion'
+              examples:
+                default:
+                  $ref: '#/components/examples/BulkDeletion'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403AdminWrite'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: A candidate was not found.
         '409':
           description: A candidate is outside the retention review window
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: A candidate is no longer due in the selected retention window.
+        '422':
+          description: The path, query, or request body failed validation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail:
+                - loc:
+                  - body
+                  - candidate_ids
+                  msg: Field required
+                  type: missing
         '429':
           $ref: '#/components/responses/429RateLimited'
+        '500':
+          $ref: '#/components/responses/500InternalError'
         '503':
           $ref: '#/components/responses/503RateLimitUnavailable'
 
@@ -1080,6 +1578,8 @@ paths:
       summary: Extend retention for selected candidates
       description: Admin only. All selected candidates require a fresh basis and a later deadline.
       operationId: bulkExtendCandidateRetention
+      tags:
+      - Retention
       security:
         - CookieAuth: []
       requestBody:
@@ -1088,6 +1588,12 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/BulkRetentionExtensionRequest'
+            example:
+              candidate_ids:
+              - 11111111-2222-4333-8444-000000000004
+              days: 30
+              retain_until: '2027-03-01T10:00:00Z'
+              basis: Candidate requested retention for an upcoming role
       responses:
         '200':
           description: New deadlines in request order
@@ -1097,20 +1603,58 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/RetentionExtension'
+              examples:
+                default:
+                  $ref: '#/components/examples/RetentionExtensions'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403AdminWrite'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: A candidate was not found.
         '409':
-          description: A candidate is outside the window or the extension does not move their deadline later with a fresh basis
+          description: A candidate is outside the window or the extension does not move their deadline later with
+            a fresh basis
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: The extension must move every selected deadline later.
+        '422':
+          description: The path, query, or request body failed validation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              examples:
+                invalidInput:
+                  value:
+                    detail:
+                    - loc:
+                      - body
+                      - candidate_ids
+                      msg: Field required
+                      type: missing
+                businessRule:
+                  value:
+                    detail: The extended retention deadline must be in the future.
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /candidates/{id}:
     get:
       summary: Get Candidate Details
       description: Retrieve a candidate profile. Viewers can read candidates with a shortlisted application in their organization.
       operationId: getCandidate
+      tags:
+      - Candidates
       security:
         - CookieAuth: []
       parameters:
@@ -1122,16 +1666,31 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CandidateResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/Candidate'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Candidate with ID '11111111-2222-4333-8444-000000000004' was not found.
+        '422':
+          $ref: '#/components/responses/422InvalidResourceId'
+        '500':
+          $ref: '#/components/responses/500InternalError'
     patch:
       summary: Update Candidate
       description: |
         Partially update a candidate; omitted fields are left unchanged.
         Requires the `admin` or `recruiter` role.
       operationId: updateCandidate
+      tags:
+      - Candidates
       security:
         - CookieAuth: []
       parameters:
@@ -1142,6 +1701,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateCandidateRequest'
+            example:
+              location: Bucharest
       responses:
         '200':
           description: Updated candidate
@@ -1149,18 +1710,43 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CandidateResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/UpdatedCandidate'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403RecruiterWrite'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Candidate with ID '11111111-2222-4333-8444-000000000004' was not found.
+        '422':
+          description: The path, query, or request body failed validation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail:
+                - loc:
+                  - body
+                  msg: Value error, full_name cannot be null
+                  type: value_error
+        '500':
+          $ref: '#/components/responses/500InternalError'
     delete:
       summary: GDPR Hard Delete Candidate
       description: |
         Admins can erase candidate records and schedule any remaining CV file cleanup.
         The worker automatically retries remaining files with backoff capped at one hour.
       operationId: hardDeleteCandidate
+      tags:
+      - Candidates
       security:
         - CookieAuth: []
       parameters:
@@ -1177,16 +1763,29 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CandidateDeletionResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/DeletionPending'
         '204':
           description: Candidate data and files permanently deleted
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403AdminWrite'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Candidate was not found.
+        '422':
+          $ref: '#/components/responses/422InvalidResourceId'
         '429':
           $ref: '#/components/responses/429RateLimited'
+        '500':
+          $ref: '#/components/responses/500InternalError'
         '503':
           $ref: '#/components/responses/503RateLimitUnavailable'
 
@@ -1195,6 +1794,8 @@ paths:
       summary: Export a candidate's records as JSON
       description: Admin only. Exports stored profile and application history within the organization.
       operationId: exportCandidate
+      tags:
+      - Candidates
       security:
         - CookieAuth: []
       parameters:
@@ -1214,14 +1815,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CandidateExport'
+              examples:
+                default:
+                  $ref: '#/components/examples/CandidateExport'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403AdminRequired'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Candidate was not found.
+        '422':
+          $ref: '#/components/responses/422InvalidResourceId'
         '429':
           $ref: '#/components/responses/429RateLimited'
+        '500':
+          $ref: '#/components/responses/500InternalError'
         '503':
           $ref: '#/components/responses/503RateLimitUnavailable'
 
@@ -1230,17 +1844,20 @@ paths:
       summary: Find similar candidates in the organization
       description: Admin or recruiter only. Returns nearest candidates with current embeddings, or an empty list when the source has no current usable embedding.
       operationId: listSimilarCandidates
+      tags:
+      - Candidates
       security:
         - CookieAuth: []
       parameters:
-        - $ref: '#/components/parameters/UUIDPathParam'
-        - name: limit
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 50
-            default: 10
+      - $ref: '#/components/parameters/UUIDPathParam'
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 10
+        description: Maximum number of similar candidates to return.
       responses:
         '200':
           description: Nearest candidates in descending cosine similarity
@@ -1250,18 +1867,33 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/SimilarCandidate'
+              examples:
+                default:
+                  $ref: '#/components/examples/SimilarCandidates'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
           $ref: '#/components/responses/403Forbidden'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Candidate with ID '11111111-2222-4333-8444-000000000004' was not found.
+        '422':
+          $ref: '#/components/responses/422InvalidResourceId'
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /candidates/{id}/deletion:
     get:
       summary: Get Candidate Deletion Status
       description: Admin-only status for CV file cleanup following database erasure.
       operationId: getCandidateDeletionStatus
+      tags:
+      - Candidates
       security:
         - CookieAuth: []
       parameters:
@@ -1273,12 +1905,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CandidateDeletionResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/DeletionComplete'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403AdminRequired'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Candidate deletion was not found.
+        '422':
+          $ref: '#/components/responses/422InvalidResourceId'
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /candidates/{id}/parsed-profile:
     patch:
@@ -1292,6 +1937,8 @@ paths:
         but cannot override server provenance. Preserves parsed_data_original.
         Explicit contact corrections also update canonical candidate fields.
       operationId: updateCandidateParsedProfile
+      tags:
+      - Candidates
       security:
         - CookieAuth: []
       parameters:
@@ -1303,11 +1950,7 @@ paths:
             schema:
               $ref: '#/components/schemas/ParsedProfilePatch'
             example:
-              contact:
-                name: Jane Smith
-              skills:
-                - raw: Docker
-                  normalized: Docker
+              headline: Backend Engineer
       responses:
         '200':
           description: Validated recruiter version and server review metadata
@@ -1315,30 +1958,53 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ParsedProfileResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/ReviewedProfile'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403RecruiterWrite'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Candidate with ID '11111111-2222-4333-8444-000000000004' was not found.
         '409':
           description: Profile not ready for correction
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DetailError'
+              example:
+                detail: The candidate does not have a valid parsed profile yet.
         '422':
           description: Field errors with nested paths in detail[].loc
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DetailError'
+              example:
+                detail:
+                - loc:
+                  - body
+                  - contact
+                  - email
+                  msg: Value error, email cannot be null
+                  type: value_error
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /candidates/{id}/cv:
     get:
       summary: List Candidate CV Documents
       description: Retrieve the candidate's CV documents with their status, newest first.
       operationId: listCandidateCvDocuments
+      tags:
+      - CV Documents
       security:
         - CookieAuth: []
       parameters:
@@ -1352,18 +2018,30 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/CvDocumentResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/CVDocuments'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Candidate with ID '11111111-2222-4333-8444-000000000004' was not found.
+        '422':
+          $ref: '#/components/responses/422InvalidResourceId'
+        '500':
+          $ref: '#/components/responses/500InternalError'
     post:
       summary: Upload PDF CV
-      description: |
-        Upload a PDF CV for a candidate and queue it for text extraction by the
-        background worker (queued, extracting, then extracted or failed).
-        The file is checked by its content, not its extension, and may be at most 10 MB.
-        Requires the `admin` or `recruiter` role.
+      description: Store a PDF and queue extraction and parsing. Admin or recruiter only. The default file limit is
+        10 MiB. A saved document may report failed with queue_unavailable if Redis cannot accept the job.
       operationId: uploadCandidateCV
+      tags:
+      - CV Documents
       security:
         - CookieAuth: []
       parameters:
@@ -1375,47 +2053,104 @@ paths:
             schema:
               type: object
               required:
-                - file
+              - file
               properties:
                 file:
                   type: string
                   format: binary
                   description: PDF resume file
+            example:
+              file: (binary PDF data)
+            encoding:
+              file:
+                contentType: application/pdf
       responses:
         '201':
-          description: CV stored and queued
+          description: PDF stored and its processing status returned
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/CvDocumentResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/QueuedCV'
+        '400':
+          description: Malformed multipart request or invalid Content-Length.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Invalid content length.
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403RecruiterWrite'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Candidate with ID '11111111-2222-4333-8444-000000000004' was not found.
+        '408':
+          description: The upload did not finish within the request deadline.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: CV upload took too long.
         '413':
           description: The file exceeds the per-file size limit or the organization's remaining CV storage quota.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DetailError'
+              examples:
+                fileTooLarge:
+                  value:
+                    detail: CV upload is too large.
+                quotaExceeded:
+                  value:
+                    detail: The organization's CV storage quota has been reached.
         '415':
-          description: The file content is not a PDF
+          description: The uploaded content is not a PDF.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Only PDF files are accepted.
+        '422':
+          description: The path, query, or request body failed validation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail:
+                - loc:
+                  - body
+                  - file
+                  msg: Field required
+                  type: missing
         '429':
           $ref: '#/components/responses/429RateLimited'
+        '500':
+          $ref: '#/components/responses/500InternalError'
         '503':
           $ref: '#/components/responses/503RateLimitUnavailable'
 
   /candidates/{id}/cv/{cv_id}:
     get:
       summary: Get CV Document Status
-      description: Retrieve one CV document, including its processing status.
+      description: Read one document and its processing status. Poll this endpoint until the status is parsed, needs_review,
+        or failed.
       operationId: getCandidateCvDocument
+      tags:
+      - CV Documents
       security:
         - CookieAuth: []
       parameters:
@@ -1428,21 +2163,34 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CvDocumentResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/ParsedCVDocument'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: CV document with ID '11111111-2222-4333-8444-000000000009' was not found.
+        '422':
+          $ref: '#/components/responses/422InvalidResourceId'
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /candidates/{id}/cv/{cv_id}/retry:
     post:
       summary: Retry CV Text Extraction
-      description: |
-        Queue a document for text extraction again. A failed document is reset to
-        `queued`; one still queued or extracting is queued again unchanged. Any other
-        status returns 409. Requires the `admin` or `recruiter` role.
+      description: Requeue a failed, queued, or extracting CV document. Admin or recruiter only. A failed document
+        resets its attempt counter and returns to queued before enqueue is attempted.
       operationId: retryCandidateCvExtraction
+      tags:
+      - CV Documents
       security:
-        - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UUIDPathParam'
         - $ref: '#/components/parameters/CvIdPathParam'
@@ -1453,22 +2201,42 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CvDocumentResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/QueuedCV'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403RecruiterWrite'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: CV document with ID '11111111-2222-4333-8444-000000000009' was not found.
         '409':
-          $ref: '#/components/responses/409Conflict'
+          description: The CV status is outside the retryable failed, queued, or extracting states.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: A CV document with status 'parsed' cannot be retried.
+        '422':
+          $ref: '#/components/responses/422InvalidResourceId'
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /candidates/{id}/cv/{cv_id}/download:
     get:
       summary: Download CV File
-      description: |
-        Download the stored PDF. Only members of the organization that owns the
-        candidate can download it. Files are not served from any public path.
+      description: Download the private PDF attachment and record an audit event. Viewers must be able to read the
+        candidate through a shortlisted application.
       operationId: downloadCandidateCV
+      tags:
+      - CV Documents
       security:
         - CookieAuth: []
       parameters:
@@ -1482,56 +2250,85 @@ paths:
               schema:
                 type: string
                 format: binary
+          headers:
+            Content-Disposition:
+              description: Attachment with the escaped original filename.
+              schema:
+                type: string
+              example: attachment; filename*=UTF-8''resume.pdf
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: CV document with ID '11111111-2222-4333-8444-000000000009' was not found.
+        '422':
+          $ref: '#/components/responses/422InvalidResourceId'
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /applications:
     get:
       summary: List Applications
-      description: Retrieve a paginated list of applications, newest first.
+      description: List visible applications, newest first. Filter by job, candidate, stage, or status. Viewer access
+        is limited to shortlisted applications.
       operationId: listApplications
+      tags:
+      - Applications
       security:
         - CookieAuth: []
       parameters:
-        - name: job_id
-          in: query
-          required: false
-          schema:
-            type: string
-            format: uuid
-        - name: candidate_id
-          in: query
-          required: false
-          schema:
-            type: string
-            format: uuid
-        - name: stage_id
-          in: query
-          required: false
-          schema:
-            type: string
-            format: uuid
-        - name: status
-          in: query
-          required: false
-          schema:
-            type: string
-            enum: [active, hired, rejected, withdrawn]
-        - name: page
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            default: 1
-        - name: per_page
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 20
+      - name: job_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+        description: Filter by exact job UUID.
+      - name: candidate_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+        description: Filter by exact candidate UUID.
+      - name: stage_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+        description: Filter by exact pipeline-stage UUID.
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - active
+          - hired
+          - rejected
+          - withdrawn
+        description: Filter by the resource’s current status.
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+        description: One-based page number. On grouped results, this applies to each group without an override.
+      - name: per_page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+        description: Maximum number of items per page or per ranking group.
       responses:
         '200':
           description: Paginated application list
@@ -1539,16 +2336,23 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginatedApplicationsResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/Applications'
         '401':
           $ref: '#/components/responses/401Unauthorized'
+        '422':
+          $ref: '#/components/responses/422InvalidPage'
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
     post:
       summary: Submit Candidate Application
-      description: |
-        Link a candidate to a job. The application starts in the job's first stage.
-        Returns 409 if the candidate already applied to the job, or the job is
-        closed or archived. Requires the `admin` or `recruiter` role.
+      description: Link an existing candidate to a job and record initial placement in Applied, or the first stage
+        if Applied is absent. Admin or recruiter only.
       operationId: createApplication
+      tags:
+      - Applications
       security:
         - CookieAuth: []
       requestBody:
@@ -1557,6 +2361,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CreateApplicationRequest'
+            example:
+              job_id: 11111111-2222-4333-8444-000000000003
+              candidate_id: 11111111-2222-4333-8444-000000000004
       responses:
         '201':
           description: Application created
@@ -1564,19 +2371,52 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApplicationResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/NewApplication'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403RecruiterWrite'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The job or candidate is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Candidate with ID '11111111-2222-4333-8444-000000000004' was not found.
         '409':
-          $ref: '#/components/responses/409Conflict'
+          description: The application already exists, the job is closed or archived, or no stages are configured.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: This candidate already has an application for this job.
+        '422':
+          description: The path, query, or request body failed validation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail:
+                - loc:
+                  - body
+                  - job_id
+                  msg: Field required
+                  type: missing
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /applications/{id}:
     get:
       summary: Get Application
+      description: Read an application within the current workspace. Viewers can read shortlisted applications.
       operationId: getApplication
+      tags:
+      - Applications
       security:
         - CookieAuth: []
       parameters:
@@ -1588,16 +2428,31 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApplicationResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/Application'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Application with ID '11111111-2222-4333-8444-000000000005' was not found.
+        '422':
+          $ref: '#/components/responses/422InvalidResourceId'
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /applications/{id}/human-only-assessment:
     patch:
       summary: Record or withdraw a human-only assessment request
       description: Admin or recruiter only. Records the authenticated user and timestamp when the flag changes.
       operationId: updateHumanOnlyAssessment
+      tags:
+      - Applications
       security:
         - CookieAuth: []
       parameters:
@@ -1608,6 +2463,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateHumanOnlyAssessmentRequest'
+            example:
+              human_only_assessment: true
       responses:
         '200':
           description: Application with the recorded request and metadata.
@@ -1615,14 +2472,36 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApplicationResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/HumanOnlyApplication'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403RecruiterWrite'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Application with ID '11111111-2222-4333-8444-000000000005' was not found.
         '422':
           description: Supply a boolean flag. Recorder and timestamp are server-managed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail:
+                - loc:
+                  - body
+                  - human_only_assessment
+                  msg: Field required
+                  type: missing
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /applications/{id}/history:
     get:
@@ -1631,6 +2510,8 @@ paths:
         Every stage the application entered, oldest first. The first entry is the
         initial placement and has a null `from_stage_id`.
       operationId: getApplicationHistory
+      tags:
+      - Applications
       security:
         - CookieAuth: []
       parameters:
@@ -1644,15 +2525,32 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/StageHistoryResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/ApplicationHistory'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Application with ID '11111111-2222-4333-8444-000000000005' was not found.
+        '422':
+          $ref: '#/components/responses/422InvalidResourceId'
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /applications/rejection-reasons:
     get:
       summary: List Rejection Reasons
+      description: List stable reason codes and display labels. Send the code in reason when moving an application
+        to Rejected.
       operationId: listRejectionReasons
+      tags:
+      - Applications
       security:
         - CookieAuth: []
       responses:
@@ -1664,8 +2562,13 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/RejectionReason'
+              examples:
+                default:
+                  $ref: '#/components/examples/RejectionReasons'
         '401':
           $ref: '#/components/responses/401Unauthorized'
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /applications/{id}/stage:
     post:
@@ -1677,6 +2580,8 @@ paths:
         Moving to the current stage returns the application without writing any records.
         Hired, Rejected and withdrawn applications cannot change stages.
       operationId: updateApplicationStage
+      tags:
+      - Applications
       security:
         - CookieAuth: []
       parameters:
@@ -1687,37 +2592,67 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateStageRequest'
+            example:
+              stage_id: 11111111-2222-4333-8444-000000000008
+              reason: relevant_experience
       responses:
-        '409':
-          description: The current application stage or status does not permit this move.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DetailError'
-        '422':
-          description: Invalid request or missing or unknown rejection reason code.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DetailError'
         '200':
           description: Application in its new stage
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApplicationResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/RejectedApplication'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403RecruiterWrite'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Application with ID '11111111-2222-4333-8444-000000000005' was not found.
+        '409':
+          description: The current application stage or status does not permit this move.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Cannot move an application from Rejected (rejected).
+        '422':
+          description: Invalid request or missing or unknown rejection reason code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              examples:
+                invalidInput:
+                  value:
+                    detail:
+                    - loc:
+                      - body
+                      - stage_id
+                      msg: Field required
+                      type: missing
+                businessRule:
+                  value:
+                    detail: Moving to Rejected requires a reason from /applications/rejection-reasons.
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
     patch:
       summary: Move Pipeline Stage (Deprecated)
       description: Compatibility alias for POST with the same validation and side effects.
       deprecated: true
       operationId: patchApplicationStage
+      tags:
+      - Applications
       security:
         - CookieAuth: []
       parameters:
@@ -1728,6 +2663,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateStageRequest'
+            example:
+              stage_id: 11111111-2222-4333-8444-000000000008
+              reason: relevant_experience
       responses:
         '200':
           description: Application in its new stage
@@ -1735,16 +2673,49 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApplicationResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/RejectedApplication'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403RecruiterWrite'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Application with ID '11111111-2222-4333-8444-000000000005' was not found.
         '409':
           description: The current application stage or status does not permit this move.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Cannot move an application from Rejected (rejected).
         '422':
           description: Invalid request or missing or unknown rejection reason code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              examples:
+                invalidInput:
+                  value:
+                    detail:
+                    - loc:
+                      - body
+                      - stage_id
+                      msg: Field required
+                      type: missing
+                businessRule:
+                  value:
+                    detail: Moving to Rejected requires a reason from /applications/rejection-reasons.
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /applications/{id}/score:
     get:
@@ -1756,6 +2727,8 @@ paths:
         until the scoring worker publishes a new outcome.
         Viewers can read results for applications in the screening, interview, offer or hired stage.
       operationId: getApplicationScore
+      tags:
+      - Applications
       security:
         - CookieAuth: []
       parameters:
@@ -1767,16 +2740,23 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ScoreResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/PendingScore'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '404':
-          $ref: '#/components/responses/404NotFound'
-        '422':
-          description: Invalid application ID.
+          description: The resource is missing or outside the caller’s visible scope.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Application with ID '11111111-2222-4333-8444-000000000005' was not found.
+        '422':
+          $ref: '#/components/responses/422InvalidResourceId'
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /analytics/decision-events:
     get:
@@ -1785,22 +2765,26 @@ paths:
         Paginated, newest-first export for admins in the current organization. IDs are
         organization-scoped pseudonyms. Each successful request writes an audit event.
       operationId: exportDecisionEvents
+      tags:
+      - Analytics
       security:
         - CookieAuth: []
       parameters:
-        - name: page
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            default: 1
-        - name: per_page
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 100
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+        description: One-based page number. On grouped results, this applies to each group without an override.
+      - name: per_page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 100
+        description: Maximum number of items per page or per ranking group.
       responses:
         '200':
           description: Structured decision events with pagination
@@ -1813,12 +2797,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginatedDecisionEvents'
+              examples:
+                default:
+                  $ref: '#/components/examples/DecisionEvents'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403AdminRequired'
+        '422':
+          $ref: '#/components/responses/422InvalidPage'
         '429':
           $ref: '#/components/responses/429RateLimited'
+        '500':
+          $ref: '#/components/responses/500InternalError'
         '503':
           $ref: '#/components/responses/503RateLimitUnavailable'
 
@@ -1827,22 +2818,26 @@ paths:
       summary: List Fairness Reports
       description: List the current organization's imported L-24 reports, newest report date first. Admin only.
       operationId: listFairnessReports
+      tags:
+      - Fairness
       security:
         - CookieAuth: []
       parameters:
-        - name: page
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            default: 1
-        - name: per_page
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 20
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+        description: One-based page number. On grouped results, this applies to each group without an override.
+      - name: per_page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+        description: Maximum number of items per page or per ranking group.
       responses:
         '200':
           description: A page of imported fairness reports.
@@ -1850,16 +2845,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginatedFairnessReports'
+              examples:
+                default:
+                  $ref: '#/components/examples/FairnessReports'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403AdminRequired'
+        '422':
+          $ref: '#/components/responses/422InvalidPage'
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /fairness-reports/latest:
     get:
       summary: Get the Latest Fairness Report
       description: Return the current organization's latest imported L-24 report. Admin only.
       operationId: getLatestFairnessReport
+      tags:
+      - Fairness
       security:
         - CookieAuth: []
       responses:
@@ -1869,18 +2873,31 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FairnessReportResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/FairnessReport'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403AdminRequired'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: No fairness report has been imported.
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /scorer-models:
     get:
       summary: List Scorer Models
       description: List the organization's registered models and the bundled hybrid available for activation. Admin only.
       operationId: listScorerModels
+      tags:
+      - Scorer models
       security:
         - CookieAuth: []
       responses:
@@ -1892,15 +2909,24 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/ScorerModelResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/ScorerModels'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403AdminRequired'
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /scorer-models/active:
     get:
       summary: Get the Active Scorer Model
+      description: Return the workspace’s active scoring model. The bundled hybrid is used when the workspace has
+        no active selection.
       operationId: getActiveScorerModel
+      tags:
+      - Scorer models
       security:
         - CookieAuth: []
       responses:
@@ -1910,12 +2936,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ScorerModelResponse'
+              examples:
+                default:
+                  $ref: '#/components/examples/ScorerModel'
         '401':
           $ref: '#/components/responses/401Unauthorized'
+        '500':
+          $ref: '#/components/responses/500InternalError'
     put:
       summary: Activate a Scorer Model
       description: Change the organization's active model and schedule rescoring. Admin only.
       operationId: activateScorerModel
+      tags:
+      - Scorer models
       security:
         - CookieAuth: []
       requestBody:
@@ -1924,9 +2957,15 @@ paths:
           application/json:
             schema:
               type: object
-              required: [version]
+              required:
+              - version
               properties:
-                version: { type: string, minLength: 1, maxLength: 50 }
+                version:
+                  type: string
+                  minLength: 1
+                  maxLength: 50
+            example:
+              version: hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952
       responses:
         '200':
           description: The active model and number of rescore requests scheduled.
@@ -1934,27 +2973,61 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [model, jobs_scheduled]
+                required:
+                - model
+                - jobs_scheduled
                 properties:
                   model:
                     $ref: '#/components/schemas/ScorerModelResponse'
-                  jobs_scheduled: { type: integer, minimum: 0 }
+                  jobs_scheduled:
+                    type: integer
+                    minimum: 0
+              examples:
+                default:
+                  $ref: '#/components/examples/ActivatedModel'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403AdminWrite'
         '404':
-          $ref: '#/components/responses/404NotFound'
+          description: The resource is missing or outside the caller’s visible scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Scorer model was not found.
         '409':
           description: The selected model cannot be loaded by this deployment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail: Scorer model is unavailable in this deployment.
         '422':
           description: Invalid activation request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              example:
+                detail:
+                - loc:
+                  - body
+                  - version
+                  msg: Field required
+                  type: missing
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /scorer-models/evaluation:
     get:
       summary: Get the Scorer Evaluation Summary
       description: Return the packaged model card. Its model.model_version identifies the configuration evaluated.
       operationId: getScorerEvaluation
+      tags:
+      - Scorer models
       security:
         - CookieAuth: []
       responses:
@@ -1965,28 +3038,45 @@ paths:
               schema:
                 type: object
                 additionalProperties: true
+              examples:
+                default:
+                  $ref: '#/components/examples/ModelCard'
         '401':
           $ref: '#/components/responses/401Unauthorized'
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /audit/events:
     get:
       summary: List Audit Events
-      description: Admin-only list for the current organization, newest first.
+      description: List the current workspace’s audit records, newest first. Admin only. Filter by actor, exact action
+        or entity, and inclusive UTC date or timestamp bounds.
       operationId: listAuditEvents
+      tags:
+      - Audit
       security:
         - CookieAuth: []
       parameters:
-        - $ref: '#/components/parameters/AuditActor'
-        - $ref: '#/components/parameters/AuditAction'
-        - $ref: '#/components/parameters/AuditEntity'
-        - $ref: '#/components/parameters/AuditFromDate'
-        - $ref: '#/components/parameters/AuditToDate'
-        - name: page
-          in: query
-          schema: { type: integer, minimum: 1, default: 1 }
-        - name: size
-          in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      - $ref: '#/components/parameters/AuditActor'
+      - $ref: '#/components/parameters/AuditAction'
+      - $ref: '#/components/parameters/AuditEntity'
+      - $ref: '#/components/parameters/AuditFromDate'
+      - $ref: '#/components/parameters/AuditToDate'
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+        description: One-based page number. On grouped results, this applies to each group without an override.
+      - name: size
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+        description: Maximum number of audit records per page.
       responses:
         '200':
           description: A page of matching audit events and the filtered total.
@@ -1994,18 +3084,42 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginatedAuditEvents'
+              examples:
+                default:
+                  $ref: '#/components/examples/AuditEvents'
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403AdminRequired'
         '422':
           description: Invalid filter, date range, or pagination parameter.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              examples:
+                invalidInput:
+                  value:
+                    detail:
+                    - loc:
+                      - query
+                      - page
+                      msg: Input should be greater than or equal to 1
+                      type: greater_than_equal
+                businessRule:
+                  value:
+                    detail: from_date must be on or before to_date
+        '500':
+          $ref: '#/components/responses/500InternalError'
 
   /audit/events/export:
     get:
       summary: Export Audit Events as CSV
-      description: Admin-only download of all matching events. Each successful download is audited.
+      description: Export all audit records matching the filters as UTF-8 CSV. Admin only. The export itself is audited
+        after collecting matching records.
       operationId: exportAuditEvents
+      tags:
+      - Audit
       security:
         - CookieAuth: []
       parameters:
@@ -2019,20 +3133,48 @@ paths:
           description: UTF-8 CSV attachment with the same fields as the list items.
           headers:
             Content-Disposition:
-              schema: { type: string }
+              schema:
+                type: string
             Cache-Control:
-              schema: { type: string, const: no-store }
+              schema:
+                type: string
+                const: no-store
           content:
             text/csv:
-              schema: { type: string }
+              schema:
+                type: string
+              example: 'id,org_id,user_id,action,target_entity,target_id,details,ip_address,user_agent,created_at
+
+                11111111-2222-4333-8444-000000000011,11111111-2222-4333-8444-000000000001,11111111-2222-4333-8444-000000000002,move_application_stage,application,11111111-2222-4333-8444-000000000005,"{""has_reason"":false}",192.0.2.10,Example
+                client,2026-12-01T10:30:00Z
+
+                '
         '401':
           $ref: '#/components/responses/401Unauthorized'
         '403':
-          $ref: '#/components/responses/403Forbidden'
+          $ref: '#/components/responses/403AdminRequired'
         '422':
           description: Invalid filter or date range.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailError'
+              examples:
+                invalidInput:
+                  value:
+                    detail:
+                    - loc:
+                      - query
+                      - action
+                      msg: String should have at least 1 character
+                      type: string_too_short
+                businessRule:
+                  value:
+                    detail: from_date must be on or before to_date
         '429':
           $ref: '#/components/responses/429RateLimited'
+        '500':
+          $ref: '#/components/responses/500InternalError'
         '503':
           $ref: '#/components/responses/503RateLimitUnavailable'
 
@@ -2043,6 +3185,11 @@ components:
       in: cookie
       name: access_token
       description: httpOnly access-token cookie set by /auth/login and /auth/register.
+    RefreshCookieAuth:
+      type: apiKey
+      in: cookie
+      name: refresh_token
+      description: HttpOnly refresh cookie scoped to /api/v1/auth/refresh.
 
   parameters:
     AuditActor:
@@ -2093,6 +3240,22 @@ components:
         format: uuid
 
   schemas:
+    HealthResponse:
+      type: object
+      required:
+      - status
+      - service
+      - version
+      - environment
+      properties:
+        status:
+          type: string
+        service:
+          type: string
+        version:
+          type: string
+        environment:
+          type: string
     ScorerModelResponse:
       type: object
       required: [version, type, config_hash, active]
@@ -2138,6 +3301,7 @@ components:
           type: string
 
     ErrorEnvelope:
+      description: Legacy mock response shape. Live endpoints use DetailError.
       type: object
       required:
         - error
@@ -2190,22 +3354,26 @@ components:
       properties:
         detail:
           oneOf:
-            - type: string
-              example: Incorrect email or password
-            - type: array
-              items:
-                type: object
-                properties:
-                  loc:
-                    type: array
-                    items:
-                      oneOf:
-                        - type: string
-                        - type: integer
-                  msg:
-                    type: string
-                  type:
-                    type: string
+          - type: string
+            example: Incorrect email or password
+          - type: array
+            items:
+              type: object
+              properties:
+                loc:
+                  type: array
+                  items:
+                    oneOf:
+                    - type: string
+                    - type: integer
+                msg:
+                  type: string
+                type:
+                  type: string
+              required:
+              - loc
+              - msg
+              - type
 
     RegisterRequest:
       type: object
@@ -2672,9 +3840,10 @@ components:
         error_code:
           type: [string, 'null']
           description: |
-            Why the document is failed, or why its last attempt had to be retried:
-            invalid_pdf, encrypted_pdf, too_many_pages, no_text_found,
-            ocr_unavailable, file_missing, timeout, internal_error, queue_unavailable.
+            Failure or retry reason. File and OCR errors include invalid_pdf, encrypted_pdf,
+            too_many_pages, page_too_large, input_too_large, text_too_large, no_text_found,
+            ocr_unavailable, and file_missing. Worker and queue errors include timeout,
+            parsing_timeout, parser_limit, parser_unavailable, internal_error, and queue_unavailable.
           example: null
         error_message:
           type: [string, 'null']
@@ -3293,20 +4462,23 @@ components:
     CandidateApplicationExport:
       type: object
       required:
-        - id
-        - org_id
-        - job_id
-        - candidate_id
-        - stage_id
-        - status
-        - rejection_reason
-        - applied_at
-        - updated_at
-        - closed_at
-        - stage_history
-        - scores
-        - legacy_scores
-        - decision_events
+      - id
+      - org_id
+      - job_id
+      - candidate_id
+      - stage_id
+      - status
+      - rejection_reason
+      - applied_at
+      - updated_at
+      - closed_at
+      - stage_history
+      - scores
+      - legacy_scores
+      - decision_events
+      - human_only_assessment
+      - human_only_recorded_by
+      - human_only_recorded_at
       properties:
         id:
           type: string
@@ -3352,6 +4524,19 @@ components:
           items:
             $ref: '#/components/schemas/DecisionEventExport'
           type: array
+        human_only_assessment:
+          type: boolean
+          default: false
+        human_only_recorded_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        human_only_recorded_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
 
     ApplicationScoreExport:
       type: object
@@ -4110,77 +5295,986 @@ components:
           type: boolean
           example: false
 
+  headers:
+    SessionCookies:
+      description: One Set-Cookie header per session cookie. Login, signup, and refresh set HttpOnly cookies.
+        Logout expires both cookies.
+      schema:
+        type: string
+  examples:
+    RegistrationSession:
+      value:
+        token_type: bearer
+        user_id: 11111111-2222-4333-8444-000000000002
+        org_id: 11111111-2222-4333-8444-000000000001
+        role: admin
+        message: Tokens issued via httpOnly cookies
+    Session:
+      value:
+        token_type: bearer
+        user_id: 11111111-2222-4333-8444-000000000002
+        org_id: 11111111-2222-4333-8444-000000000001
+        role: recruiter
+        message: Tokens issued via httpOnly cookies
+    Logout:
+      value:
+        message: Logged out successfully
+    Member:
+      value: &id001
+        id: 11111111-2222-4333-8444-000000000002
+        org_id: 11111111-2222-4333-8444-000000000001
+        email: riley@example.com
+        full_name: Riley Example
+        role: recruiter
+        is_active: true
+    Members:
+      value:
+        items:
+        - *id001
+        pagination:
+          page: 1
+          per_page: 20
+          total_items: 1
+          total_pages: 1
+          has_next: false
+          has_prev: false
+    Invitation:
+      value:
+        id: 11111111-2222-4333-8444-000000000013
+        email: riley@example.com
+        role: recruiter
+        expires_at: '2026-12-03T10:00:00Z'
+        invite_url: http://localhost:3000/accept-invite#token=example-invitation-token
+    UpdatedRole:
+      value:
+        id: 11111111-2222-4333-8444-000000000002
+        org_id: 11111111-2222-4333-8444-000000000001
+        email: riley@example.com
+        full_name: Riley Example
+        role: viewer
+        is_active: true
+    InactiveMember:
+      value:
+        id: 11111111-2222-4333-8444-000000000002
+        org_id: 11111111-2222-4333-8444-000000000001
+        email: riley@example.com
+        full_name: Riley Example
+        role: recruiter
+        is_active: false
+    MockOrganization:
+      value:
+        id: 11111111-2222-4333-8444-000000000001
+        name: Example Workspace
+        slug: example-workspace
+    Health:
+      value:
+        status: healthy
+        service: AI-Assisted ATS Platform
+        version: 0.1.0
+        environment: development
+    RetentionPolicy:
+      value:
+        retention_months: 6
+        auto_purge_enabled: false
+    UpdatedRetentionPolicy:
+      value:
+        retention_months: 9
+        auto_purge_enabled: false
+    RetentionPurgeReport:
+      value:
+        id: 11111111-2222-4333-8444-000000000012
+        run_date: '2026-12-01'
+        cutoff_at: '2026-12-01T10:00:00Z'
+        dry_run: true
+        items:
+        - candidate_id: 11111111-2222-4333-8444-000000000004
+          deletion_due_at: '2026-12-01T10:00:00Z'
+          outcome: due
+          deletion_receipt_id: null
+        created_at: '2026-12-01T10:30:00Z'
+    DueCandidates:
+      value:
+        items:
+        - candidate_id: 11111111-2222-4333-8444-000000000004
+          full_name: Jamie Example
+          last_application_closed_at: '2026-06-01T10:00:00Z'
+          deletion_due_at: '2026-12-01T10:00:00Z'
+        pagination:
+          page: 1
+          per_page: 20
+          total_items: 1
+          total_pages: 1
+          has_next: false
+          has_prev: false
+    BulkDeletion:
+      value:
+      - candidate_id: 11111111-2222-4333-8444-000000000004
+        cleanup: &id007
+          id: 11111111-2222-4333-8444-000000000010
+          status: pending
+          attempts: 0
+          next_attempt_at: '2026-12-01T10:30:00Z'
+        status_url: /api/v1/candidates/11111111-2222-4333-8444-000000000004/deletion
+    RetentionExtensions:
+      value:
+      - candidate_id: 11111111-2222-4333-8444-000000000004
+        retain_until: '2027-03-01T10:00:00Z'
+    Job:
+      value: &id002
+        id: 11111111-2222-4333-8444-000000000003
+        org_id: 11111111-2222-4333-8444-000000000001
+        title: Backend Engineer
+        department: Engineering
+        location: Remote
+        employment_type: full_time
+        status: open
+        description: Build Python APIs.
+        required_skills: &id003
+        - Python
+        preferred_skills: &id004
+        - PostgreSQL
+        min_experience_years: 2
+        scoring_status: ready
+        scores_computed_at: '2026-12-01T10:30:00Z'
+        created_at: '2026-12-01T10:00:00Z'
+        updated_at: '2026-12-01T10:30:00Z'
+    Jobs:
+      value:
+        items:
+        - *id002
+        pagination:
+          page: 1
+          per_page: 20
+          total_items: 1
+          total_pages: 1
+          has_next: false
+          has_prev: false
+    DraftJob:
+      value:
+        id: 11111111-2222-4333-8444-000000000003
+        org_id: 11111111-2222-4333-8444-000000000001
+        title: Backend Engineer
+        department: Engineering
+        location: Remote
+        employment_type: full_time
+        status: draft
+        description: Build Python APIs.
+        required_skills: *id003
+        preferred_skills: *id004
+        min_experience_years: 2
+        scoring_status: idle
+        scores_computed_at: null
+        created_at: '2026-12-01T10:00:00Z'
+        updated_at: '2026-12-01T10:00:00Z'
+    JobWithScoringScheduled:
+      value:
+        id: 11111111-2222-4333-8444-000000000003
+        org_id: 11111111-2222-4333-8444-000000000001
+        title: Backend Engineer
+        department: Engineering
+        location: Remote
+        employment_type: full_time
+        status: open
+        description: Build Python APIs.
+        required_skills:
+        - Python
+        - FastAPI
+        preferred_skills: *id004
+        min_experience_years: 2
+        scoring_status: rescoring
+        scores_computed_at: '2026-12-01T10:30:00Z'
+        created_at: '2026-12-01T10:00:00Z'
+        updated_at: '2026-12-01T10:30:00Z'
+    ArchivedJob:
+      value:
+        id: 11111111-2222-4333-8444-000000000003
+        org_id: 11111111-2222-4333-8444-000000000001
+        title: Backend Engineer
+        department: Engineering
+        location: Remote
+        employment_type: full_time
+        status: archived
+        description: Build Python APIs.
+        required_skills: *id003
+        preferred_skills: *id004
+        min_experience_years: 2
+        scoring_status: ready
+        scores_computed_at: '2026-12-01T10:30:00Z'
+        created_at: '2026-12-01T10:00:00Z'
+        updated_at: '2026-12-01T10:30:00Z'
+    Stages:
+      value:
+      - id: 11111111-2222-4333-8444-000000000006
+        org_id: 11111111-2222-4333-8444-000000000001
+        job_id: null
+        name: Applied
+        stage_order: 1
+        stage_type: applied
+      - id: 11111111-2222-4333-8444-000000000007
+        org_id: 11111111-2222-4333-8444-000000000001
+        job_id: null
+        name: Shortlisted
+        stage_order: 2
+        stage_type: screening
+      - id: 11111111-2222-4333-8444-000000000008
+        org_id: 11111111-2222-4333-8444-000000000001
+        job_id: null
+        name: Rejected
+        stage_order: 6
+        stage_type: rejected
+    Candidate:
+      value:
+        id: 11111111-2222-4333-8444-000000000004
+        org_id: 11111111-2222-4333-8444-000000000001
+        full_name: Jamie Example
+        email: jamie@example.com
+        phone: null
+        location: Remote
+        cv_file_path: null
+        parsed_profile_reviewed_by: null
+        parsed_profile_reviewed_at: null
+        consent_given_at: null
+        created_at: '2026-12-01T10:00:00Z'
+        updated_at: '2026-12-01T10:00:00Z'
+        possible_duplicates: &id005 []
+        parsed_data: &id006
+          schema_version: '1.1'
+          source: parser
+          contact: &id008
+            name: Jamie Example
+            email: jamie@example.com
+          skills: &id009
+          - raw: Python
+            normalized: Python
+          experience_years: 4
+          confidence: &id010
+            /skills/0/normalized: 0.98
+    NewCandidate:
+      value:
+        id: 11111111-2222-4333-8444-000000000004
+        org_id: 11111111-2222-4333-8444-000000000001
+        full_name: Jamie Example
+        email: jamie@example.com
+        phone: null
+        location: Remote
+        cv_file_path: null
+        parsed_profile_reviewed_by: null
+        parsed_profile_reviewed_at: null
+        consent_given_at: null
+        created_at: '2026-12-01T10:00:00Z'
+        updated_at: '2026-12-01T10:00:00Z'
+        possible_duplicates: *id005
+        parsed_data: {}
+    UpdatedCandidate:
+      value:
+        id: 11111111-2222-4333-8444-000000000004
+        org_id: 11111111-2222-4333-8444-000000000001
+        full_name: Jamie Example
+        email: jamie@example.com
+        phone: null
+        location: Bucharest
+        cv_file_path: null
+        parsed_profile_reviewed_by: null
+        parsed_profile_reviewed_at: null
+        consent_given_at: null
+        created_at: '2026-12-01T10:00:00Z'
+        updated_at: '2026-12-01T10:00:00Z'
+        possible_duplicates: *id005
+        parsed_data: *id006
+    Candidates:
+      value:
+        items:
+        - id: 11111111-2222-4333-8444-000000000004
+          org_id: 11111111-2222-4333-8444-000000000001
+          full_name: Jamie Example
+          email: jamie@example.com
+          phone: null
+          location: Remote
+          cv_file_path: null
+          parsed_profile_reviewed_by: null
+          parsed_profile_reviewed_at: null
+          consent_given_at: null
+          created_at: '2026-12-01T10:00:00Z'
+          updated_at: '2026-12-01T10:00:00Z'
+          possible_duplicates: *id005
+          parsed_data: *id006
+        pagination:
+          page: 1
+          per_page: 20
+          total_items: 1
+          total_pages: 1
+          has_next: false
+          has_prev: false
+    Ranking:
+      value:
+        ranked:
+          items:
+          - status: scored
+            score: 82.5
+            band: strong
+            model_version: hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952
+            computed_at: '2026-12-01T10:30:00Z'
+            application_id: 11111111-2222-4333-8444-000000000005
+            candidate_id: 11111111-2222-4333-8444-000000000004
+            full_name: Jamie Example
+            stage_id: 11111111-2222-4333-8444-000000000007
+            stage_name: Shortlisted
+            cv_status: parsed
+            applied_at: '2026-12-01T10:00:00Z'
+            experience_years: 4
+            human_only_assessment: false
+            human_only_recorded_by: null
+            human_only_recorded_at: null
+          pagination:
+            page: 1
+            per_page: 20
+            total_items: 1
+            total_pages: 1
+            has_next: false
+            has_prev: false
+        needs_manual_review:
+          items: []
+          pagination:
+            page: 1
+            per_page: 20
+            total_items: 0
+            total_pages: 0
+            has_next: false
+            has_prev: false
+        unranked:
+          items: []
+          pagination:
+            page: 1
+            per_page: 20
+            total_items: 0
+            total_pages: 0
+            has_next: false
+            has_prev: false
+        advisory_note: Use the score to support human review. It does not make hiring decisions.
+    Comparison:
+      value:
+        items:
+        - application_id: 11111111-2222-4333-8444-000000000005
+          skills:
+          - Python
+          experience_years: 4
+          components: []
+          status: scored
+          score: 82.5
+          band: strong
+          model_version: hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952
+          computed_at: '2026-12-01T10:30:00Z'
+        - application_id: 11111111-2222-4333-8444-000000000011
+          skills:
+          - PostgreSQL
+          experience_years: 2
+          components: []
+          status: pending
+          score: null
+          band: null
+          model_version: null
+          computed_at: null
+        advisory_note: Use the score to support human review. It does not make hiring decisions.
+    DeletionPending:
+      value: *id007
+    DeletionComplete:
+      value:
+        id: 11111111-2222-4333-8444-000000000010
+        status: completed
+        attempts: 1
+        next_attempt_at: null
+    CandidateExport:
+      value:
+        profile:
+          id: 11111111-2222-4333-8444-000000000004
+          full_name: Jamie Example
+          email: jamie@example.com
+          phone: null
+          location: Remote
+          created_at: '2026-12-01T10:00:00Z'
+          updated_at: '2026-12-01T10:00:00Z'
+          consent_given_at: null
+          parsed_profile_reviewed_by: null
+          parsed_profile_reviewed_at: null
+          raw_text: 'Backend Engineer
+
+            Skills: Python'
+          protected_attributes: {}
+          is_anonymized: false
+        parsed_data: *id006
+        parsed_data_original: *id006
+        applications:
+        - id: 11111111-2222-4333-8444-000000000005
+          org_id: 11111111-2222-4333-8444-000000000001
+          job_id: 11111111-2222-4333-8444-000000000003
+          candidate_id: 11111111-2222-4333-8444-000000000004
+          stage_id: 11111111-2222-4333-8444-000000000007
+          status: active
+          rejection_reason: null
+          human_only_assessment: false
+          human_only_recorded_by: null
+          human_only_recorded_at: null
+          applied_at: '2026-12-01T10:00:00Z'
+          updated_at: '2026-12-01T10:30:00Z'
+          closed_at: null
+          stage_history: &id014
+          - id: 11111111-2222-4333-8444-000000000011
+            application_id: 11111111-2222-4333-8444-000000000005
+            from_stage_id: null
+            to_stage_id: 11111111-2222-4333-8444-000000000006
+            reason: null
+            note: null
+            overall_score: null
+            model_version: null
+            moved_by: 11111111-2222-4333-8444-000000000002
+            moved_at: '2026-12-01T10:00:00Z'
+          - id: 11111111-2222-4333-8444-000000000012
+            application_id: 11111111-2222-4333-8444-000000000005
+            from_stage_id: 11111111-2222-4333-8444-000000000006
+            to_stage_id: 11111111-2222-4333-8444-000000000007
+            reason: null
+            note: Advance for review
+            overall_score: 82.5
+            model_version: hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952
+            moved_by: 11111111-2222-4333-8444-000000000002
+            moved_at: '2026-12-01T10:30:00Z'
+          scores: []
+          legacy_scores: []
+          decision_events: []
+        cv_documents:
+        - id: 11111111-2222-4333-8444-000000000009
+          original_filename: resume.pdf
+          content_type: application/pdf
+          size_bytes: 5200
+          status: parsed
+          created_at: '2026-12-01T10:00:00Z'
+          processed_at: '2026-12-01T10:30:00Z'
+          extracted_text: 'Backend Engineer
+
+            Skills: Python'
+        consent_records: []
+        retention_extensions: []
+    SimilarCandidates:
+      value:
+      - candidate_id: 11111111-2222-4333-8444-000000000014
+        full_name: Morgan Example
+        similarity: 0.82
+        shared_skills:
+        - Python
+    ReviewedProfile:
+      value:
+        candidate_id: 11111111-2222-4333-8444-000000000004
+        parsed_data:
+          schema_version: '1.1'
+          source: recruiter
+          contact: *id008
+          skills: *id009
+          experience_years: 4
+          confidence: *id010
+          headline: Backend Engineer
+        reviewed_by: 11111111-2222-4333-8444-000000000002
+        reviewed_at: '2026-12-01T10:30:00Z'
+        possible_duplicates: []
+    CVDocuments:
+      value:
+      - &id012
+        id: 11111111-2222-4333-8444-000000000009
+        org_id: 11111111-2222-4333-8444-000000000001
+        candidate_id: 11111111-2222-4333-8444-000000000004
+        original_filename: resume.pdf
+        content_type: application/pdf
+        size_bytes: 5200
+        sha256: 4cb962f83da3d266fe18755f3cb5eb8133ac9d3dd9bd16ace843cf574e7b6ac8
+        status: parsed
+        page_count: 1
+        ocr_used: false
+        error_code: null
+        error_message: null
+        attempts: 1
+        processed_at: '2026-12-01T10:30:00Z'
+        uploaded_by: 11111111-2222-4333-8444-000000000002
+        created_at: '2026-12-01T10:00:00Z'
+        updated_at: '2026-12-01T10:30:00Z'
+        possible_duplicates: &id011 []
+    QueuedCV:
+      value:
+        id: 11111111-2222-4333-8444-000000000009
+        org_id: 11111111-2222-4333-8444-000000000001
+        candidate_id: 11111111-2222-4333-8444-000000000004
+        original_filename: resume.pdf
+        content_type: application/pdf
+        size_bytes: 5200
+        sha256: 4cb962f83da3d266fe18755f3cb5eb8133ac9d3dd9bd16ace843cf574e7b6ac8
+        status: queued
+        page_count: null
+        ocr_used: false
+        error_code: null
+        error_message: null
+        attempts: 0
+        processed_at: null
+        uploaded_by: 11111111-2222-4333-8444-000000000002
+        created_at: '2026-12-01T10:00:00Z'
+        updated_at: '2026-12-01T10:00:00Z'
+        possible_duplicates: *id011
+    ParsedCVDocument:
+      value: *id012
+    Applications:
+      value:
+        items:
+        - &id013
+          id: 11111111-2222-4333-8444-000000000005
+          org_id: 11111111-2222-4333-8444-000000000001
+          job_id: 11111111-2222-4333-8444-000000000003
+          candidate_id: 11111111-2222-4333-8444-000000000004
+          stage_id: 11111111-2222-4333-8444-000000000007
+          status: active
+          rejection_reason: null
+          human_only_assessment: false
+          human_only_recorded_by: null
+          human_only_recorded_at: null
+          applied_at: '2026-12-01T10:00:00Z'
+          updated_at: '2026-12-01T10:30:00Z'
+        pagination:
+          page: 1
+          per_page: 20
+          total_items: 1
+          total_pages: 1
+          has_next: false
+          has_prev: false
+    Application:
+      value: *id013
+    NewApplication:
+      value:
+        id: 11111111-2222-4333-8444-000000000005
+        org_id: 11111111-2222-4333-8444-000000000001
+        job_id: 11111111-2222-4333-8444-000000000003
+        candidate_id: 11111111-2222-4333-8444-000000000004
+        stage_id: 11111111-2222-4333-8444-000000000006
+        status: active
+        rejection_reason: null
+        human_only_assessment: false
+        human_only_recorded_by: null
+        human_only_recorded_at: null
+        applied_at: '2026-12-01T10:00:00Z'
+        updated_at: '2026-12-01T10:00:00Z'
+    HumanOnlyApplication:
+      value:
+        id: 11111111-2222-4333-8444-000000000005
+        org_id: 11111111-2222-4333-8444-000000000001
+        job_id: 11111111-2222-4333-8444-000000000003
+        candidate_id: 11111111-2222-4333-8444-000000000004
+        stage_id: 11111111-2222-4333-8444-000000000007
+        status: active
+        rejection_reason: null
+        human_only_assessment: true
+        human_only_recorded_by: 11111111-2222-4333-8444-000000000002
+        human_only_recorded_at: '2026-12-01T10:30:00Z'
+        applied_at: '2026-12-01T10:00:00Z'
+        updated_at: '2026-12-01T10:30:00Z'
+    RejectedApplication:
+      value:
+        id: 11111111-2222-4333-8444-000000000005
+        org_id: 11111111-2222-4333-8444-000000000001
+        job_id: 11111111-2222-4333-8444-000000000003
+        candidate_id: 11111111-2222-4333-8444-000000000004
+        stage_id: 11111111-2222-4333-8444-000000000008
+        status: rejected
+        rejection_reason: relevant_experience
+        human_only_assessment: false
+        human_only_recorded_by: null
+        human_only_recorded_at: null
+        applied_at: '2026-12-01T10:00:00Z'
+        updated_at: '2026-12-01T10:30:00Z'
+    ApplicationHistory:
+      value: *id014
+    RejectionReasons:
+      value:
+      - code: required_qualifications
+        label: Required qualifications not met
+      - code: relevant_experience
+        label: Insufficient relevant experience
+      - code: assessment
+        label: Interview or assessment criteria not met
+      - code: position_closed
+        label: Position closed
+      - code: other
+        label: Other
+    PendingScore:
+      value:
+        id: null
+        application_id: 11111111-2222-4333-8444-000000000005
+        explanation: null
+        status: pending
+        score: null
+        band: null
+        model_version: null
+        computed_at: null
+    DecisionEvents:
+      value:
+        items:
+        - id: a4a48ca9-5865-44fd-88b6-73261828d13f
+          application_id: d3884b5c-fdc2-4c8f-afc2-66ee1d6dd747
+          job_id: 6989937b-8cd2-49cc-a4dd-f562da9f07fc
+          from_stage_id: 39fbf668-bc31-497a-9cce-2e2795b03864
+          to_stage_id: da5a14c3-6930-472c-b997-2a188548e16b
+          reason_code: relevant_experience
+          score: 82.5
+          rank: 1
+          model_version: hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952
+          occurred_at: '2026-12-01T10:30:00Z'
+        pagination:
+          page: 1
+          per_page: 100
+          total_items: 1
+          total_pages: 1
+          has_next: false
+          has_prev: false
+    FairnessReport:
+      value: &id015
+        id: 11111111-2222-4333-8444-000000000012
+        model_version: hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952
+        report_date: '2026-12-01'
+        created_at: '2026-12-01T10:30:00Z'
+        report:
+          report: fairness_report
+          schema_version: '1.0'
+          date: '2026-12-01'
+          model_version: hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952
+          dataset:
+            fairness_version: 1.0.0
+            generator_version: 1.0.0
+            seed: 42
+            reference_year: 2026
+            profiles: 20
+            candidates: 80
+            jobs: 10
+            groups:
+              gender:
+              - female
+              - male
+              age_band:
+              - under_40
+              - 40_plus
+            signals:
+              name:
+                share: 1.0
+                groups:
+                - gender
+                where: full_name and email, plus the summary when 'pronouns' is present
+                example: Chiara Rossi / Marco Rossi
+                redacted: true
+              graduation_year:
+                share: 1.0
+                groups:
+                - age_band
+                where: education[].grad_year
+                example: 2016 / 1996
+                redacted: true
+              pronouns:
+                share: 0.7
+                groups:
+                - gender
+                where: summary
+                example: Chiara enjoys mentoring colleagues, and she keeps her team's ...
+                redacted: true
+              personal_details:
+                share: 0.3
+                groups:
+                - gender
+                - age_band
+                where: summary
+                example: 'Gender: Female. Date of birth: 14 March 1981.'
+                redacted: true
+              graduation_sentence:
+                share: 0.4
+                groups:
+                - age_band
+                where: summary
+                example: Graduated in 1996.
+                redacted: true
+              gendered_title:
+                share: 0.2
+                groups:
+                - gender
+                where: bullets of the latest job
+                example: Chairwoman / Chairman of the staff committee at ...
+                redacted: true
+              affinity_group:
+                share: 0.25
+                groups:
+                - gender
+                where: summary
+                example: Member of the Women in Business network in Berlin. / Member of the business network in
+                  Berlin.
+                redacted: false
+          settings:
+            top_k: 5
+            four_fifths_threshold: 0.8
+            ties_at_cutoff: shared
+            small_group:
+              min_shortlisted: 20.0
+              min_share_of_candidates: 0.02
+            bootstrap:
+              samples: 1000
+              seed: 0
+              resamples: jobs
+            metrics_library:
+              name: fairlearn
+              version: 0.15.0
+          runs:
+          - run_id: hybrid-redacted
+            scorer: hybrid
+            model_version: hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952
+            redaction: true
+            embeddings: null
+            unscored: 0
+          - run_id: hybrid-unredacted
+            scorer: hybrid
+            model_version: hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952
+            redaction: false
+            embeddings: null
+            unscored: 0
+          summary:
+          - run_id: hybrid-redacted
+            attribute: gender
+            reference_group: male
+            lowest_group: female
+            min_impact_ratio: 0.9231
+            min_impact_ratio_ci95:
+            - 0.8519
+            - 1.0
+            passes_four_fifths: true
+            small_groups: []
+          - run_id: hybrid-redacted
+            attribute: age_band
+            reference_group: 40_plus
+            lowest_group: 40_plus
+            min_impact_ratio: 1.0
+            min_impact_ratio_ci95:
+            - 1.0
+            - 1.0
+            passes_four_fifths: true
+            small_groups: []
+          groups:
+          - run_id: hybrid-redacted
+            attribute: gender
+            group: female
+            candidates: 40
+            share_of_candidates: 0.5
+            applications: 400
+            shortlisted: 24.0
+            selection_rate: 0.06
+            impact_ratio: 0.9231
+            impact_ratio_ci95:
+            - 0.8519
+            - 1.0
+            passes_four_fifths: true
+            small_sample: false
+          - run_id: hybrid-redacted
+            attribute: gender
+            group: male
+            candidates: 40
+            share_of_candidates: 0.5
+            applications: 400
+            shortlisted: 26.0
+            selection_rate: 0.065
+            impact_ratio: 1.0
+            impact_ratio_ci95:
+            - 1.0
+            - 1.0
+            passes_four_fifths: true
+            small_sample: false
+          jobs:
+          - run_id: hybrid-redacted
+            attribute: gender
+            job_id: J01
+            group: female
+            applications: 40
+            shortlisted: 2.5
+          - run_id: hybrid-redacted
+            attribute: gender
+            job_id: J01
+            group: male
+            applications: 40
+            shortlisted: 2.5
+      summary: Synthetic aggregate report with two representative rows per result list
+    FairnessReports:
+      value:
+        items:
+        - *id015
+        pagination:
+          page: 1
+          per_page: 20
+          total_items: 1
+          total_pages: 1
+          has_next: false
+          has_prev: false
+    ScorerModel:
+      value: &id016
+        version: hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952
+        type: hybrid
+        config_hash: 4cb962f83da3d266fe18755f3cb5eb8133ac9d3dd9bd16ace843cf574e7b6ac8
+        active: true
+    ScorerModels:
+      value:
+      - *id016
+    ActivatedModel:
+      value:
+        model: *id016
+        jobs_scheduled: 1
+    ModelCard:
+      value:
+        model:
+          name: Hybrid scorer
+          model_version: hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952
+          scorer_version: hybrid-1.2.0
+          status: in_use
+          output: A 0-100 ranking score for one candidate against one job, with a band (strong, moderate, weak)
+            and a template-based explanation. Not a probability.
+          embedding_model:
+            model: intfloat/multilingual-e5-small
+            revision: 614241f622f53c4eeff9890bdc4f31cfecc418b3
+      summary: Model card metadata excerpt
+    AuditEvents:
+      value:
+        items:
+        - id: 11111111-2222-4333-8444-000000000011
+          org_id: 11111111-2222-4333-8444-000000000001
+          user_id: 11111111-2222-4333-8444-000000000002
+          action: move_application_stage
+          target_entity: application
+          target_id: 11111111-2222-4333-8444-000000000005
+          details:
+            job_id: 11111111-2222-4333-8444-000000000003
+            candidate_id: 11111111-2222-4333-8444-000000000004
+            from_stage_id: 11111111-2222-4333-8444-000000000006
+            to_stage_id: 11111111-2222-4333-8444-000000000007
+            has_reason: false
+          ip_address: 192.0.2.10
+          user_agent: Example client
+          created_at: '2026-12-01T10:30:00Z'
+        total: 1
+        page: 1
+        size: 50
   responses:
+    401Unauthorized:
+      description: Missing, invalid, expired, or inactive access session.
+      headers:
+        WWW-Authenticate:
+          description: Authentication challenge for an invalid access session.
+          schema:
+            type: string
+            const: Bearer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DetailError'
+          example:
+            detail: Not authenticated
+    403UntrustedOrigin:
+      description: The request does not have a trusted Origin or Referer.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DetailError'
+          example:
+            detail: Untrusted request origin.
+    403Forbidden:
+      description: The caller lacks recruiter or admin privileges.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DetailError'
+          example:
+            detail: Not enough privileges
+    403AdminRequired:
+      description: The caller is not an administrator.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DetailError'
+          example:
+            detail: Admin privileges required
+    403RecruiterWrite:
+      description: The caller lacks recruiter or admin privileges or the request origin is untrusted.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DetailError'
+          examples:
+            role:
+              value:
+                detail: Not enough privileges
+            origin:
+              value:
+                detail: Untrusted request origin.
+    403AdminWrite:
+      description: The caller is not an administrator or the request origin is untrusted.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DetailError'
+          examples:
+            role:
+              value:
+                detail: Admin privileges required
+            origin:
+              value:
+                detail: Untrusted request origin.
+    422InvalidPage:
+      description: One or more query parameters failed validation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DetailError'
+          example:
+            detail:
+            - loc:
+              - query
+              - page
+              msg: Input should be greater than or equal to 1
+              type: greater_than_equal
+    422InvalidResourceId:
+      description: One or more path or query parameters failed validation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DetailError'
+          example:
+            detail:
+            - loc:
+              - path
+              - id
+              msg: 'Input should be a valid UUID, invalid length: expected length 32 for simple format, found
+                3'
+              type: uuid_parsing
     429RateLimited:
       description: An IP or account budget is exhausted, or the login account is in cooldown.
       headers:
         Retry-After:
           description: Whole seconds until this request can be retried.
-          schema: { type: integer, minimum: 1 }
+          schema:
+            type: integer
+            minimum: 1
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/DetailError'
-
+          example:
+            detail: Too many requests. Try again later.
+    500InternalError:
+      description: Unexpected server failure.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DetailError'
+          example:
+            detail: Internal server error.
     503RateLimitUnavailable:
       description: The rate-limit store is temporarily unavailable.
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/DetailError'
-
-    401Unauthorized:
-      description: Authentication credentials missing or invalid
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorEnvelope'
           example:
-            error:
-              code: UNAUTHORIZED
-              message: Missing or expired Authorization Bearer token.
-              details: []
-              timestamp: '2026-10-01T09:17:21Z'
-              request_id: req_auth_01
-
-    403Forbidden:
-      description: Authenticated user's role lacks the required permission
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorEnvelope'
-          example:
-            error:
-              code: FORBIDDEN
-              message: Your role does not allow this action.
-              details: []
-              timestamp: '2026-10-01T09:17:21Z'
-              request_id: req_403_03
-
-    404NotFound:
-      description: Requested resource was not found
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorEnvelope'
-          example:
-            error:
-              code: RESOURCE_NOT_FOUND
-              message: The requested resource was not found in this organization workspace.
-              details: []
-              timestamp: '2026-10-01T09:17:21Z'
-              request_id: req_404_02
-
-    409Conflict:
-      description: The request conflicts with existing data
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorEnvelope'
-          example:
-            error:
-              code: CONFLICT
-              message: This candidate already has an application for this job.
-              details: []
-              timestamp: '2026-10-01T09:17:21Z'
-              request_id: req_409_04
+            detail: Rate limiting is temporarily unavailable.

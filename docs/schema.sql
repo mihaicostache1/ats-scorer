@@ -2,6 +2,8 @@
 -- AI-Assisted Applicant Tracking System (ATS) - Database Schema DDL
 -- Database: PostgreSQL 17+ with pgvector extension
 -- Target: Multi-tenant, AI-Assisted ATS Workspace
+-- Historical design snapshot. Apply api/alembic/versions for the deployed schema.
+-- See docs/migration-runbook.md and docs/erd.md for current instructions.
 -- =============================================================================
 
 -- Enable required extensions
