@@ -147,7 +147,7 @@ function ComponentBar({ row }: { row: ComponentRow }) {
         {row.weight !== null && (
           <span
             aria-hidden="true"
-            className="text-muted-foreground ml-2 font-mono text-[11px] tabular-nums"
+            className="text-muted-foreground ml-2 font-mono text-xs tabular-nums"
           >
             weight {Math.round(row.weight * 100)}%
           </span>
@@ -161,7 +161,7 @@ function ComponentBar({ row }: { row: ComponentRow }) {
           <>
             {formatScore(row.value!)}
             {row.contribution !== null && (
-              <span className="text-muted-foreground ml-2 text-[11px]">
+              <span className="text-muted-foreground ml-2 text-xs">
                 +{formatPoints(row.contribution)} pts
               </span>
             )}
@@ -238,7 +238,7 @@ function MatchedSkills({
                 <span className="text-foreground font-medium">{skill.skill}</span>
                 <span
                   className={cn(
-                    "rounded-sm border px-1.5 text-[11px]",
+                    "rounded-sm border px-1.5 text-xs",
                     preferred
                       ? "border-border-strong text-muted-foreground"
                       : "border-electric/25 bg-electric-soft text-foreground"
@@ -317,7 +317,7 @@ function HowToRead({
 }) {
   return (
     <details open={open} className="border-border bg-background-secondary/60 rounded-lg border">
-      <summary className="text-foreground focus-visible:ring-ring cursor-pointer rounded-lg px-4 py-2.5 text-[13px] font-medium focus-visible:ring-2 focus-visible:outline-none">
+      <summary className="text-foreground focus-visible:ring-ring cursor-pointer rounded-lg px-4 py-2.5 text-[13px] font-medium max-sm:py-3.5 focus-visible:ring-2 focus-visible:outline-none">
         <Heading className="inline">How to read this score</Heading>
       </summary>
       <ul className="text-muted-foreground list-disc space-y-1.5 px-4 pb-3.5 pl-8 text-[12.5px] leading-relaxed">
@@ -432,7 +432,7 @@ export function ScoreBreakdown({
       <HowToRead advisoryNote={explanation.advisory_note} open={!compact} Heading={Sub} />
 
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <p className="text-muted-foreground font-mono text-[11px]">
+        <p className="text-muted-foreground font-mono text-xs">
           Model {score.model_version ?? explanation.model_version} · Explanation{" "}
           {explanation.explanation_version}
         </p>

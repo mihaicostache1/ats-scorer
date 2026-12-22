@@ -1,44 +1,26 @@
 "use client";
 
 import * as React from "react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  LabelList,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-  type LabelProps,
-} from "recharts";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import type { ChartDatum, ChartTableRow, Series } from "./chart-types";
+
+export type { ChartDatum, ChartTableRow, Series } from "./chart-types";
 
 /**
- * F-23 charts (Recharts). Two series at most: a solid one and a hatched one, so they are told apart
- * without colour; every bar is labelled with its value; and each chart is followed by a table with
- * the same numbers.
+ * F-23 charts (Recharts), loaded on demand (F-30). Two series at most: a solid one and a hatched
+ * one, so they are told apart without colour; every bar is labelled with its value; and each chart
+ * is followed by a table with the same numbers.
+ *
+ * What is on screen at once: the title, the one-line summary, the legend and the data table. They
+ * need no library. Only the drawing waits for Recharts, in a slot that is already its final size
+ * (`CHART_HEIGHT`), so nothing moves when it arrives. The code is requested when the first chart
+ * renders, which is after the page's own content has: preloading it earlier (on mount) made it
+ * compete with that content for bandwidth and the main thread, and lowered the page's score.
  */
 
-export interface Series {
-  key: "a" | "b";
-  name: string;
-}
-
-export interface ChartDatum {
-  label: string;
-  a: number | null;
-  b: number | null;
-  /** Text drawn above the bar, e.g. "2.2% ▼". */
-  aText: string;
-  bText: string;
-}
-
-export interface ChartTableRow {
-  label: string;
-  cells: string[];
-}
+/** The drawing's height, reserved before it loads. Matches the chart's `h-64`. */
+const CHART_HEIGHT = "h-64";
 
 function Swatch({ hatched }: { hatched: boolean }) {
   return (
@@ -54,41 +36,72 @@ function Swatch({ hatched }: { hatched: boolean }) {
   );
 }
 
+const lazyCanvas = () => React.lazy(() => import("./comparison-chart-canvas"));
 /**
- * The value above a bar, on one line, with the "below the line" marker stacked above it. Recharts'
- * own label wraps to the bar's width, which pushed the marker down onto the reference line.
+ * One shared component, so a chart that remounts (a tab switch) finds the module already loaded and
+ * doesn't suspend again. A failed import is remembered by `React.lazy`, so a retry swaps in a new one.
  */
-function BarLabel({ x, y, width, value }: LabelProps) {
-  if (value === undefined || value === null || value === "") return null;
-  const [text, marker] = String(value).split(" ▼");
-  const center = Number(x) + Number(width) / 2;
+let Canvas = lazyCanvas();
+
+/**
+ * What stands in for the drawing while its code loads: the chart's own box, in frosted glass, with
+ * bars of different heights in the shimmer. One labelled `status` for a screen reader; the bars are
+ * decoration. Under reduced motion the shimmer stops (globals.css), and the slot never changes
+ * size, so the chart replaces it without moving anything.
+ */
+function ChartSkeleton({ title }: { title: string }) {
   return (
-    <text
-      textAnchor="middle"
-      fill="var(--foreground)"
-      fontSize={11}
-      // A halo in the surface colour keeps the value readable where it crosses the dashed line.
-      stroke="var(--popover)"
-      strokeWidth={4}
-      strokeLinejoin="round"
-      paintOrder="stroke"
-    >
-      {marker !== undefined && (
-        <tspan x={center} y={Number(y) - 18}>
-          ▼
-        </tspan>
+    <div
+      role="status"
+      aria-label={`Loading chart: ${title}`}
+      className={cn(
+        CHART_HEIGHT,
+        "flex w-full items-end gap-[4%] rounded-xl border border-(--glass-border) bg-[color-mix(in_srgb,var(--electric)_4%,transparent)] px-[6%] pt-10 pb-8"
       )}
-      <tspan x={center} y={Number(y) - 5}>
-        {text}
-      </tspan>
-    </text>
+    >
+      {[46, 72, 38, 88, 60, 52].map((height, i) => (
+        <Skeleton key={i} className="flex-1 rounded-b-none" style={{ height: `${height}%` }} />
+      ))}
+    </div>
   );
 }
 
-const axis = { fill: "var(--muted-foreground)", fontSize: 12 };
+/** If the drawing code can't be fetched, say so in the same box; the table below has the numbers. */
+class ChartBoundary extends React.Component<
+  { title: string; onRetry: () => void; children: React.ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
 
-/** Evenly spaced ticks from zero: quarters of the domain. */
-const ticks = (max: number) => [0, 1, 2, 3, 4].map((i) => Math.round((max * i * 100) / 4) / 100);
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div
+        role="alert"
+        className={cn(
+          CHART_HEIGHT,
+          "text-muted-foreground flex w-full flex-col items-center justify-center gap-2 rounded-xl border border-(--glass-border) px-4 text-center text-[13px]"
+        )}
+      >
+        <p>Couldn&apos;t load the chart. The table below has the same numbers.</p>
+        <button
+          type="button"
+          onClick={() => {
+            this.setState({ failed: false });
+            this.props.onRetry();
+          }}
+          className="text-link focus-visible:ring-ring min-h-11 rounded-sm px-2 font-medium hover:underline focus-visible:ring-2 focus-visible:outline-none"
+        >
+          Try again
+        </button>
+      </div>
+    );
+  }
+}
 
 export function ComparisonChart({
   title,
@@ -116,6 +129,11 @@ export function ComparisonChart({
   tableHeaders: string[];
   tableRows: ChartTableRow[];
 }) {
+  const [, setAttempt] = React.useState(0);
+  const retry = React.useCallback(() => {
+    Canvas = lazyCanvas();
+    setAttempt((n) => n + 1);
+  }, []);
   const id = React.useId();
   const hatch = `${id}-hatch`.replace(/:/g, "");
   return (
@@ -134,85 +152,20 @@ export function ComparisonChart({
           ))}
         </ul>
       )}
-      <div className="h-64 w-full">
-        <ResponsiveContainer
-          width="100%"
-          height="100%"
-          initialDimension={{ width: 520, height: 256 }}
-        >
-          <BarChart
-            data={data}
-            margin={{ top: 32, right: 8, bottom: 0, left: 0 }}
-            barGap={2}
-            barCategoryGap="24%"
-            title={title}
-          >
-            <defs>
-              <pattern
-                id={hatch}
-                width="6"
-                height="6"
-                patternUnits="userSpaceOnUse"
-                patternTransform="rotate(45)"
-              >
-                <rect width="6" height="6" fill="var(--fair-off)" fillOpacity="0.22" />
-                <rect width="3" height="6" fill="var(--fair-off)" />
-              </pattern>
-            </defs>
-            <CartesianGrid vertical={false} stroke="var(--border)" />
-            <XAxis dataKey="label" tick={axis} tickLine={false} stroke="var(--border-strong)" />
-            <YAxis
-              width={44}
-              domain={[0, domainMax]}
-              ticks={ticks(domainMax)}
-              tick={axis}
-              tickLine={false}
-              axisLine={false}
-              tickFormatter={formatTick}
+      <div className={cn(CHART_HEIGHT, "w-full")}>
+        <ChartBoundary title={title} onRetry={retry}>
+          <React.Suspense fallback={<ChartSkeleton title={title} />}>
+            <Canvas
+              title={title}
+              hatch={hatch}
+              data={data}
+              series={series}
+              domainMax={domainMax}
+              formatTick={formatTick}
+              thresholds={thresholds}
             />
-            <Tooltip
-              cursor={{ fill: "var(--secondary)", opacity: 0.6 }}
-              formatter={(value) => formatTick(Number(value))}
-              contentStyle={{
-                background: "var(--popover)",
-                border: "1px solid var(--border-strong)",
-                borderRadius: 8,
-                color: "var(--foreground)",
-                fontSize: 12.5,
-              }}
-              labelStyle={{ color: "var(--foreground)", fontWeight: 600 }}
-              itemStyle={{ color: "var(--foreground)" }}
-            />
-            {series.map((s) => (
-              <Bar
-                key={s.key}
-                dataKey={s.key}
-                name={s.name}
-                fill={s.key === "a" ? "var(--fair-on)" : `url(#${hatch})`}
-                stroke={s.key === "b" ? "var(--fair-off)" : undefined}
-                radius={[4, 4, 0, 0]}
-                maxBarSize={44}
-                isAnimationActive={false}
-              >
-                <LabelList dataKey={`${s.key}Text`} content={BarLabel} />
-              </Bar>
-            ))}
-            {thresholds?.map((threshold, index) => (
-              <ReferenceLine
-                key={`${threshold.label}-${threshold.value}`}
-                y={threshold.value}
-                stroke="var(--foreground)"
-                strokeDasharray="6 4"
-                label={{
-                  value: threshold.label,
-                  position: index === 0 ? "insideBottomRight" : "insideTopRight",
-                  fill: "var(--foreground)",
-                  fontSize: 11,
-                }}
-              />
-            ))}
-          </BarChart>
-        </ResponsiveContainer>
+          </React.Suspense>
+        </ChartBoundary>
       </div>
       <details className="mt-2">
         <summary className="text-link focus-visible:ring-ring w-fit cursor-pointer rounded-sm text-[13px] font-medium focus-visible:ring-2 focus-visible:outline-none">

@@ -318,9 +318,9 @@ export default function DevComponentsPage() {
                 <Badge variant="default">Default</Badge>
                 <Badge variant="secondary">Secondary</Badge>
                 <Badge variant="outline">Outline</Badge>
-                <Badge variant="success">Success / High Match</Badge>
+                <Badge variant="success">Success / Done</Badge>
                 <Badge variant="warning">Warning / Review</Badge>
-                <Badge variant="destructive">Destructive / Rejected</Badge>
+                <Badge variant="destructive">Destructive / Removed</Badge>
               </div>
             </div>
           </div>
@@ -347,14 +347,13 @@ export default function DevComponentsPage() {
             <Dialog open={modalOpen} onOpenChange={setModalOpen}>
               <DialogTrigger render={<Button className="gap-2" />}>
                 <Plus className="size-4" />
-                Open Candidate Screening Modal
+                Open example dialog
               </DialogTrigger>
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle>Evaluate Candidate Fit</DialogTitle>
+                  <DialogTitle>Example dialog</DialogTitle>
                   <DialogDescription>
-                    Configure matching criteria and trigger the vector embedding comparison against
-                    the selected job requisition.
+                    A dialog with a form control, a cancel and a confirm button.
                   </DialogDescription>
                 </DialogHeader>
 
@@ -364,12 +363,12 @@ export default function DevComponentsPage() {
                   </div>
                   <div>
                     <label className="text-foreground text-xs font-semibold">
-                      Minimum Match Threshold
+                      Example select
                     </label>
-                    <Select className="mt-1" defaultValue="80">
-                      <option value="70">70% (Broad Search)</option>
-                      <option value="80">80% (Recommended)</option>
-                      <option value="90">90% (Strict Keyword & Semantic)</option>
+                    <Select className="mt-1" defaultValue="b">
+                      <option value="a">Option A</option>
+                      <option value="b">Option B</option>
+                      <option value="c">Option C</option>
                     </Select>
                   </div>
                 </div>
@@ -381,10 +380,10 @@ export default function DevComponentsPage() {
                   <Button
                     onClick={() => {
                       setModalOpen(false);
-                      toast.success("Matching evaluation started for Candidate #001");
+                      toast.success("The example action was confirmed.");
                     }}
                   >
-                    Confirm & Run Evaluation
+                    Confirm
                   </Button>
                 </DialogFooter>
               </DialogContent>
@@ -499,7 +498,7 @@ export default function DevComponentsPage() {
                             {...field}
                           />
                         </FormControl>
-                        <FormDescription>For automated match notifications.</FormDescription>
+                        <FormDescription>Used only in this example.</FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}
@@ -585,11 +584,10 @@ export default function DevComponentsPage() {
                         </FormControl>
                         <div className="space-y-0.5">
                           <FormLabel className="cursor-pointer">
-                            Candidate GDPR/Privacy Screening Consent
+                            Candidate privacy consent
                           </FormLabel>
                           <FormDescription>
-                            Candidate has given explicit consent to process their CV data for
-                            semantic match scoring.
+                            Candidate has given explicit consent to process their CV data.
                           </FormDescription>
                         </div>
                       </div>
@@ -605,9 +603,9 @@ export default function DevComponentsPage() {
                   render={({ field }) => (
                     <FormItem className="border-border flex items-center justify-between rounded-lg border p-3">
                       <div className="space-y-0.5">
-                        <FormLabel className="cursor-pointer">High Priority Alert</FormLabel>
+                        <FormLabel className="cursor-pointer">Example switch</FormLabel>
                         <FormDescription>
-                          Send instant webhook notification if match score exceeds 90%.
+                          A switch with a description. Nothing is sent.
                         </FormDescription>
                       </div>
                       <FormControl>
@@ -744,15 +742,15 @@ export default function DevComponentsPage() {
             <ErrorState
               title={
                 errorSimulated
-                  ? "Failed to communicate with ATS scoring model"
-                  : "Database vector index sync interrupted"
+                  ? "Couldn't reach the service"
+                  : "Couldn't finish the request"
               }
               description={
                 errorSimulated
-                  ? "The machine learning scoring microservice timed out after 30 seconds."
-                  : "Connection to the PostgreSQL pgvector extension could not be established."
+                  ? "The service timed out after 30 seconds."
+                  : "The connection to the database could not be established."
               }
-              error="PostgresPgvectorError: Connection timeout at pgvector/session.py:84: ConnectionRefusedError(111, 'Connection refused')"
+              error="ConnectionRefusedError(111, 'Connection refused')"
               onRetry={() => {
                 toast.info("Retrying connection to backend service...");
               }}

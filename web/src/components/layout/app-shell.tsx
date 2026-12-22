@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
+import { AppFooter } from "@/components/layout/app-footer";
 import { AppHeader } from "@/components/layout/app-header";
+import { DemoDataBanner } from "@/components/layout/demo-data-banner";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { ToastProvider } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
@@ -135,6 +137,7 @@ export function AppShell({ children, className }: AppShellProps) {
         )}
 
         <div className="flex min-w-0 flex-1 flex-col">
+          <DemoDataBanner />
           <AppHeader onToggleSidebar={() => (nav === "open" ? closeNav() : openNav())} />
           <main
             id="app-main"
@@ -146,6 +149,7 @@ export function AppShell({ children, className }: AppShellProps) {
           >
             {children}
           </main>
+          <AppFooter />
         </div>
       </div>
     </ToastProvider>

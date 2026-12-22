@@ -28,7 +28,9 @@ One organization, **Larkfield Software**:
 - **Maya's decisions** on Daniel's two developer roles:
   - Senior Backend Engineer: the top 4 shortlisted, the first of them moved to Interview, and two low-ranked candidates rejected ("Required qualifications not met", with a note).
   - Frontend Developer: the top 3 shortlisted.
-- **The fairness report** published for the active scorer on 2026-12-01 (L-24), for Priya.
+- **The fairness report** published for the active scorer (L-24), for Priya.
+- **Dates spread over the last weeks.** Jobs were opened 5 to 7 weeks ago, candidates arrived over the last 4 weeks, and each application is dated at or after its job, so tables and cards don't all read today (`spread_dates` in `demo_data.py`, run after scoring; scores keep the time they were computed). Maya's decisions are dated when you run it.
+- **Every CV has its own phone number** (generator 1.0.1), so the duplicate check has nothing to flag: before, phone numbers repeated and about 4 in 10 candidates showed "Possible duplicate". A few names still match each other by name alone.
 
 It's safe to run again: everything is matched by name or email and reused, and decisions are only made on a job without any yet. At the end it prints a table of jobs, the names it shortlisted and rejected, and the logins.
 
@@ -92,7 +94,7 @@ The checkout is the commit that was last deployed, so the script matches the run
 
 - [ ] **Three separate browser sessions**, because each persona needs its own cookies: one normal window, one private window, and a second browser. Sign in as Maya, Daniel and Priya, one per session, and leave each on its starting page (below).
 - [ ] In Maya's session, open **Jobs > Senior Backend Engineer > Ranked candidates** and check that it lists candidates and not "Not scored yet".
-- [ ] In Priya's session, open `<API>/api/v1/fairness-reports/latest` in a tab and check that it returns JSON. `<API>` is `http://localhost:8000` on a laptop, and `https://<demo domain>` on the VM.
+- [ ] In Priya's session, open **Fairness** and check that it shows a report (the three impact ratios), not "No fairness report has been imported".
 - [ ] Zoom the browser to 125% and close notifications. Keep the fallback recording open in a tab.
 
 ## The script (10 minutes)
@@ -109,9 +111,9 @@ The checkout is the commit that was last deployed, so the script matches the run
 
 ### 0:00–0:45: Opening
 
-**Do:** show Maya's window on **Overview**.
+**Do:** start on the sign-in page of Maya's window (signed out), and point at the note under the form, then sign in and show **Overview**.
 
-**Say:** "Larkfield Software has five open roles and about 90 applicants for each. Reading every CV takes days. This tool parses the CVs, ranks the candidates for each job, and explains every score. One rule shapes the whole product: the system ranks and explains, and people decide. It never rejects or hides anyone by itself. We'll watch three people use it: Maya the recruiter, Daniel the hiring manager and Priya the admin. Every candidate here is synthetic."
+**Say:** "Larkfield Software has five open roles and about 90 applicants for each. Reading every CV takes days. This tool parses the CVs, ranks the candidates for each job, and explains every score. It is advisory decision support, and one rule shapes the whole product: the system ranks and explains, and people decide. It never rejects or hides anyone by itself, and the note under the sign-in form says so. We'll watch three people use it: Maya the recruiter, Daniel the hiring manager and Priya the admin. Every candidate here is synthetic."
 
 ### 0:45–4:45: Maya, the recruiter
 
@@ -143,10 +145,10 @@ The checkout is the commit that was last deployed, so the script matches the run
    **Say:** "Priya controls who has access and what each role can do. A hiring manager is read-only and sees shortlists only."
 2. **Do:** **Audit log**. Filter by Maya (the first filter, **Anyone**). Open the **Details** of the rejection from a few minutes ago. Point at **Export CSV**.
    **Say:** "Everything Maya just did is here: the correction, the stage moves, the rejection with its reason. Entries can't be edited or removed, and even exporting the log is recorded."
-3. **Do:** switch to the tab with `<API>/api/v1/fairness-reports/latest`. Point at `model_version`, then at the two runs, with redaction and without.
-   **Say:** "We test the scorer for bias before it ships. We built candidates with identical qualifications that differ only in name, pronouns and age signals, and we compare how often each group lands on a shortlist. With the personal details removed, as in production, every group gets the same share: an impact ratio of 1.00 against the four-fifths rule's 0.80. Without that redaction, women over 40 would get 74% of the shortlist places of men under 40. That's why the scorer never sees those details. The report names the exact model version it tested." (Numbers: [fairness-check.md](ml/fairness-check.md#result-on-hybrid-120-2026-12-01).)
-4. **Do:** in another tab, open `<API>/api/v1/candidates/<id>/export`. Take `<id>` from the address of any candidate profile (`/candidates/<id>`).
-   **Say:** "When a candidate asks what we hold on them, Priya exports it in one request: profile, CVs, applications, scores and decisions. Permanent deletion and retention are in the API too. Their screens are next on the backlog."
+3. **Do:** **Fairness**. Point at the notice ("Evidence on synthetic data, not proof of fairness") and at the model version in **Report details**, then at the three impact ratios of 1.00. Click **Redaction off (comparison only)** and point at the **Gender × age band** card, now 0.74 and below 0.80.
+   **Say:** "We test the scorer for bias before it ships. We built candidates with identical qualifications that differ only in name, pronouns and age signals, and we compare how often each group lands on a shortlist. With the personal details removed, as in production, every group gets the same share: an impact ratio of 1.00 against the four-fifths rule's 0.80. Without that redaction, women over 40 would get 74% of the shortlist places of men under 40. That's why the scorer never sees those details. The report names the exact model version it tested, and it is evidence on synthetic data, not proof about real people." (Numbers: [fairness-check.md](ml/fairness-check.md#result-on-hybrid-120-2026-12-01).)
+4. **Do:** **Data retention**. Point at **Delete overdue candidates automatically** being off. Then, in another tab, open `<API>/api/v1/candidates/<id>/export`, taking `<id>` from the address of any candidate profile (`/candidates/<id>`).
+   **Say:** "Candidates are kept for a set time, and automatic deletion is off, so the daily run only reports who is overdue. When a candidate asks what we hold on them, Priya exports it in one request: profile, CVs, applications, scores and decisions. Export and permanent deletion are API-only for now."
 
 ### 9:15–10:00: Close
 
@@ -156,10 +158,10 @@ The checkout is the commit that was last deployed, so the script matches the run
 
 **Switch to the fallback recording** whenever a step fails and can't be fixed in 30 seconds. Say "Let me show you the recorded run of this part", jump to that part, then return to the live demo at the next persona.
 
-- **Recording:** *add the link here once it is recorded (see below)*.
+- **Recording:** *add the link here once it is recorded.* The script for it is the [walkthrough video guide](walkthrough-video.md) (about 6½ minutes, one take per person).
 - **The ranked list says "Not scored yet":** the worker is still busy, or was restarted. Wait a minute and reload.
 - **Sign-in fails after a few tries:** sign-in backs off after repeated failures. Use a session you signed in before the demo.
-- **The fairness report says "No fairness report has been imported":** run `make demo-data` again (or `scripts/demo-data.sh --vm`). It imports the report and leaves everything else as it is.
+- **Fairness says "No fairness report has been imported":** run `make demo-data` again (or `scripts/demo-data.sh --vm`). It imports the report and leaves everything else as it is.
 - **A live correction or rejection went wrong:** carry on. It's synthetic data, and the audit log will show it honestly.
 
 ### Recording the fallback
@@ -179,6 +181,6 @@ For a clean slate on a laptop, `docker compose down -v` deletes **all** local da
 
 ## Limits
 
-- **No fairness screen yet.** The report is shown as JSON from the API, admin only.
-- **Candidate export, deletion and retention** have API endpoints but no buttons yet.
+- **Candidate export and permanent deletion** have API endpoints but no buttons yet. Retention has a screen (**Data retention**) but its automatic deletion is off in the demo.
+- **The pipeline board (F-31)** is not part of this script. If your build has it, the [video guide](walkthrough-video.md#2-maya-the-recruiter-030315) has an optional 20-second step for it.
 - **Synthetic data only.** The demo is public to whoever has the link, so never upload a real CV to it ([demo-deploy.md](demo-deploy.md#limits-and-follow-ups)).

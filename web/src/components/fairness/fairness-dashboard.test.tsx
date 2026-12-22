@@ -38,7 +38,11 @@ const list = (items = REPORTS) => ({
   response: { status: 200 },
 });
 
-beforeAll(() => {
+beforeAll(async () => {
+  // The charts load on demand (F-30). Fetch the drawing code up front, so the first test to draw a
+  // chart doesn't spend its 5 seconds on the cold import (a full run imports it while 70 other
+  // files do, hence the long allowance below).
+  await import("./comparison-chart-canvas");
   // jsdom has no layout, so Recharts needs a stand-in to measure with.
   vi.stubGlobal(
     "ResizeObserver",
@@ -48,7 +52,7 @@ beforeAll(() => {
       disconnect() {}
     }
   );
-});
+}, 60_000);
 beforeEach(() => {
   vi.clearAllMocks();
   url.search = "";

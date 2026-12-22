@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Briefcase } from "lucide-react";
 
+import { NotFoundState } from "@/components/common/not-found-state";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorState } from "@/components/common/error-state";
 import { buttonVariants } from "@/components/ui/button";
@@ -18,16 +19,11 @@ export function JobEdit({ id }: { id: string }) {
 
   if (state.phase === "error") {
     return state.notFound ? (
-      <EmptyState
+      <NotFoundState
         icon={Briefcase}
         title="Job not found"
-        headingLevel={1}
-        description="It may have been removed, or the link is wrong."
-        action={
-          <Link href="/jobs" className={buttonVariants({ variant: "outline" })}>
-            Back to jobs
-          </Link>
-        }
+        backHref="/jobs"
+        backLabel="Back to jobs"
       />
     ) : (
       <ErrorState

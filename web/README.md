@@ -18,6 +18,11 @@ npm run dev          # http://localhost:3000 (or the next free port)
 
 Restart `npm run dev` after changing it.
 
+The app shows a slim "Demo data" banner above the header (and on the sign-in page) whenever the data is
+synthetic: always with the mocks, and with a real API when `NEXT_PUBLIC_DEMO_DATA=true`. The demo
+deploy (`deploy/compose.yaml`) sets it, and so should anything else that serves the Larkfield
+organization from `make demo-data`. A real workspace leaves it off, and no banner is rendered.
+
 ### CV upload scenarios
 
 With the mocks on, what happens to an uploaded CV is chosen by its **file name**, so every state of the
@@ -125,6 +130,10 @@ npm run typecheck
 npm run format       # prettier --write
 ```
 
+## README screenshots and GIF (F-32)
+
+`npm run capture:media` signs in as the three demo personas against a freshly built demo organization and writes the README's screenshots and walkthrough GIF to `../docs/media/`. It needs a production build with `NEXT_PUBLIC_MOCK_API=false NEXT_PUBLIC_DEMO_DATA=true` served on port 3100, the `chromium` build of Playwright and `ffmpeg`. Steps, the checklist before committing a refresh, and what each file shows: [docs/media/README.md](../docs/media/README.md).
+
 ## Testing
 
 There are two layers:
@@ -221,6 +230,21 @@ own (`unique()` in `e2e/seeded/support/personas.ts`), a test that changes a sett
 the rejection test takes the best candidate that nobody has decided on yet. What they do not do, because
 the app has no screen for it yet: publish a draft job or apply a candidate to a job. The ranked list and
 rejection therefore use a seeded job.
+
+### Long lists: 10,000 candidates (F-30)
+
+`e2e/seeded/large-lists.spec.ts` checks that no list page fetches or renders a whole data set (request
+counts, page sizes, filter parameters, DOM size, long tasks). It needs the stack loaded with
+10,000 candidates and skips itself otherwise:
+
+```bash
+E2E_API_PORT=8010 scripts/e2e-stack.sh load     # from the repo root, after `up`; adds the fixture job
+E2E_API_URL=http://localhost:8010/api/v1 npx playwright test -c playwright.seeded.config.ts large-lists
+```
+
+`e2e/seeded/lazy-charts.spec.ts` holds back or fails the charts' script chunk to check the skeleton,
+the retry, reduced motion and layout shift; it runs with the rest of the seeded suite. How to take
+Lighthouse numbers, and what they were: [docs/frontend-performance.md](../docs/frontend-performance.md).
 
 ### Writing tests
 

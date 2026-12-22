@@ -110,11 +110,52 @@ All CSS transitions and animations are behind the `--motion-*` tokens, which `pr
 - **Chromium only.** Safari and Firefox focus and forced-colours behaviour is untested.
 - **Lighthouse best-practices on `/login` and `/register` is 93**, not an accessibility matter: the signed-out session check returns 401 (an expected "console error"), and a CSP "issue" is listed that was not investigated (likely from Lighthouse's own injected styles, not confirmed).
 
+## States and system pages (F-29)
+
+- **Loading.** A skeleton is decorative (`aria-hidden`). Each section that shows skeletons carries one `role="status"` with a label that says what is loading ("Loading candidates"); tables put it in a visually hidden line before the table. Before F-29 every block announced "Loading", which a screen reader read out a dozen times.
+- **Errors and empty states.** An error that appears without a navigation is announced (`role="alert"`); an empty state is a polite `status`. The crash page (`error.tsx`, `global-error.tsx`) is an `alert` and moves nothing, so focus stays where it was and "Try again" is the first control in the tab order.
+- **403, 404, session ended.** One `h1` each; the route announcer reads it on navigation. The session-ended page is a polite status (the person is already on a page that tells them what happened) and its action sends them back to the address they were on.
+- **Demo data banner.** An `aside` (landmark) named "Demo data". It is not a `role="note"`: axe's `region` rule flags content outside a landmark. Its badge text uses the foreground colour because the info tint was 4.49:1 on the dark popover.
+- **Phones.** `e2e/mobile-hiring-manager.spec.ts` measures the shortlist, the score explanation and the compare view at 320, 360 and 390px: nothing scrolls sideways, every control is at least 44×44px and no text is under 12px. `e2e/system-pages.spec.ts` does the same for the 403, 404 and session-ended pages.
+- **Reduced motion.** The new pages use the existing `animate-pop-in`, which finishes at once under `prefers-reduced-motion`; nothing in them loops.
+
+## Lazy loading (F-30)
+
+- **Charts.** The fairness charts' drawing code loads on demand. While it does, the chart's own box
+  (the same fixed height as the chart) holds one `role="status"` named "Loading chart: <title>";
+  the bars inside are `aria-hidden`. The title, legend and the "Show the data table" details are
+  there from the first paint, so the numbers are reachable by keyboard and screen reader before
+  the drawing exists. If the code can't be fetched the box becomes a `role="alert"` ("Couldn't load
+  the chart. The table below has the same numbers.") with a 44 px "Try again" button.
+- **Dialogs.** "Add candidate" and "Invite user" load on first open (`components/common/lazy-dialog.tsx`)
+  and warm up on pointer, focus or touch of the button. While the code arrives, a visually hidden
+  polite status says what is opening ("Opening the form to add a candidate"); then the dialog mounts
+  as before, with its focus trap, Escape and focus return from `ui/dialog`.
+- **Reduced motion.** The loading shimmer is static under `prefers-reduced-motion` and loops when
+  motion is allowed. Both are asserted in `e2e/seeded/lazy-charts.spec.ts`.
+- **Long lists.** Counts carry thousands separators in the visible text and the Pagination
+  `nav`; the polite "N candidates found" announcement is unchanged. See
+  [frontend-performance.md](frontend-performance.md).
+
+## The disclaimer (F-32)
+
+What a score is, said where people will read it, from one source (`lib/disclaimer-copy.ts`):
+
+- **Under the sign-in, registration and invitation forms** (`AdvisoryNotice`, inside `AuthCard`): "Advisory decision support", then one sentence: the system ranks and explains, a person decides, no score rejects, hides or contacts anyone. On a demo (`isDemoData`) a second line says the data is synthetic and asks for no real CV. It is plain text inside `main`: not a landmark (axe wants a complementary region at the top level, and this sits inside `main`), not an alert, no focus stop.
+- **In the footer of the public site** (`SiteFooter`), above the copyright line. It is the `contentinfo` landmark of that page.
+- **In the footer of the signed-in app** (`AppFooter`, in `AppShell`): one line, after `main`, never over content, so the pipeline board and tables are not covered. It is the page's `contentinfo` landmark.
+- Text is `text-muted-foreground` on the glass (`--glass`), or `text-mist` on Ink in the public footer: both measured by axe in the light and dark themes (`e2e/accessibility.spec.ts`). Nothing moves, so reduced motion needs nothing.
+- The copy says what the system does not do. `lib/disclaimer-copy.test.ts` pins that it says "advisory decision support" and that a person decides, and bans pass/fail and probability wording; `lib/advisory-copy.test.ts` checks every string in the app.
+
 ## When you add something
 
 - Use `border-control` for the edge of anything a person must find (fields, checkboxes, toggles), `border` or `border-strong` only to separate regions.
 - Use tokens for colour; do not use `dark:` for text that sits on a section with its own scope.
 - Give an icon-only control a name that contains its visible text, if it has any.
 - Page-replacing empty and error states: `headingLevel={1}`.
+- A page that can be missing or off limits uses `NotFoundState` or `AccessDenied` (`components/common`), not a one-off `EmptyState`, so it gets the same frame, `h1` and way back.
+- Skeletons get one labelled `role="status"` around them, never one each.
+- Anything loaded on demand keeps its place at its final size (no layout shift), says what is loading in one status, and has a visible way to retry (`role="alert"` plus a button) if the code can't be fetched.
+- A form dialog opened from a list page goes through `lazyDialog` (`components/common/lazy-dialog.tsx`) so its form library is not part of the page.
 - Add the new route to `WORKSPACE_PAGES` in `e2e/accessibility.spec.ts` (or `accessibility-live.spec.ts` if the mocks don't serve it).
 - A new dialog or drawer should use `ui/dialog` or `ui/sheet` (Base UI): focus trap, Escape and focus return come with them.

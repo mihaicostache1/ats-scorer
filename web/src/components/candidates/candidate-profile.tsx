@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Mail, MapPin, Phone, UserX } from "lucide-react";
 
 import { getCandidate } from "@/api";
-import { EmptyState } from "@/components/common/empty-state";
+import { NotFoundState } from "@/components/common/not-found-state";
 import { ErrorState } from "@/components/common/error-state";
 import { BackLink, PageHeader } from "@/components/layout/page-header";
 import { Badge, StatusDot } from "@/components/ui/badge";
@@ -107,16 +107,12 @@ export function CandidateProfile({ id }: { id: string }) {
 
   if (state.phase === "error") {
     return state.notFound ? (
-      <EmptyState
+      <NotFoundState
         icon={UserX}
         title="Candidate not found"
-        headingLevel={1}
         description="They may have been removed, or the link is wrong."
-        action={
-          <Link href="/candidates" className={buttonVariants({ variant: "outline" })}>
-            Back to candidates
-          </Link>
-        }
+        backHref="/candidates"
+        backLabel="Back to candidates"
       />
     ) : (
       <ErrorState

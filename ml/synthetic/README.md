@@ -128,6 +128,7 @@ python simulate_decisions.py             # in output/decisions/
 - `requirements.txt` pins exact versions on purpose. A different Faker version can produce different names for the same seed. Skills, jobs and dates do not depend on Faker.
 - Each CV has its own random stream, so CV number 17 is the same whether you generate 20 CVs or 200.
 - If you change the templates or logic in `generate.py`, bump `GENERATOR_VERSION`.
+- `1.0.1` gave every CV its own fictional phone number (up to 600 CVs), so the duplicate detector no longer flags 4 in 10 demo candidates. No other field changed.
 
 ## No real personal data
 

@@ -4,8 +4,10 @@ function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivElement>)
   return (
     <div
       className={cn("bg-secondary skeleton-shimmer rounded-md", className)}
-      role="status"
-      aria-label="Loading..."
+      // Decorative: the page or section that shows skeletons carries one role="status" with a
+      // label that says what is loading. A status on every block made a screen reader read out
+      // "Loading" a dozen times.
+      aria-hidden="true"
       {...props}
     />
   );

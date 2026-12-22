@@ -1,6 +1,6 @@
 import createClient, { type Middleware } from "openapi-fetch";
 import type { paths } from "@/api/generated/schema";
-import { env } from "@/env";
+import { publicEnv as env } from "@/lib/public-env";
 
 /**
  * Auth uses httpOnly cookies set by the API (B-5): the browser attaches them via

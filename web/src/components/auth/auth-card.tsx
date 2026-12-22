@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AlertCircle } from "lucide-react";
+import { AdvisoryNotice } from "@/components/common/advisory-notice";
 import { useSession } from "@/providers/session-provider";
 
 /** Only same-origin paths are allowed, so `?next=` cannot be used as an open redirect. */
@@ -46,6 +47,7 @@ export function AuthCard({
       </div>
       <div className="mt-8">{children}</div>
       <p className="text-muted-foreground border-border mt-8 border-t pt-6 text-sm">{footer}</p>
+      <AdvisoryNotice className="mt-8" />
     </div>
   );
 }

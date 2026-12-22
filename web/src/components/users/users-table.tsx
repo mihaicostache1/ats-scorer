@@ -54,6 +54,11 @@ export function UsersTable({
 
   return (
     <div className="overflow-x-auto" aria-busy={isLoading || isRefreshing}>
+      {isLoading && (
+        <p role="status" className="sr-only">
+          Loading users
+        </p>
+      )}
       <table
         className={cn("w-full text-left text-sm transition-opacity", isRefreshing && "opacity-60")}
       >

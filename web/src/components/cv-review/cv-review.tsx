@@ -26,6 +26,8 @@ import { CV_STATUS_BADGE, describeCvStatus, isReviewable } from "@/components/ca
 import { PossibleDuplicates } from "@/components/candidates/possible-duplicates";
 import type { CandidateResponse } from "@/components/candidates/use-candidates";
 import { unwrap, useResource } from "@/components/candidates/use-resource";
+import { AccessDenied } from "@/components/common/access-denied";
+import { NotFoundState } from "@/components/common/not-found-state";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorState } from "@/components/common/error-state";
 import { Badge, StatusDot } from "@/components/ui/badge";
@@ -61,16 +63,9 @@ export function CvReviewAccess({ children }: { children: React.ReactNode }) {
   if (can("cv-review:read")) return <>{children}</>;
 
   return (
-    <EmptyState
-      headingLevel={1}
-      icon={Lock}
+    <AccessDenied
       title="You don't have access to CV review"
-      description="Ask an admin to give your account access."
-      action={
-        <Link href="/jobs" className={buttonVariants({ variant: "outline" })}>
-          Back to jobs
-        </Link>
-      }
+      description="Your role doesn't include reviewing what the parser read from a CV."
     />
   );
 }
@@ -177,19 +172,12 @@ export function CvReview({ candidateId, cvId }: { candidateId: string; cvId: str
 
   if (state.phase === "error") {
     return state.notFound ? (
-      <EmptyState
-        headingLevel={1}
+      <NotFoundState
         icon={FileX}
         title="CV not found"
         description="The candidate or the CV may have been removed, or the link is wrong."
-        action={
-          <Link
-            href={`/candidates/${candidateId}`}
-            className={buttonVariants({ variant: "outline" })}
-          >
-            Back to candidate
-          </Link>
-        }
+        backHref={`/candidates/${candidateId}`}
+        backLabel="Back to candidate"
       />
     ) : (
       <ErrorState

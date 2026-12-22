@@ -3,9 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Briefcase, Info, Lock, Users } from "lucide-react";
+import { Briefcase, Info, Users } from "lucide-react";
 
 import { Can } from "@/components/auth/can";
+import { AccessDenied } from "@/components/common/access-denied";
+import { NotFoundState } from "@/components/common/not-found-state";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorState } from "@/components/common/error-state";
 import { Pagination } from "@/components/common/pagination";
@@ -666,28 +668,22 @@ export function RankedCandidates({ jobId }: { jobId: string }) {
     let body: React.ReactNode;
     if (state.status === 404) {
       body = (
-        <EmptyState
+        <NotFoundState
+          within="section"
           icon={Briefcase}
           title="Job not found"
-          description="It may have been removed, or the link is wrong."
-          action={
-            <Link href="/jobs" className={buttonVariants({ variant: "outline" })}>
-              Back to jobs
-            </Link>
-          }
+          backHref="/jobs"
+          backLabel="Back to jobs"
         />
       );
     } else if (state.status === 403) {
       body = (
-        <EmptyState
-          icon={Lock}
+        <AccessDenied
+          within="section"
           title="You can't see this list"
           description="Only recruiters and admins can see the ranked list of a job's candidates."
-          action={
-            <Link href={`/jobs/${jobId}`} className={buttonVariants({ variant: "outline" })}>
-              Back to job
-            </Link>
-          }
+          backHref={`/jobs/${jobId}`}
+          backLabel="Back to job"
         />
       );
     } else {

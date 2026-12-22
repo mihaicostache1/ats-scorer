@@ -15,7 +15,8 @@
     "test:e2e": "playwright test",
     "test:e2e:seeded": "playwright test -c playwright.seeded.config.ts",
     "test:a11y": "playwright test e2e/accessibility.spec.ts",
-    "test:a11y:live": "playwright test -c playwright.live.config.ts"
+    "test:a11y:live": "playwright test -c playwright.live.config.ts",
+    "capture:media": "node scripts/capture-media.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
