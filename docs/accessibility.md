@@ -110,11 +110,22 @@ All CSS transitions and animations are behind the `--motion-*` tokens, which `pr
 - **Chromium only.** Safari and Firefox focus and forced-colours behaviour is untested.
 - **Lighthouse best-practices on `/login` and `/register` is 93**, not an accessibility matter: the signed-out session check returns 401 (an expected "console error"), and a CSP "issue" is listed that was not investigated (likely from Lighthouse's own injected styles, not confirmed).
 
+## States and system pages (F-29)
+
+- **Loading.** A skeleton is decorative (`aria-hidden`). Each section that shows skeletons carries one `role="status"` with a label that says what is loading ("Loading candidates"); tables put it in a visually hidden line before the table. Before F-29 every block announced "Loading", which a screen reader read out a dozen times.
+- **Errors and empty states.** An error that appears without a navigation is announced (`role="alert"`); an empty state is a polite `status`. The crash page (`error.tsx`, `global-error.tsx`) is an `alert` and moves nothing, so focus stays where it was and "Try again" is the first control in the tab order.
+- **403, 404, session ended.** One `h1` each; the route announcer reads it on navigation. The session-ended page is a polite status (the person is already on a page that tells them what happened) and its action sends them back to the address they were on.
+- **Demo data banner.** An `aside` (landmark) named "Demo data". It is not a `role="note"`: axe's `region` rule flags content outside a landmark. Its badge text uses the foreground colour because the info tint was 4.49:1 on the dark popover.
+- **Phones.** `e2e/mobile-hiring-manager.spec.ts` measures the shortlist, the score explanation and the compare view at 320, 360 and 390px: nothing scrolls sideways, every control is at least 44×44px and no text is under 12px. `e2e/system-pages.spec.ts` does the same for the 403, 404 and session-ended pages.
+- **Reduced motion.** The new pages use the existing `animate-pop-in`, which finishes at once under `prefers-reduced-motion`; nothing in them loops.
+
 ## When you add something
 
 - Use `border-control` for the edge of anything a person must find (fields, checkboxes, toggles), `border` or `border-strong` only to separate regions.
 - Use tokens for colour; do not use `dark:` for text that sits on a section with its own scope.
 - Give an icon-only control a name that contains its visible text, if it has any.
 - Page-replacing empty and error states: `headingLevel={1}`.
+- A page that can be missing or off limits uses `NotFoundState` or `AccessDenied` (`components/common`), not a one-off `EmptyState`, so it gets the same frame, `h1` and way back.
+- Skeletons get one labelled `role="status"` around them, never one each.
 - Add the new route to `WORKSPACE_PAGES` in `e2e/accessibility.spec.ts` (or `accessibility-live.spec.ts` if the mocks don't serve it).
 - A new dialog or drawer should use `ui/dialog` or `ui/sheet` (Base UI): focus trap, Escape and focus return come with them.

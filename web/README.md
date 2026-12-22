@@ -18,6 +18,11 @@ npm run dev          # http://localhost:3000 (or the next free port)
 
 Restart `npm run dev` after changing it.
 
+The app shows a slim "Demo data" banner above the header (and on the sign-in page) whenever the data is
+synthetic: always with the mocks, and with a real API when `NEXT_PUBLIC_DEMO_DATA=true`. The demo
+deploy (`deploy/compose.yaml`) sets it, and so should anything else that serves the Larkfield
+organization from `make demo-data`. A real workspace leaves it off, and no banner is rendered.
+
 ### CV upload scenarios
 
 With the mocks on, what happens to an uploaded CV is chosen by its **file name**, so every state of the

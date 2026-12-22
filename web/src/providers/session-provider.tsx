@@ -23,6 +23,12 @@ export type AuthResult = { ok: true } | { ok: false; failure: ApiFailure };
 interface SessionContextValue {
   status: SessionState["status"];
   user: SessionUser | null;
+  /**
+   * True when a person who was signed in lost the session (the refresh cookie ran out, or an admin
+   * deactivated them), as opposed to arriving signed out. The app sends them to the "session
+   * expired" page instead of the plain sign-in page.
+   */
+  sessionEnded: boolean;
   signIn: (credentials: LoginRequest) => Promise<AuthResult>;
   signUp: (payload: RegisterRequest) => Promise<AuthResult>;
   signOut: () => Promise<void>;
@@ -38,6 +44,7 @@ const SessionContext = React.createContext<SessionContextValue | null>(null);
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [state, setState] = React.useState<SessionState>({ status: "loading", user: null });
+  const [sessionEnded, setSessionEnded] = React.useState(false);
 
   const loadUser = React.useCallback(async (): Promise<SessionUser | null> => {
     try {
@@ -60,6 +67,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       setState({ status: "unauthenticated", user: null });
       return { ok: false, failure: { message: "Could not load your profile.", fields: {} } };
     }
+    setSessionEnded(false);
     setState({ status: "authenticated", user });
     return { ok: true };
   }, [loadUser]);
@@ -78,9 +86,20 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     };
   }, [loadUser]);
 
+  // Whether a working session exists right now, for the listener below (which must not re-subscribe).
+  const wasAuthenticated = React.useRef(false);
+  React.useEffect(() => {
+    wasAuthenticated.current = state.status === "authenticated";
+  }, [state.status]);
+
   // The API client reports when a refresh failed and the session is really gone.
   React.useEffect(
-    () => onUnauthorized(() => setState({ status: "unauthenticated", user: null })),
+    () =>
+      onUnauthorized(() => {
+        // Only a session that was working has "ended"; before that the person is just signed out.
+        if (wasAuthenticated.current) setSessionEnded(true);
+        setState({ status: "unauthenticated", user: null });
+      }),
     []
   );
 
@@ -116,6 +135,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Even if the call fails the user asked to leave; drop the local session regardless.
     }
+    setSessionEnded(false);
     setState({ status: "unauthenticated", user: null });
     router.replace("/login");
   }, [router]);
@@ -124,12 +144,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     () => ({
       status: state.status,
       user: state.user,
+      sessionEnded,
       signIn,
       signUp,
       signOut,
       can: (action) => can(state.user?.role, action),
     }),
-    [state, signIn, signUp, signOut]
+    [state, sessionEnded, signIn, signUp, signOut]
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

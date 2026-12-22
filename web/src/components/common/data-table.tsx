@@ -136,6 +136,11 @@ export function DataTable<T>({
       {/* Table container */}
       <div className="surface overflow-hidden rounded-2xl">
         <div className="overflow-x-auto">
+          {isLoading && (
+            <p role="status" className="sr-only">
+              Loading rows
+            </p>
+          )}
           <table className="w-full text-left text-sm" role="table">
             <thead className="border-border/60 bg-foreground/[0.03] text-muted-foreground border-b font-medium">
               <tr>

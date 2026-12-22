@@ -36,6 +36,9 @@ export function AutomationPanel({
     >
       {policy.phase === "loading" && (
         <div className="space-y-3" aria-busy="true">
+          <p role="status" className="sr-only">
+            Loading the deletion policy
+          </p>
           <Skeleton className="h-5 w-2/5" />
           <Skeleton className="h-4 w-3/5" />
         </div>

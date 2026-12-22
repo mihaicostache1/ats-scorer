@@ -1,11 +1,8 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import { Lock } from "lucide-react";
 
-import { EmptyState } from "@/components/common/empty-state";
-import { buttonVariants } from "@/components/ui/button";
+import { AccessDenied } from "@/components/common/access-denied";
 import { useSession } from "@/providers/session-provider";
 
 /**
@@ -18,16 +15,9 @@ export function UserAccess({ children }: { children: React.ReactNode }) {
   if (can("user:manage")) return <>{children}</>;
 
   return (
-    <EmptyState
-      icon={Lock}
+    <AccessDenied
       title="You don't have access to user management"
-      headingLevel={1}
       description="Inviting people, changing roles and deactivating accounts is limited to admins."
-      action={
-        <Link href="/jobs" className={buttonVariants({ variant: "outline" })}>
-          Back to jobs
-        </Link>
-      }
     />
   );
 }

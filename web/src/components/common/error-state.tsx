@@ -39,7 +39,7 @@ export function ErrorState({
       )}
       {...props}
     >
-      <div className="bg-destructive-soft text-destructive mb-4 flex size-11 items-center justify-center rounded-lg">
+      <div className="bg-destructive-soft text-destructive mb-4 flex size-11 items-center justify-center rounded-xl">
         <AlertTriangle className="size-5" aria-hidden="true" />
       </div>
       <Heading className="text-foreground text-base font-semibold tracking-tight">{title}</Heading>
@@ -50,7 +50,8 @@ export function ErrorState({
           <button
             type="button"
             onClick={() => setShowDetails(!showDetails)}
-            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded text-xs underline underline-offset-4 focus-visible:ring-2 focus-visible:outline-none"
+            aria-expanded={showDetails}
+            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded px-1 py-2 text-xs underline underline-offset-4 focus-visible:ring-2 focus-visible:outline-none"
           >
             {showDetails ? "Hide technical details" : "Show technical details"}
           </button>
@@ -62,10 +63,10 @@ export function ErrorState({
         </div>
       )}
 
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-3 max-sm:[&>a]:min-h-11">
         {onRetry && (
-          <Button variant="outline" onClick={onRetry} className="gap-2">
-            <RotateCcw className="size-4" />
+          <Button variant="outline" onClick={onRetry} className="gap-2 max-sm:h-11">
+            <RotateCcw className="size-4" aria-hidden="true" />
             Try again
           </Button>
         )}

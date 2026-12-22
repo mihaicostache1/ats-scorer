@@ -127,7 +127,7 @@ function ScoreCell({ item }: { item: Compared }) {
       </p>
       <span
         className={cn(
-          "inline-block rounded-md border px-1.5 py-0.5 text-[11.5px] leading-tight font-medium",
+          "inline-block rounded-md border px-1.5 py-0.5 text-xs leading-tight font-medium",
           BAND_STYLE[item.band]
         )}
       >
@@ -176,7 +176,7 @@ function ComponentCell({ item, name }: { item: Compared; name: Component["name"]
           style={{ width: `${Math.max(0, Math.min(100, value))}%` }}
         />
       </div>
-      <p aria-hidden="true" className="text-muted-foreground text-[11px] tabular-nums">
+      <p aria-hidden="true" className="text-muted-foreground text-xs tabular-nums">
         weight {Math.round(component.weight * 100)}% · +{component.contribution.toFixed(1)} pts
       </p>
     </div>
@@ -190,7 +190,7 @@ function ComponentCell({ item, name }: { item: Compared; name: Component["name"]
 function ModelVersion({ value, shorten }: { value: string | null; shorten: boolean }) {
   if (value === null) return <span className={MUTED}>—</span>;
   const short = value.split("+")[0];
-  const text = "text-muted-foreground font-mono text-[11px] break-all";
+  const text = "text-muted-foreground font-mono text-xs break-all";
   if (!shorten || short === value) return <span className={text}>{value}</span>;
   return (
     <>
@@ -337,7 +337,7 @@ function Comparison({ jobId, ids }: { jobId: string; ids: string[] }) {
               label={
                 <>
                   <span className="text-foreground">{skill}</span>
-                  {tag && <span className="block text-[11px] font-normal">{tag}</span>}
+                  {tag && <span className="block text-xs font-normal">{tag}</span>}
                 </>
               }
               items={items}
