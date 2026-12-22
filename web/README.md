@@ -18,6 +18,11 @@ npm run dev          # http://localhost:3000 (or the next free port)
 
 Restart `npm run dev` after changing it.
 
+The app shows a slim "Demo data" banner above the header (and on the sign-in page) whenever the data is
+synthetic: always with the mocks, and with a real API when `NEXT_PUBLIC_DEMO_DATA=true`. The demo
+deploy (`deploy/compose.yaml`) sets it, and so should anything else that serves the Larkfield
+organization from `make demo-data`. A real workspace leaves it off, and no banner is rendered.
+
 ### CV upload scenarios
 
 With the mocks on, what happens to an uploaded CV is chosen by its **file name**, so every state of the
@@ -210,17 +215,33 @@ project (`ats-e2e`), so it doesn't touch the data of the dev one. `docker-compos
 differs: higher rate limits, the 0.5 review confidence the demo data needs, and the web origin the API
 accepts (`http://localhost:3100`). Against a stack with another password, set `E2E_PASSWORD`.
 
-| Spec                | Persona          | Covers                                                                                                                                                                                     |
-| ------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `recruiter.spec.ts` | Maya (recruiter) | creating, editing and closing a job; adding a candidate, uploading a PDF, reviewing and correcting what the parser read; the ranked list, and rejecting a candidate with a required reason |
-| `viewer.spec.ts`    | Daniel (viewer)  | the shortlist Maya made, and that no page he can reach has a control that writes (no stage dropdowns, edit, reject, upload, invite or admin links)                                         |
-| `admin.spec.ts`     | Priya (admin)    | inviting a colleague who joins and is then deactivated; the audit log exported as CSV; turning automatic deletion on and off behind its confirmation; the fairness dashboard               |
+| Spec                     | Persona                           | Covers                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `recruiter.spec.ts`      | Maya (recruiter)                  | creating, editing and closing a job; adding a candidate, uploading a PDF, reviewing and correcting what the parser read; the ranked list, and rejecting a candidate with a required reason                                                                                                                                                                   |
+| `viewer.spec.ts`         | Daniel (viewer)                   | the shortlist Maya made, and that no page he can reach has a control that writes (no stage dropdowns, edit, reject, upload, invite or admin links)                                                                                                                                                                                                           |
+| `pipeline-board.spec.ts` | Maya (recruiter), Daniel (viewer) | the pipeline board (F-31): moving a candidate by keyboard, by mouse and with the Move menu; Escape; dropping on Rejected (cancel snaps back and sends nothing, confirm is final); reduced motion; the viewer's read-only shortlist columns. Moves go back where they came from, except the rejection, which uses up one candidate of DevOps Engineer per run |
+| `admin.spec.ts`          | Priya (admin)                     | inviting a colleague who joins and is then deactivated; the audit log exported as CSV; turning automatic deletion on and off behind its confirmation; the fairness dashboard                                                                                                                                                                                 |
 
 The specs are independent and rerunnable on the same data: whatever a test creates has a name of its
 own (`unique()` in `e2e/seeded/support/personas.ts`), a test that changes a setting puts it back, and
 the rejection test takes the best candidate that nobody has decided on yet. What they do not do, because
 the app has no screen for it yet: publish a draft job or apply a candidate to a job. The ranked list and
 rejection therefore use a seeded job.
+
+### Long lists: 10,000 candidates (F-30)
+
+`e2e/seeded/large-lists.spec.ts` checks that no list page fetches or renders a whole data set (request
+counts, page sizes, filter parameters, DOM size, long tasks). It needs the stack loaded with
+10,000 candidates and skips itself otherwise:
+
+```bash
+E2E_API_PORT=8010 scripts/e2e-stack.sh load     # from the repo root, after `up`; adds the fixture job
+E2E_API_URL=http://localhost:8010/api/v1 npx playwright test -c playwright.seeded.config.ts large-lists
+```
+
+`e2e/seeded/lazy-charts.spec.ts` holds back or fails the charts' script chunk to check the skeleton,
+the retry, reduced motion and layout shift; it runs with the rest of the seeded suite. How to take
+Lighthouse numbers, and what they were: [docs/frontend-performance.md](../docs/frontend-performance.md).
 
 ### Writing tests
 

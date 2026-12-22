@@ -78,4 +78,11 @@ describe("Pagination", () => {
 
     expect(screen.queryByRole("navigation", { name: "Pagination" })).not.toBeInTheDocument();
   });
+
+  it("writes long lists with thousands separators (F-30)", () => {
+    renderPagination({ page: 900, totalItems: 10_300, totalPages: 1_030 });
+
+    expect(screen.getByText("Showing 8,991 – 9,000 of 10,300 jobs")).toBeInTheDocument();
+    expect(screen.getByText("Page 900 of 1,030")).toBeInTheDocument();
+  });
 });

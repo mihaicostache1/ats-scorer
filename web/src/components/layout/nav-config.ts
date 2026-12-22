@@ -31,8 +31,8 @@ export interface NavSection {
 
 /**
  * Primary navigation, organised around the recruiter's work. Only routes that exist are listed:
- * applications, a pipeline board and a review queue are planned (docs/scope.md) but have no pages
- * yet, so they are not shown. CV review lives inside a candidate, not in the navigation.
+ * applications and a review queue are planned (docs/scope.md) but have no pages yet, so they are
+ * not shown. The pipeline board (F-31) belongs to a job, so it is linked from the job's page. CV review lives inside a candidate, not in the navigation.
  */
 export const NAV_SECTIONS: NavSection[] = [
   {

@@ -110,11 +110,59 @@ All CSS transitions and animations are behind the `--motion-*` tokens, which `pr
 - **Chromium only.** Safari and Firefox focus and forced-colours behaviour is untested.
 - **Lighthouse best-practices on `/login` and `/register` is 93**, not an accessibility matter: the signed-out session check returns 401 (an expected "console error"), and a CSP "issue" is listed that was not investigated (likely from Lighthouse's own injected styles, not confirmed).
 
+## States and system pages (F-29)
+
+- **Loading.** A skeleton is decorative (`aria-hidden`). Each section that shows skeletons carries one `role="status"` with a label that says what is loading ("Loading candidates"); tables put it in a visually hidden line before the table. Before F-29 every block announced "Loading", which a screen reader read out a dozen times.
+- **Errors and empty states.** An error that appears without a navigation is announced (`role="alert"`); an empty state is a polite `status`. The crash page (`error.tsx`, `global-error.tsx`) is an `alert` and moves nothing, so focus stays where it was and "Try again" is the first control in the tab order.
+- **403, 404, session ended.** One `h1` each; the route announcer reads it on navigation. The session-ended page is a polite status (the person is already on a page that tells them what happened) and its action sends them back to the address they were on.
+- **Demo data banner.** An `aside` (landmark) named "Demo data". It is not a `role="note"`: axe's `region` rule flags content outside a landmark. Its badge text uses the foreground colour because the info tint was 4.49:1 on the dark popover.
+- **Phones.** `e2e/mobile-hiring-manager.spec.ts` measures the shortlist, the score explanation and the compare view at 320, 360 and 390px: nothing scrolls sideways, every control is at least 44×44px and no text is under 12px. `e2e/system-pages.spec.ts` does the same for the 403, 404 and session-ended pages.
+- **Reduced motion.** The new pages use the existing `animate-pop-in`, which finishes at once under `prefers-reduced-motion`; nothing in them loops.
+
+## Lazy loading (F-30)
+
+- **Charts.** The fairness charts' drawing code loads on demand. While it does, the chart's own box
+  (the same fixed height as the chart) holds one `role="status"` named "Loading chart: <title>";
+  the bars inside are `aria-hidden`. The title, legend and the "Show the data table" details are
+  there from the first paint, so the numbers are reachable by keyboard and screen reader before
+  the drawing exists. If the code can't be fetched the box becomes a `role="alert"` ("Couldn't load
+  the chart. The table below has the same numbers.") with a 44 px "Try again" button.
+- **Dialogs.** "Add candidate" and "Invite user" load on first open (`components/common/lazy-dialog.tsx`)
+  and warm up on pointer, focus or touch of the button. While the code arrives, a visually hidden
+  polite status says what is opening ("Opening the form to add a candidate"); then the dialog mounts
+  as before, with its focus trap, Escape and focus return from `ui/dialog`.
+- **Reduced motion.** The loading shimmer is static under `prefers-reduced-motion` and loops when
+  motion is allowed. Both are asserted in `e2e/seeded/lazy-charts.spec.ts`.
+- **Long lists.** Counts carry thousands separators in the visible text and the Pagination
+  `nav`; the polite "N candidates found" announcement is unchanged. See
+  [frontend-performance.md](frontend-performance.md).
+
+## Pipeline board (F-31)
+
+`/jobs/{id}/pipeline`: one column per stage, candidates as cards, built on dnd-kit. Moves go through the same hook and API as the stage select (F-16, B-20), so the rules are the same.
+
+- **Two ways to move a card, neither needing a pointer.** Every movable card has a drag handle (a button named "Drag {name}") and a "Move" menu (named "Move {name} to another stage") listing the other stages. The menu is the plain alternative; the handle also works from the keyboard: focus it, Space or Enter picks the card up, Left and Right move it one column, Space or Enter drops it, Escape cancels. The handle's description says so, and a line above the board repeats it.
+- **Announcements.** dnd-kit's live region names the candidate and the stage ("Picked up Alex Mercer, in Applied", "Alex Mercer is over Interview", "Dropped Alex Mercer on Interview", "Cancelled. Alex Mercer stays in Applied"), never "draggable item 3". dnd-kit reports "over the stage it started in" the moment a card is picked up, which replaced the pick-up message before it could be read, so that first echo is suppressed (`createBoardAnnouncements`). The result of the move comes from the polite status of `useStageMove` ("Moved Alex Mercer to Interview", or why it failed, also as a toast).
+- **Rejecting.** Dropping on Rejected, or choosing it in the menu, opens the rejection dialog (reason required, note optional; focus trap, Escape closes). The card waits in Rejected, dimmed and marked "Waiting for a reason", and nothing is sent. Cancel or Escape puts it back and sends nothing; confirming sends the move with the reason.
+- **Focus follows the card.** A card that changes column is a new element, so the browser drops focus; the board puts it back on the card's handle (or the card itself, in a final stage) once any dialog has finished closing.
+- **Final stages.** Hired and Rejected are final (B-20 answers 409 to any move out of them). Their cards show a lock and "Final stage", have no handle and no menu, and the column heading says "a final stage". There is no "confirm moving out of Rejected" step, because the move could only fail.
+- **Viewers.** No handles, menus, dialog or links to profiles, and only the shortlist stages (Shortlisted, Interview, Offer, Hired) from the shortlist endpoint, with a line saying so. The API refuses the writes and the full list anyway.
+- **Structure.** The columns sit in a region named "Pipeline board"; each column is a group named by its `h2`, with a list of its cards. A column that is loading is one labelled status; a column that failed is an alert with "Try again".
+- **Reduced motion.** The drop animation and the lift of the carried card are off (the `useReducedMotion` hook, because they are not CSS), nothing loops, and the drop-zone highlight is a ring and a tint, not movement.
+- **Phones.** Handle, Move and "Show more" are 44px high at the `sm` breakpoint and below; the board scrolls sideways inside its own region, never the page.
+
+Checked in `e2e/seeded/pipeline-board.spec.ts` (keyboard move, Escape, mouse drag, menu, rejection cancel and confirm, reduced motion, viewer) and by axe in both themes (`/jobs/{id}/pipeline` is in `WORKSPACE_PAGES`).
+
 ## When you add something
 
 - Use `border-control` for the edge of anything a person must find (fields, checkboxes, toggles), `border` or `border-strong` only to separate regions.
 - Use tokens for colour; do not use `dark:` for text that sits on a section with its own scope.
 - Give an icon-only control a name that contains its visible text, if it has any.
 - Page-replacing empty and error states: `headingLevel={1}`.
+- A page that can be missing or off limits uses `NotFoundState` or `AccessDenied` (`components/common`), not a one-off `EmptyState`, so it gets the same frame, `h1` and way back.
+- Skeletons get one labelled `role="status"` around them, never one each.
+- Anything loaded on demand keeps its place at its final size (no layout shift), says what is loading in one status, and has a visible way to retry (`role="alert"` plus a button) if the code can't be fetched.
+- Drag and drop always has a button alternative that does the same through the same code path, and announces in words, not ids.
+- A form dialog opened from a list page goes through `lazyDialog` (`components/common/lazy-dialog.tsx`) so its form library is not part of the page.
 - Add the new route to `WORKSPACE_PAGES` in `e2e/accessibility.spec.ts` (or `accessibility-live.spec.ts` if the mocks don't serve it).
 - A new dialog or drawer should use `ui/dialog` or `ui/sheet` (Base UI): focus trap, Escape and focus return come with them.

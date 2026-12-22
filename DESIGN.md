@@ -137,12 +137,15 @@ A rounded document tile holding three left-aligned lines: the structured fields 
 | Dialog | `ui/dialog.tsx` | Ink scrim with a light 4px blur, dense glass popup, 12px radius, scale 0.98 → 1. |
 | Menu | `ui/dropdown-menu.tsx` | `Item`, `RadioItem`, `Separator`, `Header`. |
 | Toast | `ui/toast.tsx` | Overlay surface with a 3px status bar on the left. |
-| Skeleton | `ui/skeleton.tsx` | Shimmer sweep; still under reduced motion. |
+| Skeleton | `ui/skeleton.tsx` | Shimmer sweep; still under reduced motion. Decorative (`aria-hidden`): the section that shows skeletons carries the one `role="status"` with a label saying what is loading. |
 | Progress | `ui/progress.tsx` | Determinate only (upload bytes). Backend processing uses the indeterminate bar (`animate-indeterminate`) because the API reports a state, not a percentage. |
 | PageHeader, SectionHeader, BackLink | `layout/page-header.tsx` | The one page-header pattern: back link, title, description, meta row, actions, tabs/toolbar slot. |
 | App shell | `layout/app-shell.tsx`, `app-sidebar.tsx`, `app-header.tsx`, `nav-config.ts` | Canvas with the ambient light; collapsible glass sidebar with a Cobalt active indicator, compact header with breadcrumbs, theme and account menu, skip link, modal mobile drawer with focus trap. |
+| Pipeline board | `pipeline/*.tsx` | Columns are `surface` glass, 17rem wide, with a hairline header (stage name, exact count, a lock on final stages). Cards are plain `bg-card/90` with a hairline border and no blur of their own (a blur per card would repaint on every scroll); the carried card is one `surface-overlay`, lifted with a scale of 1.02 that reduced motion removes. A column under a carried card takes `ring-electric/60` and a faint `bg-electric-soft` tint, with no movement. Loading is a column-sized skeleton with one labelled status. |
 | Tables | `jobs/jobs-table.tsx` (`TABLE` styles) | Shared header, row, cell and link styles; tabular dates; columns drop out by priority on smaller screens. |
-| Empty / Error states | `common/*.tsx` | Icon in a small square, one sentence, one action. Error state can reveal technical details. |
+| Empty / Error states | `common/*.tsx` | Icon in a small square on a glass hairline with a faint Cobalt tint, one sentence, one action (44px high on phones). Error state can reveal technical details and always offers a retry. |
+| System pages | `common/system-page.tsx`, `access-denied.tsx`, `not-found-state.tsx`, `route-error.tsx`, `auth/session-expired.tsx`, `app/global-error.tsx` | One glass frame with a 3px status bar (Cobalt, Amber for a session that ended, Red for a crash), an eyebrow `403 / NO ACCESS`, one `h1`, a sentence, and one primary action. 403 and 404 render inside the app shell, as a page or (`within="section"`) as an empty state inside a page. A session that ended goes to `/session-expired` and back to the same address, filters included. The root `not-found.tsx` and `global-error.tsx` keep the Ink look, since they sit outside the app. |
+| Demo data banner | `layout/demo-data-banner.tsx` | A slim glass strip above the header (an `aside` named "Demo data"): "Every candidate, CV and score here is synthetic." Shown when the mock API is on or `NEXT_PUBLIC_DEMO_DATA=true`; never rendered on a real workspace. Takes no focus and makes no sound. |
 | ScoreBreakdown, ScoreValue | `scoring/score-breakdown.tsx` | Explainable job match: overall score, component bars with weights, matched/missing skills, explanations, model version, "supports, does not decide" note. "Not computed" for null components. Server-renderable. |
 | Marketing | `marketing/*` | `SiteHeader`, `SiteFooter`, `ProductPreview`, `CvPaper`, `ExampleDataLabel`, synthetic `demo-data.ts`. |
 
@@ -156,6 +159,7 @@ Durations: `--motion-fast` 120ms (hover, press), `--motion-base` 200ms (menus, d
 
 - **Marketing:** staggered headline rise on load, delayed product entrance, scroll-driven section reveal (`.reveal`, CSS `animation-timeline: view()` only, so content is never hidden where it is unsupported).
 - **App:** page fade-in via `template.tsx`, staggered row entrance (24ms steps, capped at 10), menu/dialog scale-fade, toast slide.
+- Content that loads on demand (the fairness charts) is shown first as a glass skeleton of its final size: a `surface` box with a hairline border, a faint cobalt tint and a few `Skeleton` bars, one labelled `role="status"` around them. The chart replaces it in the same box, so nothing moves. Under reduced motion the shimmer is static.
 - Hover feedback is colour and, on interactive surfaces and primary actions, a soft Cobalt glow; never movement. No parallax, no scroll-jacking, no loops except loading feedback.
 - `prefers-reduced-motion: reduce` makes every animation and transition finish instantly; spinners and the indeterminate bar keep turning slowly because they are feedback.
 

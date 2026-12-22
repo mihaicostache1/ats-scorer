@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { LogoMark, Wordmark } from "@/components/brand/logo";
+import { DemoDataBanner } from "@/components/layout/demo-data-banner";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 
 /**
@@ -44,6 +45,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       </aside>
 
       <div className="relative flex min-h-screen flex-1 flex-col">
+        <DemoDataBanner />
         <header className="flex h-16 items-center justify-between px-6 sm:px-10">
           <Link
             href="/"

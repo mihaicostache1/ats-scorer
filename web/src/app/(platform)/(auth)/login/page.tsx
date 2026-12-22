@@ -2,10 +2,11 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Loader2 } from "lucide-react";
+import { Clock, Loader2 } from "lucide-react";
 
 import { AuthCard, FormError, useRedirectWhenAuthenticated } from "@/components/auth/auth-card";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,8 @@ type LoginValues = z.infer<typeof loginSchema>;
 export default function LoginPage() {
   const status = useRedirectWhenAuthenticated();
   const { signIn } = useSession();
+  // Sent here by the "session ended" page.
+  const sessionEnded = useSearchParams().get("reason") === "expired";
   const [formError, setFormError] = React.useState<string | null>(null);
 
   const form = useForm<LoginValues>({
@@ -61,6 +64,15 @@ export default function LoginPage() {
         </>
       }
     >
+      {sessionEnded && (
+        <p
+          role="status"
+          className="border-warning/30 bg-warning-soft text-foreground mb-4 flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm"
+        >
+          <Clock className="text-warning mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <span>Your session ended. Sign in again and you&apos;ll go back to where you were.</span>
+        </p>
+      )}
       <Form {...form}>
         <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>
           <FormField

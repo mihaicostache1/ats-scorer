@@ -102,10 +102,10 @@ function AccountMenu() {
   if (!user) return null;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="hover:bg-secondary focus-visible:ring-ring aria-expanded:bg-secondary flex h-8 items-center gap-2 rounded-md pr-2 pl-1 transition-colors focus-visible:ring-2 focus-visible:outline-none">
+      <DropdownMenuTrigger className="hover:bg-secondary focus-visible:ring-ring aria-expanded:bg-secondary flex h-8 items-center gap-2 rounded-md pr-2 pl-1 transition-colors focus-visible:ring-2 focus-visible:outline-none max-lg:h-11 max-lg:min-w-11 max-lg:justify-center max-lg:pl-2">
         <span
           aria-hidden="true"
-          className="bg-ink-950 text-canvas dark:bg-ink-700 flex size-6 items-center justify-center rounded-[5px] text-[10.5px] font-semibold"
+          className="bg-ink-950 text-canvas dark:bg-ink-700 flex size-6 items-center justify-center rounded-[5px] text-xs font-semibold"
         >
           {getInitials(user.full_name)}
         </span>
@@ -145,7 +145,7 @@ export function AppHeader({ onToggleSidebar }: { onToggleSidebar?: () => void })
               variant="ghost"
               size="icon-sm"
               onClick={onToggleSidebar}
-              className="-ml-1.5 lg:hidden"
+              className="-ml-1.5 size-11 lg:hidden"
               aria-label="Open navigation"
             >
               <Menu className="size-[18px]" />
@@ -154,7 +154,7 @@ export function AppHeader({ onToggleSidebar }: { onToggleSidebar?: () => void })
           <Breadcrumbs />
         </div>
         <div className="flex items-center gap-1">
-          <ThemeToggle />
+          <ThemeToggle className="max-lg:size-11" />
           <AccountMenu />
         </div>
       </div>

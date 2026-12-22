@@ -119,6 +119,7 @@ The demo users' password is not `DevOnly123!`. `seed.py` and `seed_applications.
 
 Result on 2026-12-04: 100 candidates, 500 applications, all 500 current scores with the embedding component and one `model_version` (`hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952`). Nothing is left unscored or in manual review.
 
+- **Demo data banner (F-29).** The web image is built with `NEXT_PUBLIC_DEMO_DATA=true` (`deploy/compose.yaml`), so every page carries a slim "Demo data" strip saying the data is synthetic. It is a build argument, like the API URL: a different organization needs a rebuild without it. The mock API always shows the strip.
 - **Upload limit.** It takes about 6 minutes, mostly waiting out the per-user upload limit (15 per minute). The seed script now waits when the API answers 429.
 - **Confidence threshold.** The demo sets `CV_REVIEW_CONFIDENCE_THRESHOLD=0.5`, because at the default 0.75 every synthetic CV needs review ([.env.example](../.env.example)). This is for synthetic demo CVs only.
 

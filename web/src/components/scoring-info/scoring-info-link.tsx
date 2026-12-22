@@ -24,7 +24,12 @@ export function ScoringInfoLink({
       title={compact ? "How scoring works" : undefined}
       className={cn(
         "text-link focus-visible:ring-ring inline-flex items-center gap-1 rounded-sm text-[13px] font-medium hover:underline focus-visible:ring-2 focus-visible:outline-none",
-        compact && "text-muted-foreground hover:text-foreground size-5 justify-center",
+        compact &&
+          // A 20px icon; on phones a 44px target whose extra size is pulled back with a negative margin,
+          // so the row it sits in keeps its height.
+          "text-muted-foreground hover:text-foreground size-5 justify-center max-sm:-m-3 max-sm:size-11",
+        // The text link: a 44px row on phones.
+        !compact && "max-sm:min-h-11",
         className
       )}
     >
