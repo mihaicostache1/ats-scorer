@@ -21,9 +21,23 @@ from app.models.job import Job
 from app.models.organization import Organization
 from app.models.pipeline_stage import PipelineStage
 from app.models.user import User
+from app.services.deletion_ledger import mark_initialized, read_ledger
 from app.services.job_queue import QueueUnavailableError, get_job_queue
 from app.services.pipeline_service import seed_default_stages
 from app.services.storage import LocalDiskStorage, get_storage
+
+
+@pytest.fixture(autouse=True)
+def isolate_deletion_ledger(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "DELETION_LEDGER_DIR", str(tmp_path / "ledger"))
+
+
+@pytest.fixture
+def deleted_ids(isolate_deletion_ledger: None) -> Callable[[], set[uuid.UUID]]:
+    directory = Path(settings.DELETION_LEDGER_DIR)
+    directory.mkdir()
+    mark_initialized(directory)
+    return lambda: read_ledger(directory)
 
 
 @pytest.fixture(autouse=True)
