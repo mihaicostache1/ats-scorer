@@ -28,18 +28,23 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "border-border animate-pop-in flex min-h-[260px] flex-col items-center justify-center rounded-xl border border-dashed p-8 text-center",
+        // A quiet glass well, not a second blurred surface: it is often placed inside a card.
+        "animate-pop-in flex min-h-[260px] flex-col items-center justify-center rounded-xl border border-(--glass-border) bg-[color-mix(in_srgb,var(--electric)_4%,transparent)] p-8 text-center",
         className
       )}
       role="status"
       {...props}
     >
-      <div className="border-border bg-background-secondary text-muted-foreground mb-4 flex size-11 items-center justify-center rounded-lg border">
+      <div className="bg-electric-soft text-electric mb-4 flex size-11 items-center justify-center rounded-xl">
         <Icon className="size-5" aria-hidden="true" />
       </div>
       <Heading className="text-foreground text-headline">{title}</Heading>
       <p className="text-muted-foreground mt-1 max-w-sm text-sm leading-relaxed">{description}</p>
-      {action && <div className="mt-6 flex items-center gap-3">{action}</div>}
+      {action && (
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-3 max-sm:[&>a]:min-h-11 max-sm:[&>button]:min-h-11">
+          {action}
+        </div>
+      )}
     </div>
   );
 }

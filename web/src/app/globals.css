@@ -678,7 +678,8 @@
 
 @utility text-eyebrow-sm {
   font-family: var(--font-mono);
-  font-size: 0.6875rem;
+  /* 12px, the smallest text on a phone (F-29); it differs from text-eyebrow by tracking only. */
+  font-size: 0.75rem;
   line-height: 1.2;
   font-weight: 500;
   letter-spacing: 0.07em;

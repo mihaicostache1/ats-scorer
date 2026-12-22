@@ -53,6 +53,11 @@ export function CandidatesTable({
 }) {
   return (
     <div className="overflow-x-auto" aria-busy={isLoading || isRefreshing}>
+      {isLoading && (
+        <p role="status" className="sr-only">
+          Loading candidates
+        </p>
+      )}
       <table className={cn(TABLE.table, "transition-opacity", isRefreshing && "opacity-60")}>
         <caption className="sr-only">Candidates</caption>
         <thead className={TABLE.head}>

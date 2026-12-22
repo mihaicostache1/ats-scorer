@@ -20,7 +20,7 @@ const ALEX = "f47ac10b-58cc-4372-a567-0e02b2c3d479";
 const CV = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 const APPLICATIONS = "b892a1c3-4d5e-6f7a-8b9c-0d1e2f3a4b5c,b892a1c3-4d5e-6f7a-8b9c-0d1e2f3a4b5d";
 
-const PUBLIC_PAGES = ["/", "/login", "/register"];
+const PUBLIC_PAGES = ["/", "/login", "/register", "/session-expired"];
 const WORKSPACE_PAGES = [
   "/overview",
   "/jobs",
