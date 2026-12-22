@@ -88,7 +88,8 @@ WHERE NOT EXISTS (
 """
 
 _AUDIT = """
-INSERT INTO audit_events (id, org_id, user_id, action, target_entity, target_id, details, created_at)
+INSERT INTO audit_events (id, org_id, user_id, action, target_entity, target_id, details,
+                          created_at)
 SELECT gen_random_uuid(), :org_id,
        (SELECT id FROM users WHERE org_id = :org_id ORDER BY email LIMIT 1 OFFSET n % 3),
        (ARRAY['login', 'create_candidate', 'create_application', 'move_application_stage',
