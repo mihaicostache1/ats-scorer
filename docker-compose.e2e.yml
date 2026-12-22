@@ -1,0 +1,43 @@
+# The back end for the seeded end-to-end tests (F-28). An override of docker-compose.yml: it runs
+# next to a dev stack without touching it, and is what the `web e2e (seeded)` CI job uses.
+#
+#   scripts/e2e-stack.sh up      start the stack and build the demo data (L-32)
+#   scripts/e2e-stack.sh down    stop it and delete its data
+#
+# What it changes from docker-compose.yml:
+#   - No fixed container names, and Postgres and Redis are not published, so a second stack (or a
+#     dev stack) can run at the same time. Volumes are named per project, so the data is separate.
+#   - The API is published on E2E_API_PORT (8000 by default) and accepts the test web server's
+#     origin (E2E_WEB_PORT, 3100 by default).
+#   - The worker keeps CVs that parse at 0.5 confidence or better, so the synthetic CVs are ranked
+#     (docs/demo-script.md, Setup). The default 0.75 sends every one of them to manual review.
+#   - The rate limits are far above what a test run needs: every persona signs in once, and the
+#     recruiter flow uploads a handful of CVs.
+#
+# `web` is left out on purpose: the tests build and serve the web app themselves, against this API.
+services:
+  postgres:
+    container_name: !reset null
+    ports: !reset []
+  redis:
+    container_name: !reset null
+    ports: !reset []
+  api:
+    container_name: !reset null
+    ports: !override
+      - "127.0.0.1:${E2E_API_PORT:-8000}:8000"
+    environment:
+      - CV_REVIEW_CONFIDENCE_THRESHOLD=0.5
+      - 'CORS_ORIGINS=["http://localhost:${E2E_WEB_PORT:-3100}","http://127.0.0.1:${E2E_WEB_PORT:-3100}"]'
+      - LOGIN_RATE_LIMIT=1000/minute
+      - LOGIN_USER_RATE_LIMIT=1000/minute
+      - UPLOAD_IP_RATE_LIMIT=1000/minute
+      - UPLOAD_USER_RATE_LIMIT=1000/minute
+      - EXPORT_IP_RATE_LIMIT=1000/minute
+      - EXPORT_USER_RATE_LIMIT=1000/minute
+      - DELETE_IP_RATE_LIMIT=1000/minute
+      - DELETE_USER_RATE_LIMIT=1000/minute
+  worker:
+    container_name: !reset null
+    environment:
+      - CV_REVIEW_CONFIDENCE_THRESHOLD=0.5
