@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { AppFooter } from "@/components/layout/app-footer";
 import { AppHeader } from "@/components/layout/app-header";
 import { DemoDataBanner } from "@/components/layout/demo-data-banner";
 import { AppSidebar } from "@/components/layout/app-sidebar";
@@ -148,6 +149,7 @@ export function AppShell({ children, className }: AppShellProps) {
           >
             {children}
           </main>
+          <AppFooter />
         </div>
       </div>
     </ToastProvider>

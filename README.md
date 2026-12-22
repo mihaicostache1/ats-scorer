@@ -6,6 +6,10 @@ An applicant tracking system (ATS) where a hiring team posts jobs, uploads candi
 
 This is a student project. It runs on **synthetic data only**. It is not ready for real candidates: see [known limitations](docs/known-limitations.md).
 
+![A 20-second walkthrough: Maya signs in, opens the ranked candidates for a job, asks why a candidate scored as they did, and reviews the parsed CV beside the PDF.](docs/media/walkthrough.gif)
+
+*The GIF is silent and about 20 seconds. The [10-minute demo](docs/demo-script.md) covers all three people.*
+
 ## Why
 
 A recruiter with 100 applications per job reads CVs for days, and the tools that rank them rarely say why. Opaque ranking is also where discrimination hides. This project tries to show that a ranking can be:
@@ -16,6 +20,23 @@ A recruiter with 100 applications per job reads CVs for days, and the tools that
 - **Self-contained.** No LLM and no outside AI service. The embedding model runs in our own worker.
 
 The reasoning behind these choices is in the [decision log](docs/decisions.md).
+
+## Screenshots
+
+Larkfield Software, the synthetic demo company. Every candidate, CV and score is made up. The score is **advisory decision support**: it ranks and explains, and a person decides.
+
+| | |
+|---|---|
+| ![The sign-in page, with the advisory decision support note under the form](docs/media/screenshots/01-sign-in.png) | ![Maya's overview: open roles and recently added candidates](docs/media/screenshots/02-overview.png) |
+| **Sign in.** The note under the form says what the system is and is not. | **Overview.** Open roles and new candidates, dated over the last weeks. |
+| ![Ranked candidates for the Senior Backend Engineer role, with the advisory note and stage counts](docs/media/screenshots/03-ranked-candidates.png) | ![The score explanation: what each part added, matched skills and the model version](docs/media/screenshots/04-score-explanation.png) |
+| **Ranked candidates.** A band and an order for one job, never a verdict. | **Why this score.** Five named parts, matched and missing skills, the model version. |
+| ![The parsed CV review: the PDF on the left, the parsed fields on the right](docs/media/screenshots/05-cv-review.png) | ![Two shortlisted candidates compared side by side by the hiring manager](docs/media/screenshots/07-compare.png) |
+| **CV review.** The recruiter checks the parse against the PDF and corrects it. | **Compare.** The hiring manager reads shortlisted candidates side by side, read-only. |
+| ![The audit log filtered to stage changes made by the recruiter](docs/media/screenshots/08-audit-log.png) | ![The synthetic fairness report: impact ratios for gender, age band and both together](docs/media/screenshots/09-fairness.png) |
+| **Audit log.** Who moved whom, and when. Entries can't be edited or removed. | **Fairness.** Shortlist rates by group on synthetic candidates. Evidence, not proof. |
+
+How these were captured, and how to refresh them: [docs/media/README.md](docs/media/README.md). The video walkthrough: [docs/walkthrough-video.md](docs/walkthrough-video.md).
 
 ## How it works
 
@@ -125,7 +146,7 @@ Sign in with `admin@demo.com`, `recruiter@demo.com` or `viewer@demo.com`, passwo
 
 The **10-minute demo** follows three people at a fictional 60-person company, Larkfield Software, through the whole product: Maya ranks and decides, Daniel reads a shortlist, Priya audits the process and checks fairness. The step-by-step script, with what to click and what to say, is [docs/demo-script.md](docs/demo-script.md). Run Quick start first.
 
-For team rehearsals, follow the [demo bug bash runbook](docs/demo-bug-bash.md).
+To record it, follow the [walkthrough video guide](docs/walkthrough-video.md). For team rehearsals, follow the [demo bug bash runbook](docs/demo-bug-bash.md).
 
 A hosted version runs on one VM and redeploys from `main` ([docs/demo-deploy.md](docs/demo-deploy.md)). It is shared by link and holds synthetic data only. Never upload a real CV to it.
 

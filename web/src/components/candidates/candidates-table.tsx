@@ -120,7 +120,7 @@ export function CandidatesTable({
                       {status.label}
                     </Badge>
                   </td>
-                  <td className={cn(TABLE.td, "hidden max-w-56 xl:table-cell")}>
+                  <td className={cn(TABLE.td, "hidden max-w-56 min-w-40 xl:table-cell")}>
                     {parsed?.headline ? (
                       <span className="text-foreground/90 line-clamp-1">{parsed.headline}</span>
                     ) : (

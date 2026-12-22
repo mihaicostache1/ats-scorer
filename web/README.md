@@ -130,6 +130,10 @@ npm run typecheck
 npm run format       # prettier --write
 ```
 
+## README screenshots and GIF (F-32)
+
+`npm run capture:media` signs in as the three demo personas against a freshly built demo organization and writes the README's screenshots and walkthrough GIF to `../docs/media/`. It needs a production build with `NEXT_PUBLIC_MOCK_API=false NEXT_PUBLIC_DEMO_DATA=true` served on port 3100, the `chromium` build of Playwright and `ffmpeg`. Steps, the checklist before committing a refresh, and what each file shows: [docs/media/README.md](../docs/media/README.md).
+
 ## Testing
 
 There are two layers:

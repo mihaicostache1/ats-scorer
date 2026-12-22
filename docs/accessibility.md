@@ -137,6 +137,16 @@ All CSS transitions and animations are behind the `--motion-*` tokens, which `pr
   `nav`; the polite "N candidates found" announcement is unchanged. See
   [frontend-performance.md](frontend-performance.md).
 
+## The disclaimer (F-32)
+
+What a score is, said where people will read it, from one source (`lib/disclaimer-copy.ts`):
+
+- **Under the sign-in, registration and invitation forms** (`AdvisoryNotice`, inside `AuthCard`): "Advisory decision support", then one sentence: the system ranks and explains, a person decides, no score rejects, hides or contacts anyone. On a demo (`isDemoData`) a second line says the data is synthetic and asks for no real CV. It is plain text inside `main`: not a landmark (axe wants a complementary region at the top level, and this sits inside `main`), not an alert, no focus stop.
+- **In the footer of the public site** (`SiteFooter`), above the copyright line. It is the `contentinfo` landmark of that page.
+- **In the footer of the signed-in app** (`AppFooter`, in `AppShell`): one line, after `main`, never over content, so the pipeline board and tables are not covered. It is the page's `contentinfo` landmark.
+- Text is `text-muted-foreground` on the glass (`--glass`), or `text-mist` on Ink in the public footer: both measured by axe in the light and dark themes (`e2e/accessibility.spec.ts`). Nothing moves, so reduced motion needs nothing.
+- The copy says what the system does not do. `lib/disclaimer-copy.test.ts` pins that it says "advisory decision support" and that a person decides, and bans pass/fail and probability wording; `lib/advisory-copy.test.ts` checks every string in the app.
+
 ## When you add something
 
 - Use `border-control` for the edge of anything a person must find (fields, checkboxes, toggles), `border` or `border-strong` only to separate regions.

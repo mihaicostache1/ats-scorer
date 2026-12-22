@@ -57,7 +57,10 @@ then restart the worker (docker compose up -d worker) and run this again."
 
 echo "== Synthetic data: 300 CVs, 20 jobs (seed 42)"
 data="ml/synthetic/output/demo"
-if ! grep -q '"cvs": 300' "$data/manifest.json" 2>/dev/null; then
+# Regenerate data made by an older generator too: before 1.0.1 several CVs shared a phone number,
+# which made a third of the candidates show "Possible duplicate".
+if ! grep -q '"cvs": 300' "$data/manifest.json" 2>/dev/null ||
+  ! grep -q '"generator_version": "1.0.1"' "$data/manifest.json"; then
   docker run --rm -v "$repo/ml/synthetic:/work" -w /work python:3.11-slim sh -c \
     "pip install --quiet --root-user-action=ignore -r requirements.txt \
      && python generate.py --seed 42 --cvs 300 --jobs 20 --out output/demo"

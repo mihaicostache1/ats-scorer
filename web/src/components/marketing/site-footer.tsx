@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { Wordmark } from "@/components/brand/logo";
+import { isDemoData } from "@/lib/demo-data";
+import { ADVISORY_STATEMENT, ADVISORY_TITLE, DEMO_STATEMENT } from "@/lib/disclaimer-copy";
+import { publicEnv as env } from "@/lib/public-env";
 
 const REPO = "https://github.com/mihaicostache1/ats-scorer";
 
@@ -34,6 +37,7 @@ const COLUMNS: { title: string; links: { href: string; label: string; external?:
 ];
 
 export function SiteFooter() {
+  const demo = isDemoData(env);
   return (
     <footer className="border-ink-800 bg-ink-950 border-t">
       <div className="mx-auto grid max-w-[1360px] gap-12 px-6 py-16 sm:px-10 lg:grid-cols-12 lg:px-16">
@@ -77,6 +81,15 @@ export function SiteFooter() {
         </div>
       </div>
       <div className="border-ink-800 border-t">
+        <div className="mx-auto max-w-[1360px] px-6 pt-6 sm:px-10 lg:px-16">
+          <p className="text-mist max-w-3xl text-[13px] leading-relaxed">
+            <strong className="text-canvas font-medium">{ADVISORY_TITLE}.</strong>{" "}
+            {ADVISORY_STATEMENT}
+          </p>
+          {demo && (
+            <p className="text-mist mt-2 max-w-3xl text-[13px] leading-relaxed">{DEMO_STATEMENT}</p>
+          )}
+        </div>
         <div className="text-steel mx-auto flex max-w-[1360px] flex-col justify-between gap-2 px-6 py-6 font-mono text-[11.5px] sm:flex-row sm:px-10 lg:px-16">
           <p>© {new Date().getFullYear()} ATS Scorer</p>
           <p>Examples on this site use invented data.</p>

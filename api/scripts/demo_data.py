@@ -8,7 +8,9 @@
 2. The fairness report the ML lead published for the active scorer (L-24), imported for Priya.
 3. As Maya, through the API: five open jobs, 300 synthetic candidates with their PDF CVs, and
    their applications. The worker extracts, parses, embeds and scores them like any upload.
-4. As Maya: a few decisions on two jobs (shortlist, interview, two rejections with a reason),
+4. The jobs, candidates and applications are dated over the last weeks, not all today, so tables
+   and cards read like a hiring process that has been running (spread_dates).
+5. As Maya: a few decisions on two jobs (shortlist, interview, two rejections with a reason),
    so Daniel has a shortlist and the audit log has decisions in it.
 
 Safe to run again: the organization, users, jobs, candidates and applications are matched by
@@ -17,6 +19,7 @@ slug, email or title and reused, and decisions are only made on a job nobody has
 
 import argparse
 import asyncio
+import datetime as dt
 import json
 import pathlib
 import random
@@ -26,10 +29,14 @@ import uuid
 from typing import Any
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.core.security import hash_password
 from app.db.session import SessionLocal
+from app.models.application import Application
+from app.models.candidate import Candidate
+from app.models.cv_document import CvDocument
+from app.models.job import Job
 from app.models.organization import Organization
 from app.models.user import User
 from app.services.pipeline_service import seed_default_stages
@@ -80,6 +87,12 @@ DECISIONS = {
 }
 REJECTION_REASON = "required_qualifications"
 REJECTION_NOTE = "Most of the required skills are missing from the CV."
+
+# How far back the demo is dated. Jobs were opened 5 to 7 weeks ago, candidates arrived over the
+# 4 weeks since, and a job's list was last touched in the last 2 weeks.
+JOB_AGE_DAYS = (35, 49)
+CANDIDATE_AGE_DAYS = 27
+JOB_TOUCHED_DAYS = 14
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT_DATA = REPO / "ml" / "synthetic" / "output" / "demo"
@@ -177,6 +190,62 @@ def add_candidates(
             log(f"  {index}/{len(cvs)} candidates")
     log(f"Uploaded {uploads} CVs and created {applications} applications.")
     return candidate_ids
+
+
+def spread_dates(org_id: uuid.UUID, now: dt.datetime | None = None) -> None:
+    """Date the demo over the past weeks, the same way on every run.
+
+    Everything is created in one sitting, so every "Added", "Applied" and "Updated" column would
+    read today. Jobs get a creation date 5 to 7 weeks back, a candidate arrives some time in the
+    last 4 weeks (the time of day varies too), their CV and applications carry that date, and an
+    application is dated at or after the job it is for. Only dates change: scores, ranks, the
+    audit log and decisions are not touched, and scores keep the time they were computed.
+    """
+    now = now or dt.datetime.now(dt.UTC)
+    with SessionLocal.begin() as db:
+        job_dates: dict[uuid.UUID, dt.datetime] = {}
+        for job in db.scalars(select(Job).where(Job.org_id == org_id).order_by(Job.title)):
+            # Bandit B311: demo dates, not anything secret.
+            rng = random.Random(f"32:job:{job.title}")  # nosec B311
+            created = now - dt.timedelta(
+                days=rng.randint(*JOB_AGE_DAYS), minutes=rng.randint(0, 600)
+            )
+            touched = now - dt.timedelta(
+                days=rng.randint(0, JOB_TOUCHED_DAYS), minutes=rng.randint(0, 600)
+            )
+            job_dates[job.id] = created
+            db.execute(
+                update(Job).where(Job.id == job.id).values(created_at=created, updated_at=touched)
+            )
+        for candidate in db.scalars(
+            select(Candidate).where(Candidate.org_id == org_id).order_by(Candidate.email)
+        ):
+            rng = random.Random(f"32:candidate:{candidate.email}")  # nosec B311
+            arrived = now - dt.timedelta(
+                days=rng.randint(1, CANDIDATE_AGE_DAYS), minutes=rng.randint(0, 600)
+            )
+            # `updated_at=<itself>` keeps the column: an UPDATE would otherwise set it to now.
+            db.execute(
+                update(Candidate)
+                .where(Candidate.id == candidate.id)
+                .values(created_at=arrived, updated_at=Candidate.updated_at)
+            )
+            db.execute(
+                update(CvDocument)
+                .where(CvDocument.candidate_id == candidate.id)
+                .values(created_at=arrived, updated_at=CvDocument.updated_at)
+            )
+            for application in db.scalars(
+                select(Application).where(Application.candidate_id == candidate.id)
+            ):
+                applied = max(arrived, job_dates.get(application.job_id, arrived))
+                applied += dt.timedelta(minutes=rng.randint(5, 600))
+                db.execute(
+                    update(Application)
+                    .where(Application.id == application.id)
+                    .values(applied_at=min(applied, now), updated_at=Application.updated_at)
+                )
+    log("Dated the jobs, candidates and applications over the past weeks.")
 
 
 def wait_for_scores(client: httpx.Client, jobs: list[dict[str, Any]], timeout: float) -> int:
@@ -281,6 +350,9 @@ def main() -> None:
         log(f"== Scoring with {model_version}")
         asyncio.run(queue_scoring(str(org_id), [job["id"] for job in jobs], model_version))
         pending = wait_for_scores(client, jobs, args.timeout)
+
+        log("== Dates")
+        spread_dates(org_id)
 
         log("== Maya's decisions")
         decisions = {
