@@ -2,9 +2,10 @@
 
 import * as React from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Download, Loader2, Lock, ScrollText, SearchX, X } from "lucide-react";
+import { Download, Loader2, ScrollText, SearchX, X } from "lucide-react";
 
 import { exportAuditEvents } from "@/api";
+import { AccessDenied } from "@/components/common/access-denied";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorState } from "@/components/common/error-state";
 import { Pagination } from "@/components/common/pagination";
@@ -420,8 +421,8 @@ export function AuditLog() {
   } else if (state.phase === "error") {
     body =
       state.status === 403 ? (
-        <EmptyState
-          icon={Lock}
+        <AccessDenied
+          within="section"
           title="You don't have access to the audit log"
           description="The server only shows it to admins."
         />

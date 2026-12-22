@@ -9,6 +9,7 @@ import { getJobShortlist } from "@/api";
 import type { components } from "@/api/generated/schema";
 import { CV_STATUS_BADGE } from "@/components/candidates/cv-status";
 import { unwrap, useResource } from "@/components/candidates/use-resource";
+import { NotFoundState } from "@/components/common/not-found-state";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorState } from "@/components/common/error-state";
 import { useJob } from "@/components/jobs/use-job";
@@ -123,7 +124,7 @@ function CandidateCard({
       <div className="border-border mt-auto flex flex-wrap items-center justify-between gap-2 border-t pt-3">
         <label
           className={cn(
-            "text-foreground flex min-h-9 items-center gap-2 text-[13px] font-medium",
+            "text-foreground flex min-h-9 items-center gap-2 text-[13px] font-medium max-sm:min-h-11 max-sm:pr-3",
             blocked ? "cursor-not-allowed opacity-60" : "cursor-pointer"
           )}
         >
@@ -143,7 +144,7 @@ function CandidateCard({
             aria-haspopup="dialog"
             aria-label={`Why this score: ${name}`}
             onClick={onExplain}
-            className={buttonVariants({ variant: "ghost", size: "sm" })}
+            className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "max-sm:h-11")}
           >
             <Info aria-hidden="true" />
             Why this score
@@ -259,15 +260,12 @@ export function ShortlistView({ jobId }: { jobId: string }) {
   if (state.phase === "loading") body = <ShortlistSkeleton />;
   else if (state.phase === "error") {
     body = state.notFound ? (
-      <EmptyState
+      <NotFoundState
+        within="section"
         icon={Briefcase}
         title="Job not found"
-        description="It may have been removed, or the link is wrong."
-        action={
-          <Link href="/jobs" className={buttonVariants({ variant: "outline" })}>
-            Back to jobs
-          </Link>
-        }
+        backHref="/jobs"
+        backLabel="Back to jobs"
       />
     ) : (
       <ErrorState
@@ -353,18 +351,22 @@ export function ShortlistView({ jobId }: { jobId: string }) {
                 <Button
                   variant="ghost"
                   size="sm"
+                  className="max-sm:h-11"
                   disabled={selected.length === 0}
                   onClick={() => go({ selected: [] })}
                 >
                   Clear
                 </Button>
                 {selected.length >= MIN_COMPARE ? (
-                  <Link href={compareHref(jobId, selected)} className={buttonVariants()}>
+                  <Link
+                    href={compareHref(jobId, selected)}
+                    className={cn(buttonVariants(), "max-sm:h-11")}
+                  >
                     <Columns3 aria-hidden="true" />
                     Compare
                   </Link>
                 ) : (
-                  <Button disabled>
+                  <Button disabled className="max-sm:h-11">
                     <Columns3 aria-hidden="true" />
                     Compare
                   </Button>

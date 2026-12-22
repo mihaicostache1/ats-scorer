@@ -1,6 +1,6 @@
 import type { components } from "@/api/generated/schema";
 import { refreshSession } from "@/api/client";
-import { env } from "@/env";
+import { publicEnv as env } from "@/lib/public-env";
 import { NETWORK_ERROR_MESSAGE, parseApiFailure } from "@/lib/api-error";
 
 type CvDocumentResponse = components["schemas"]["CvDocumentResponse"];

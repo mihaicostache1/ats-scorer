@@ -18,6 +18,7 @@ vi.mock("@/components/ui/toast", () => ({ toast }));
 vi.mock("@/providers/session-provider", () => ({ useSession: () => session }));
 
 import { JobForm } from "./job-form";
+import { MAX_UNRANKED_PAGES } from "./use-rescore-count";
 
 const job = mockJobs[0];
 
@@ -216,6 +217,41 @@ describe("JobForm rescore warning (F-18)", () => {
     );
     expect(notice()).toBe(before); // the same element: the bar doesn't jump
     expect(notice()).toHaveAttribute("aria-live", "polite");
+  });
+
+  it("makes no request for the count until a change would rescore (F-30)", async () => {
+    getRankedCandidates.mockClear();
+    const user = userEvent.setup();
+    render(<JobForm job={job} />);
+    await user.type(screen.getByRole("textbox", { name: "Department" }), " team");
+    expect(getRankedCandidates).not.toHaveBeenCalled();
+
+    await user.type(screen.getByRole("textbox", { name: "Title" }), "X");
+    await waitFor(() => expect(notice()).toHaveTextContent("Saving will rescore 15 candidates"));
+    expect(getRankedCandidates).toHaveBeenCalledTimes(1);
+
+    // Undoing and redoing the change reuses the count.
+    await user.type(screen.getByRole("textbox", { name: "Title" }), "{Backspace}X");
+    expect(getRankedCandidates).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops reading pages after a few and says the count is approximate (F-30)", async () => {
+    // 10,000 candidates not scored yet: every page has a next one.
+    getRankedCandidates.mockClear();
+    getRankedCandidates.mockImplementation(async (_id: string, query: { unranked_page: number }) =>
+      ranked(0, 0, Array<string>(100).fill("parsed"), {
+        page: query.unranked_page,
+        hasNext: true,
+        unrankedTotal: 10_000,
+      })
+    );
+    const user = userEvent.setup();
+    render(<JobForm job={job} />);
+    await user.type(screen.getByRole("textbox", { name: "Title" }), "X");
+    await waitFor(() =>
+      expect(notice()).toHaveTextContent("Saving will rescore about 10,000 candidates")
+    );
+    expect(getRankedCandidates).toHaveBeenCalledTimes(MAX_UNRANKED_PAGES);
   });
 
   it("goes back once the change is undone", async () => {

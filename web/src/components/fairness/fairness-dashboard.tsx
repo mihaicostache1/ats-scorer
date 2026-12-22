@@ -2,10 +2,11 @@
 
 import * as React from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { FileQuestion, FlaskConical, HelpCircle, Lock, Scale } from "lucide-react";
+import { FileQuestion, FlaskConical, HelpCircle, Scale } from "lucide-react";
 
 import { listFairnessReports } from "@/api";
 import { ApiRequestError, unwrap } from "@/components/candidates/use-resource";
+import { AccessDenied } from "@/components/common/access-denied";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorState } from "@/components/common/error-state";
 import { PageHeader } from "@/components/layout/page-header";
@@ -395,8 +396,8 @@ export function FairnessDashboard() {
         {header}
         <Disclaimer />
         {state.status === 403 ? (
-          <EmptyState
-            icon={Lock}
+          <AccessDenied
+            within="section"
             title="You don't have access to fairness reports"
             description="The server only shows them to admins."
           />

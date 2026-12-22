@@ -110,6 +110,8 @@ services:
       args:
         NEXT_PUBLIC_API_URL: https://${DOMAIN}/api/v1
         NEXT_PUBLIC_MOCK_API: "false"
+        # The demo organization is synthetic (docs/demo-script.md), and the app says so (F-29).
+        NEXT_PUBLIC_DEMO_DATA: "true"
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:3000/"]

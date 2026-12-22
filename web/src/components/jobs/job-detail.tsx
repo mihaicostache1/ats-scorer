@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Briefcase, Info, ListOrdered, Pencil, Users } from "lucide-react";
 
 import { Can } from "@/components/auth/can";
-import { EmptyState } from "@/components/common/empty-state";
+import { NotFoundState } from "@/components/common/not-found-state";
 import { ErrorState } from "@/components/common/error-state";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { PageHeader } from "@/components/layout/page-header";
@@ -236,16 +236,11 @@ export function JobDetail({ id }: { id: string }) {
 
   if (state.phase === "error") {
     return state.notFound ? (
-      <EmptyState
+      <NotFoundState
         icon={Briefcase}
         title="Job not found"
-        headingLevel={1}
-        description="It may have been removed, or the link is wrong."
-        action={
-          <Link href="/jobs" className={buttonVariants({ variant: "outline" })}>
-            Back to jobs
-          </Link>
-        }
+        backHref="/jobs"
+        backLabel="Back to jobs"
       />
     ) : (
       <ErrorState

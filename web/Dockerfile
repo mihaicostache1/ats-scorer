@@ -20,8 +20,11 @@ COPY . .
 # the demo deploy (L-30) passes the real API's URL and turns the mocks off.
 ARG NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
 ARG NEXT_PUBLIC_MOCK_API=true
+# "true" shows the "Demo data" banner on a real API that holds synthetic data (the mocks always do).
+ARG NEXT_PUBLIC_DEMO_DATA=false
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_MOCK_API=$NEXT_PUBLIC_MOCK_API
+ENV NEXT_PUBLIC_DEMO_DATA=$NEXT_PUBLIC_DEMO_DATA
 
 # Next.js collects completely anonymous telemetry data about general usage.
 # Learn more here: https://nextjs.org/telemetry

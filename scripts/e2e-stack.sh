@@ -3,6 +3,9 @@
 # their own Compose project, with the L-32 demo organization (Larkfield Software) built in it.
 #
 #   scripts/e2e-stack.sh up      build and start the stack, then run `make demo-data` against it
+#   scripts/e2e-stack.sh load    add 10,000 candidates, one job and 10,000 audit events to the demo
+#                                organization (F-30; api/scripts/load_fixture.py), for large-lists.spec.ts.
+#                                Takes about 40 seconds. Extra arguments go to the script (--size, --audit).
 #   scripts/e2e-stack.sh down    stop it and delete its data (the dev stack is not touched)
 #   scripts/e2e-stack.sh logs    follow the API and worker logs
 #
@@ -33,6 +36,10 @@ case "${1:-}" in
     echo
     echo "== The back end is ready at http://localhost:$E2E_API_PORT/api/v1"
     ;;
+  load)
+    shift
+    docker compose exec -T api python -m scripts.load_fixture "$@"
+    ;;
   down)
     docker compose down --volumes --remove-orphans
     ;;
@@ -40,7 +47,7 @@ case "${1:-}" in
     docker compose logs --follow --tail 50 api worker
     ;;
   *)
-    echo "usage: scripts/e2e-stack.sh up|down|logs" >&2
+    echo "usage: scripts/e2e-stack.sh up|load|down|logs" >&2
     exit 2
     ;;
 esac

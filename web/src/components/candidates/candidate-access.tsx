@@ -1,11 +1,8 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import { Lock } from "lucide-react";
 
-import { EmptyState } from "@/components/common/empty-state";
-import { buttonVariants } from "@/components/ui/button";
+import { AccessDenied } from "@/components/common/access-denied";
 import { useSession } from "@/providers/session-provider";
 
 /**
@@ -18,16 +15,9 @@ export function CandidateAccess({ children }: { children: React.ReactNode }) {
   if (can("candidate:read")) return <>{children}</>;
 
   return (
-    <EmptyState
-      icon={Lock}
+    <AccessDenied
       title="You don't have access to candidates"
-      headingLevel={1}
       description="Candidate lists and profiles are limited to admins and recruiters."
-      action={
-        <Link href="/jobs" className={buttonVariants({ variant: "outline" })}>
-          Back to jobs
-        </Link>
-      }
     />
   );
 }

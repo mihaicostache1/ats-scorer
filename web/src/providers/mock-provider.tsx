@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { env } from "@/env";
+import { publicEnv as env } from "@/lib/public-env";
 
 /**
  * Conditionally starts the MSW Service Worker in the browser when

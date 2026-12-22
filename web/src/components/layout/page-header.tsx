@@ -28,7 +28,7 @@ export function BackLink({
       href={href}
       aria-label={backLinkName(label, text)}
       className={cn(
-        "text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex max-w-full items-center gap-1.5 rounded-sm text-[13px] transition-colors focus-visible:ring-2 focus-visible:outline-none",
+        "text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex max-w-full items-center gap-1.5 rounded-sm text-[13px] transition-colors focus-visible:ring-2 focus-visible:outline-none max-sm:min-h-11",
         className
       )}
     >

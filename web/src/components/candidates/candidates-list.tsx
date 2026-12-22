@@ -12,12 +12,19 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { buildUrl, parsePositiveInt } from "@/lib/url-state";
-import { AddCandidateDialog } from "./add-candidate-dialog";
+import { lazyDialog } from "@/components/common/lazy-dialog";
+import type { AddCandidateDialog as AddCandidateDialogComponent } from "./add-candidate-dialog";
 import { CandidatesTable } from "./candidates-table";
 import { CandidatesToolbar } from "./candidates-toolbar";
 import { CANDIDATE_PAGE_SIZE, useCandidates } from "./use-candidates";
 
 const SEARCH_DEBOUNCE_MS = 300;
+
+/** The form and its validation load when the dialog is first opened (F-30), not with the list. */
+const AddCandidateDialog = lazyDialog<React.ComponentProps<typeof AddCandidateDialogComponent>>(
+  () => import("./add-candidate-dialog").then((m) => ({ default: m.AddCandidateDialog })),
+  "Opening the form to add a candidate"
+);
 
 /** Placeholder shown while the search params are read (required by `useSearchParams`). */
 export function CandidatesListSkeleton() {
@@ -47,7 +54,14 @@ export function CandidatesList() {
   const [adding, setAdding] = React.useState(false);
   const addButton = (
     <Can action="candidate:write">
-      <Button type="button" aria-haspopup="dialog" onClick={() => setAdding(true)}>
+      <Button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => setAdding(true)}
+        onPointerEnter={AddCandidateDialog.preload}
+        onFocus={AddCandidateDialog.preload}
+        onTouchStart={AddCandidateDialog.preload}
+      >
         <UserPlus aria-hidden="true" />
         Add candidate
       </Button>

@@ -260,7 +260,7 @@ export function EvaluationPanel({ card, active }: { card: ModelCard; active: Sco
                     {interval && (
                       <span className="text-muted-foreground ml-2 text-xs">95%: {interval}</span>
                     )}
-                    <span className="text-muted-foreground block text-[11.5px]">
+                    <span className="text-muted-foreground block text-xs">
                       {sourceLabel(card, metric.source)}
                     </span>
                   </dd>

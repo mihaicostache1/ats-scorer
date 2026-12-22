@@ -48,4 +48,4 @@ The system has only ever held synthetic data. These must be closed, or accepted 
 - The web build downloads its font from Google Fonts, so it fails offline.
 - Background jobs that run every 20 seconds start up to a minute late, so a new CV is scored within about a minute.
 - The Render and Supabase staging setup has no worker.
-- Not measured beyond 10,000 candidates ([performance.md](performance.md)).
+- Not measured beyond 10,000 candidates ([performance.md](performance.md), [frontend-performance.md](frontend-performance.md)). At that size the ranked list takes about 1.5 s and the candidates list about 380 ms to load on a Windows dev machine, because the API reads the whole job or organization to answer one page; see the findings in [frontend-performance.md](frontend-performance.md#whats-slow-and-is-not-the-web-apps).

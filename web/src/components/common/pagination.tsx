@@ -35,6 +35,8 @@ export function Pagination({
 
   const first = (page - 1) * perPage + 1;
   const last = Math.min(page * perPage, totalItems);
+  // Thousands separators: "10,300", not "10300", once a list is long.
+  const n = (value: number) => value.toLocaleString("en-US");
 
   return (
     <nav
@@ -45,7 +47,7 @@ export function Pagination({
       )}
     >
       <p className="text-muted-foreground text-xs tabular-nums">
-        Showing {first} – {last} of {totalItems} {noun}
+        Showing {n(first)} – {n(last)} of {n(totalItems)} {noun}
       </p>
       <div className="flex items-center gap-2">
         <Button
@@ -62,7 +64,7 @@ export function Pagination({
           className="text-muted-foreground px-1.5 font-mono text-[11.5px] tabular-nums"
           aria-current="page"
         >
-          Page {page} of {totalPages}
+          Page {n(page)} of {n(totalPages)}
         </span>
         <Button
           variant="outline"
