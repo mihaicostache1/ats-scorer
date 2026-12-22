@@ -125,6 +125,8 @@ Sign in with `admin@demo.com`, `recruiter@demo.com` or `viewer@demo.com`, passwo
 
 The **10-minute demo** follows three people at a fictional 60-person company, Larkfield Software, through the whole product: Maya ranks and decides, Daniel reads a shortlist, Priya audits the process and checks fairness. The step-by-step script, with what to click and what to say, is [docs/demo-script.md](docs/demo-script.md). Run Quick start first.
 
+For team rehearsals, follow the [demo bug bash runbook](docs/demo-bug-bash.md).
+
 A hosted version runs on one VM and redeploys from `main` ([docs/demo-deploy.md](docs/demo-deploy.md)). It is shared by link and holds synthetic data only. Never upload a real CV to it.
 
 ## Tests and checks
@@ -147,7 +149,8 @@ The API tests need a live Postgres and Redis and **wipe the database they point 
 
 **Product and scope**
 - [Scope, personas and user stories](docs/scope.md) · [UI wireframes](docs/ui_wireframes.md)
-- [API specification](docs/api_spec.md) and [OpenAPI file](docs/openapi.yaml) · [Data model](docs/erd.md)
+- [API integration guide](docs/api.md) · [OpenAPI contract](docs/openapi.yaml) · [Endpoint notes](docs/api_spec.md)
+- [Data model](docs/erd.md) · [Database migration runbook](docs/migration-runbook.md) · [Backup and restore](docs/backup-restore.md) · [Candidate deletion decision](docs/candidate_deletion_decision.md)
 
 **The scorer**
 - [Model card](docs/ml/model-card.md) · [Hybrid scorer](docs/ml/hybrid-scorer.md) · [Redaction](docs/ml/redaction.md)

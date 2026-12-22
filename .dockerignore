@@ -12,3 +12,5 @@ web
 api/storage
 ml/models
 ml/synthetic/output
+**/deletion-ledger
+**/*.dump

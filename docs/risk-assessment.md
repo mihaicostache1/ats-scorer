@@ -127,7 +127,7 @@ Ratings are for the system **as it is now, if it were used on real candidates**:
 |---|---|---|---|
 | O1 | Candidates are kept long after their process ends | Retention per organization, default 6 months after the last application closes. A list of candidates due, bulk delete, and extension only with a recorded basis (US-19, B-23). A daily scheduled run (B-29) | **Medium.** Scheduled deletion is opt-in, and every organization starts in dry-run mode, so data stays unless an admin acts |
 | O2 | **Candidates with no application, or one left active, are never due**: retention starts only when the last application closes | None | **Medium** |
-| O3 | Deleted candidates survive in backups, and a restore brings them back | Documented as open in L-22 (B-1, Q4) | **Medium.** No backup retention is documented and there is no restore runbook |
+| O3 | Deleted candidates survive in backups, and a restore brings them back | [30-day self-managed expiry and tested ledger replay](backup-restore.md) | **Medium.** Confirm provider windows, ledger replication and lifecycle rules per deployment |
 | O4 | Pseudonymous remnants are kept forever: the consent email hash (a plain SHA-256, which can be reversed by guessing emails), audit events with candidate UUIDs and staff IPs, deletion receipts, purge reports. Staff accounts and invitations are never deleted | Remnants hold no contact or CV data. The audit log is append-only by design (B-26) | **Low to medium.** No retention period is set for any of them |
 
 ### Rights and transparency
@@ -151,7 +151,7 @@ What is left after the mitigations above. **Blocks real use** means it must be c
 | T1 | Human-only requests are not honoured, contradicting the notice | Hide the score, band and rank for flagged applications in the API and the UI, and add a way to record the request in the app. Or change the notice. Until then, do not use the notice as written | Backend, frontend | **Yes** |
 | T2 | No record of notice version or lawful basis | Store `notice_version`, the lawful basis and the source per candidate (US-02), and write `consent_records` where consent is the basis | Backend | **Yes** |
 | B1 | Proxy bias and real-population bias are not measured | Run the fairness check before each release. Before real use, an audit on real or consented data, and for New York City roles an independent bias audit | ML/DevOps lead, employer | **Yes** |
-| O3 | Backups and restores | Document the provider's backup retention and log retention, fill `{{BACKUP_RETENTION}}` in the notice, and write a restore runbook that re-applies deletions (L-22 B-1, Q4) | ML/DevOps lead, backend | **Yes** |
+| O3 | Backups and restores | Document the provider's backup retention and log retention, fill `{{BACKUP_RETENTION}}` in the notice, and rehearse the B-35 runbook on the deployment | ML/DevOps lead, backend | **Yes** |
 | L5 | Hosting security unverified | Check encryption at rest and TLS against the provider's current documentation. Use paid plans with backups and a persistent disk for CVs | ML/DevOps lead | **Yes** |
 | O2 | Candidates without a closed application are kept indefinitely | Start the retention clock from the candidate's last activity when there is no closed application, or list them for review | Backend | No, but before scheduled deletion is relied on |
 | O1 | Scheduled deletion is off by default | The employer confirms the retention period against local rules and switches scheduled deletion on | Employer | No |
