@@ -183,7 +183,11 @@ describe("Stage controls on the ranked list (F-16)", () => {
     getRankedCandidates.mockResolvedValue(response());
     render(<RankedCandidates jobId="job-1" />);
 
-    await waitFor(() => expect(tab(/^Applied, 6 candidates$/)).toBeInTheDocument());
+    // The first render in this file is also the slowest (cold imports); the default 1s wait is not
+    // enough when the whole suite runs in parallel on a busy machine.
+    await waitFor(() => expect(tab(/^Applied, 6 candidates$/)).toBeInTheDocument(), {
+      timeout: 5000,
+    });
     const names = within(screen.getByRole("navigation", { name: "Filter by stage" }))
       .getAllByRole("button")
       .map((b) => b.textContent?.replace(/[\d…–].*$/, "").trim());

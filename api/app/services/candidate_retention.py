@@ -3,7 +3,7 @@
 import uuid
 from collections.abc import Sequence
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Literal, cast
 
 from fastapi import HTTPException
 from sqlalchemy import Select, func, select
@@ -66,7 +66,7 @@ def _due_candidates(
         + func.make_interval(0, org.retention_months),
     )
     effective_deadline = func.greatest(deadline, latest_extension.c.retain_until)
-    return (
+    query = (
         select(
             Candidate.id.label("candidate_id"),
             Candidate.full_name,
@@ -78,6 +78,9 @@ def _due_candidates(
         .where(Candidate.org_id == org.id, effective_deadline <= through)
         .order_by(effective_deadline, Candidate.id)
     )
+    # SQLAlchemy 2.1 types a select by each column it lists, which no longer matches the tuple
+    # this function promises; the columns and their order are exactly the ones above.
+    return cast("Select[tuple[uuid.UUID, str, datetime, datetime]]", query)
 
 
 def list_due_candidates(
