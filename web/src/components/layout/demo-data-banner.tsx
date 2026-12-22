@@ -1,7 +1,7 @@
 import { FlaskConical } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
-import { env } from "@/env";
+import { publicEnv as env } from "@/lib/public-env";
 import { isDemoData } from "@/lib/demo-data";
 import { cn } from "@/lib/utils";
 

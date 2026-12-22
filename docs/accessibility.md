@@ -119,6 +119,24 @@ All CSS transitions and animations are behind the `--motion-*` tokens, which `pr
 - **Phones.** `e2e/mobile-hiring-manager.spec.ts` measures the shortlist, the score explanation and the compare view at 320, 360 and 390px: nothing scrolls sideways, every control is at least 44×44px and no text is under 12px. `e2e/system-pages.spec.ts` does the same for the 403, 404 and session-ended pages.
 - **Reduced motion.** The new pages use the existing `animate-pop-in`, which finishes at once under `prefers-reduced-motion`; nothing in them loops.
 
+## Lazy loading (F-30)
+
+- **Charts.** The fairness charts' drawing code loads on demand. While it does, the chart's own box
+  (the same fixed height as the chart) holds one `role="status"` named "Loading chart: <title>";
+  the bars inside are `aria-hidden`. The title, legend and the "Show the data table" details are
+  there from the first paint, so the numbers are reachable by keyboard and screen reader before
+  the drawing exists. If the code can't be fetched the box becomes a `role="alert"` ("Couldn't load
+  the chart. The table below has the same numbers.") with a 44 px "Try again" button.
+- **Dialogs.** "Add candidate" and "Invite user" load on first open (`components/common/lazy-dialog.tsx`)
+  and warm up on pointer, focus or touch of the button. While the code arrives, a visually hidden
+  polite status says what is opening ("Opening the form to add a candidate"); then the dialog mounts
+  as before, with its focus trap, Escape and focus return from `ui/dialog`.
+- **Reduced motion.** The loading shimmer is static under `prefers-reduced-motion` and loops when
+  motion is allowed. Both are asserted in `e2e/seeded/lazy-charts.spec.ts`.
+- **Long lists.** Counts carry thousands separators in the visible text and the Pagination
+  `nav`; the polite "N candidates found" announcement is unchanged. See
+  [frontend-performance.md](frontend-performance.md).
+
 ## When you add something
 
 - Use `border-control` for the edge of anything a person must find (fields, checkboxes, toggles), `border` or `border-strong` only to separate regions.
@@ -127,5 +145,7 @@ All CSS transitions and animations are behind the `--motion-*` tokens, which `pr
 - Page-replacing empty and error states: `headingLevel={1}`.
 - A page that can be missing or off limits uses `NotFoundState` or `AccessDenied` (`components/common`), not a one-off `EmptyState`, so it gets the same frame, `h1` and way back.
 - Skeletons get one labelled `role="status"` around them, never one each.
+- Anything loaded on demand keeps its place at its final size (no layout shift), says what is loading in one status, and has a visible way to retry (`role="alert"` plus a button) if the code can't be fetched.
+- A form dialog opened from a list page goes through `lazyDialog` (`components/common/lazy-dialog.tsx`) so its form library is not part of the page.
 - Add the new route to `WORKSPACE_PAGES` in `e2e/accessibility.spec.ts` (or `accessibility-live.spec.ts` if the mocks don't serve it).
 - A new dialog or drawer should use `ui/dialog` or `ui/sheet` (Base UI): focus trap, Escape and focus return come with them.

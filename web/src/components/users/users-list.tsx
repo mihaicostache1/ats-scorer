@@ -13,7 +13,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { buildUrl, parseOneOf, parsePositiveInt } from "@/lib/url-state";
 import { useSession } from "@/providers/session-provider";
 import { ActionAlert } from "./action-alert";
-import { InviteUserDialog } from "./invite-user-dialog";
+import { lazyDialog } from "@/components/common/lazy-dialog";
+import type { InviteUserDialog as InviteUserDialogComponent } from "./invite-user-dialog";
 import type { UserActionError } from "./user-errors";
 import { UsersTable } from "./users-table";
 import { UsersToolbar } from "./users-toolbar";
@@ -29,6 +30,18 @@ import {
 const SEARCH_DEBOUNCE_MS = 300;
 
 /** Placeholder shown while the search params are read (required by `useSearchParams`). */
+/** The invite form and its validation load when the dialog is first opened (F-30), not with the list. */
+const InviteUserDialog = lazyDialog<React.ComponentProps<typeof InviteUserDialogComponent>>(
+  () => import("./invite-user-dialog").then((m) => ({ default: m.InviteUserDialog })),
+  "Opening the invite form"
+);
+/** Warm the dialog's code when someone reaches for the button, so a click rarely waits. */
+const preloadOnIntent = {
+  onPointerEnter: InviteUserDialog.preload,
+  onFocus: InviteUserDialog.preload,
+  onTouchStart: InviteUserDialog.preload,
+};
+
 export function UsersListSkeleton() {
   return (
     <div className="space-y-6" role="status" aria-label="Loading users">
@@ -128,7 +141,11 @@ export function UsersList() {
       icon={Users}
       title="No users yet"
       description="Invite a colleague to give them access to this workspace."
-      action={<Button onClick={() => setInviteOpen(true)}>Invite user</Button>}
+      action={
+        <Button onClick={() => setInviteOpen(true)} {...preloadOnIntent}>
+          Invite user
+        </Button>
+      }
       className="min-h-[220px] border-0"
     />
   );
@@ -139,7 +156,7 @@ export function UsersList() {
         title="Team"
         description="Invite colleagues, change their roles and deactivate accounts. Admins manage people, recruiters run hiring, viewers have read-only access."
         actions={
-          <Button onClick={() => setInviteOpen(true)}>
+          <Button onClick={() => setInviteOpen(true)} {...preloadOnIntent}>
             <UserPlus aria-hidden="true" />
             Invite user
           </Button>

@@ -227,6 +227,21 @@ the rejection test takes the best candidate that nobody has decided on yet. What
 the app has no screen for it yet: publish a draft job or apply a candidate to a job. The ranked list and
 rejection therefore use a seeded job.
 
+### Long lists: 10,000 candidates (F-30)
+
+`e2e/seeded/large-lists.spec.ts` checks that no list page fetches or renders a whole data set (request
+counts, page sizes, filter parameters, DOM size, long tasks). It needs the stack loaded with
+10,000 candidates and skips itself otherwise:
+
+```bash
+E2E_API_PORT=8010 scripts/e2e-stack.sh load     # from the repo root, after `up`; adds the fixture job
+E2E_API_URL=http://localhost:8010/api/v1 npx playwright test -c playwright.seeded.config.ts large-lists
+```
+
+`e2e/seeded/lazy-charts.spec.ts` holds back or fails the charts' script chunk to check the skeleton,
+the retry, reduced motion and layout shift; it runs with the rest of the seeded suite. How to take
+Lighthouse numbers, and what they were: [docs/frontend-performance.md](../docs/frontend-performance.md).
+
 ### Writing tests
 
 - Component tests: name them `*.test.tsx` next to the component, import `describe`, `it`, `expect`

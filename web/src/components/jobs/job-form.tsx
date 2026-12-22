@@ -40,7 +40,7 @@ import {
   type JobFormValues,
 } from "./job-schema";
 import type { JobResponse } from "./use-jobs";
-import { useRescoreCount } from "./use-rescore-count";
+import { useRescoreCount, type RescoreCount } from "./use-rescore-count";
 
 /**
  * Create (no `job`) or edit (`job`) form. Validation problems show next to their field; anything
@@ -75,7 +75,8 @@ function FormSection({
   );
 }
 
-const candidatesText = (n: number) => `${n} ${n === 1 ? "candidate" : "candidates"}`;
+const candidatesText = ({ count, approximate }: RescoreCount) =>
+  `${approximate ? "about " : ""}${count.toLocaleString("en-US")} ${count === 1 ? "candidate" : "candidates"}`;
 
 /**
  * F-18: the action bar's message. It warns, with the exact number, as soon as a field that
@@ -86,18 +87,26 @@ function RescoreNotice({
   job,
   control,
   count,
+  onNeedCount,
 }: {
   job: JobResponse;
   control: Control<JobFormValues>;
   /** Null while loading or if it couldn't be counted. */
-  count: number | null;
+  count: RescoreCount | null;
+  /** Called once a change would rescore, which is when the count is worth a request. */
+  onNeedCount: () => void;
 }) {
   const values = useWatch({ control }) as JobFormValues;
   const warn = rescoringChanges(values, job).length > 0;
+  React.useEffect(() => {
+    if (warn) onNeedCount();
+  }, [warn, onNeedCount]);
+  // Nobody has applied: only an exact count can say so.
+  const nothing = count !== null && count.count === 0;
 
   let message: React.ReactNode = "Changes apply as soon as you save.";
   if (warn) {
-    if (count === 0) message = "No candidates have applied yet, so nothing needs rescoring.";
+    if (nothing) message = "No candidates have applied yet, so nothing needs rescoring.";
     else
       message = (
         <>
@@ -114,12 +123,12 @@ function RescoreNotice({
     <p
       role="status"
       aria-live="polite"
-      data-warning={warn && count !== 0 ? "" : undefined}
+      data-warning={warn && !nothing ? "" : undefined}
       className={cn(
         // Room for two lines in every state, so a longer message never changes the bar's height.
         "relative flex min-h-11 items-center gap-2 rounded-md py-1 pr-2 pl-3 text-[13px] leading-snug transition-colors duration-(--motion-base)",
         "before:absolute before:inset-y-1 before:left-0 before:w-[3px] before:rounded-full before:transition-colors before:duration-(--motion-base)",
-        warn && count !== 0
+        warn && !nothing
           ? "text-foreground before:bg-warning"
           : "text-muted-foreground before:bg-transparent"
       )}
@@ -129,7 +138,7 @@ function RescoreNotice({
         aria-hidden="true"
         className={cn(
           "text-warning size-4 shrink-0 transition-opacity duration-(--motion-base)",
-          warn && count !== 0 ? "opacity-100" : "opacity-0"
+          warn && !nothing ? "opacity-100" : "opacity-0"
         )}
       />
       <span>{message}</span>
@@ -146,7 +155,7 @@ export function JobForm({ job }: { job?: JobResponse }) {
   });
   const { errors, isSubmitting } = form.formState;
   // F-18: how many candidates a requirements change would rescore (edit mode only).
-  const rescoreCount = useRescoreCount(job?.id);
+  const { count: rescoreCount, request: requestRescoreCount } = useRescoreCount(job?.id);
 
   const backHref = job ? `/jobs/${job.id}` : "/jobs";
 
@@ -187,7 +196,7 @@ export function JobForm({ job }: { job?: JobResponse }) {
         }
         const { data, error, response } = await updateJob(job.id, body);
         if (!data) return reportFailure(error, response.status);
-        const rescored = rescoringChanges(values, job).length > 0 && rescoreCount !== 0;
+        const rescored = rescoringChanges(values, job).length > 0 && rescoreCount?.count !== 0;
         toast.success(
           rescored
             ? `“${data.title}” was updated. Scores for ${
@@ -393,7 +402,12 @@ export function JobForm({ job }: { job?: JobResponse }) {
 
           <div className="surface-overlay sticky bottom-4 z-10 mt-8 flex flex-col-reverse gap-3 rounded-xl p-3 sm:flex-row sm:items-center sm:justify-between">
             {job ? (
-              <RescoreNotice job={job} control={form.control} count={rescoreCount} />
+              <RescoreNotice
+                job={job}
+                control={form.control}
+                count={rescoreCount}
+                onNeedCount={requestRescoreCount}
+              />
             ) : (
               <p className="text-muted-foreground hidden px-2 text-[13px] sm:block">
                 The job is saved as a draft.

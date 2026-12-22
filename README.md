@@ -160,4 +160,4 @@ The API tests need a live Postgres and Redis and **wipe the database they point 
 **Privacy, security and operations**
 - [Privacy and ethics checklist](docs/privacy-ethics-checklist.md) · [Risk assessment](docs/risk-assessment.md) · [Candidate notice template](docs/candidate-notice-template.md)
 - [Security review](docs/security-review.md) · [Security scans](docs/security-scans.md)
-- [Demo deploy](docs/demo-deploy.md) · [Staging deploy](docs/staging-deploy.md) · [Performance](docs/performance.md)
+- [Demo deploy](docs/demo-deploy.md) · [Staging deploy](docs/staging-deploy.md) · [Performance](docs/performance.md) · [Frontend performance](docs/frontend-performance.md)

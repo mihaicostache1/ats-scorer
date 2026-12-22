@@ -158,6 +158,7 @@ Durations: `--motion-fast` 120ms (hover, press), `--motion-base` 200ms (menus, d
 
 - **Marketing:** staggered headline rise on load, delayed product entrance, scroll-driven section reveal (`.reveal`, CSS `animation-timeline: view()` only, so content is never hidden where it is unsupported).
 - **App:** page fade-in via `template.tsx`, staggered row entrance (24ms steps, capped at 10), menu/dialog scale-fade, toast slide.
+- Content that loads on demand (the fairness charts) is shown first as a glass skeleton of its final size: a `surface` box with a hairline border, a faint cobalt tint and a few `Skeleton` bars, one labelled `role="status"` around them. The chart replaces it in the same box, so nothing moves. Under reduced motion the shimmer is static.
 - Hover feedback is colour and, on interactive surfaces and primary actions, a soft Cobalt glow; never movement. No parallax, no scroll-jacking, no loops except loading feedback.
 - `prefers-reduced-motion: reduce` makes every animation and transition finish instantly; spinners and the indeterminate bar keep turning slowly because they are feedback.
 
