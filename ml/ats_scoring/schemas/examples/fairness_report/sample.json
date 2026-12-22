@@ -1,11 +1,11 @@
 {
   "report": "fairness_report",
   "schema_version": "1.0",
-  "date": "2026-12-01",
+  "date": "2026-12-22",
   "model_version": "hybrid-1.2.0+w.c754da5b.e.4369349b.t.fef65952",
   "dataset": {
     "fairness_version": "1.0.0",
-    "generator_version": "1.0.0",
+    "generator_version": "1.0.1",
     "seed": 42,
     "reference_year": 2026,
     "profiles": 20,
