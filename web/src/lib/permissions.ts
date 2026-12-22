@@ -25,6 +25,7 @@ export type Action =
   | "audit:read"
   | "fairness:read"
   | "scorer-model:manage"
+  | "retention:manage"
   | "decision-history:full"
   | "human-review:record";
 
@@ -39,6 +40,7 @@ const PERMISSIONS: Record<Role, readonly Action[]> = {
     "audit:read",
     "fairness:read",
     "scorer-model:manage",
+    "retention:manage",
     "decision-history:full",
     "human-review:record",
   ],
