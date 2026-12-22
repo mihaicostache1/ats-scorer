@@ -11,6 +11,8 @@ export interface ErrorStateProps extends React.HTMLAttributes<HTMLDivElement> {
   error?: Error | string;
   onRetry?: () => void;
   action?: React.ReactNode;
+  /** The title's heading level; see `EmptyState`. Defaults to 2. */
+  headingLevel?: 1 | 2 | 3 | 4;
 }
 
 export function ErrorState({
@@ -19,9 +21,11 @@ export function ErrorState({
   error,
   onRetry,
   action,
+  headingLevel = 2,
   className,
   ...props
 }: ErrorStateProps) {
+  const Heading = `h${headingLevel}` as const;
   const [showDetails, setShowDetails] = React.useState(false);
   const errorMessage =
     error instanceof Error ? error.message : typeof error === "string" ? error : null;
@@ -38,7 +42,7 @@ export function ErrorState({
       <div className="bg-destructive-soft text-destructive mb-4 flex size-11 items-center justify-center rounded-lg">
         <AlertTriangle className="size-5" aria-hidden="true" />
       </div>
-      <h3 className="text-foreground text-base font-semibold tracking-tight">{title}</h3>
+      <Heading className="text-foreground text-base font-semibold tracking-tight">{title}</Heading>
       <p className="text-muted-foreground mt-1 max-w-md text-sm">{description}</p>
 
       {errorMessage && (

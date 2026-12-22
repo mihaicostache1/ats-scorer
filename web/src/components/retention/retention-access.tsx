@@ -21,6 +21,7 @@ export function RetentionAccess({ children }: { children: React.ReactNode }) {
     <EmptyState
       icon={Lock}
       title="You don't have access to data retention"
+      headingLevel={1}
       description="Automatic deletion of candidate data is limited to admins."
       action={
         <Link href="/jobs" className={buttonVariants({ variant: "outline" })}>

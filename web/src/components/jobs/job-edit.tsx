@@ -21,6 +21,7 @@ export function JobEdit({ id }: { id: string }) {
       <EmptyState
         icon={Briefcase}
         title="Job not found"
+        headingLevel={1}
         description="It may have been removed, or the link is wrong."
         action={
           <Link href="/jobs" className={buttonVariants({ variant: "outline" })}>
@@ -31,6 +32,7 @@ export function JobEdit({ id }: { id: string }) {
     ) : (
       <ErrorState
         title="Couldn't load this job"
+        headingLevel={1}
         description="Something went wrong while fetching the job."
         error={state.error}
         onRetry={refetch}
@@ -44,6 +46,7 @@ export function JobEdit({ id }: { id: string }) {
       <EmptyState
         icon={Briefcase}
         title="This job is archived"
+        headingLevel={1}
         description="Archived jobs can't be edited."
         action={
           <Link href={`/jobs/${id}`} className={buttonVariants({ variant: "outline" })}>

@@ -59,6 +59,8 @@ function RejectionForm({
   return (
     <form onSubmit={submit} noValidate className="grid gap-5">
       <fieldset
+        // `aria-required` and `aria-invalid` aren't allowed on a bare fieldset; a radio group is.
+        role="radiogroup"
         aria-describedby={showError && !reason ? errorId : undefined}
         aria-invalid={showError && !reason ? true : undefined}
         aria-required="true"
@@ -90,7 +92,7 @@ function RejectionForm({
             <label
               key={option.code}
               className={cn(
-                "control has-[:checked]:border-electric has-[:checked]:bg-electric-soft has-[:focus-visible]:ring-electric/20 flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors has-[:focus-visible]:ring-[3px]",
+                "control border-control has-[:checked]:border-electric has-[:checked]:bg-electric-soft has-[:focus-visible]:ring-electric/20 flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors has-[:focus-visible]:ring-[3px]",
                 showError && !reason && "border-destructive"
               )}
             >

@@ -86,7 +86,7 @@ function PrimaryCta({
 
 function Hero() {
   return (
-    <section aria-labelledby="hero-title" className="relative isolate overflow-hidden">
+    <section aria-labelledby="hero-title" className="dark relative isolate overflow-hidden">
       {/* Architectural grid, faded at the edges; a single column rule anchors the headline. */}
       <div aria-hidden="true" className="ambient-ink absolute inset-0 -z-10" />
       <div aria-hidden="true" className="bg-blueprint mask-fade-y absolute inset-0 -z-10" />
@@ -184,7 +184,7 @@ function Problem() {
     },
   ];
   return (
-    <section aria-labelledby="problem-title" className="bg-canvas text-ink-950">
+    <section aria-labelledby="problem-title" className="light bg-canvas text-ink-950">
       <div className={cn(CONTAINER, "pt-24 pb-28 sm:pt-28 lg:pt-32 lg:pb-36")}>
         <div className="reveal grid gap-10 lg:grid-cols-12 lg:gap-8">
           <div className="lg:col-span-7">
@@ -378,7 +378,7 @@ function Workflow() {
     <section
       id="workflow"
       aria-labelledby="workflow-title"
-      className="text-ink-950 scroll-mt-16 bg-white"
+      className="light text-ink-950 scroll-mt-16 bg-white"
     >
       <div className={cn(CONTAINER, "py-24 sm:py-28 lg:py-36")}>
         <div className="reveal flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
@@ -487,7 +487,7 @@ function Capabilities() {
     <section
       id="product"
       aria-labelledby="product-title"
-      className="bg-canvas text-ink-950 scroll-mt-16"
+      className="light bg-canvas text-ink-950 scroll-mt-16"
     >
       <div className={cn(CONTAINER, "py-24 sm:py-28 lg:py-36")}>
         <div className="reveal max-w-3xl">
@@ -541,7 +541,7 @@ function CandidateIntelligence() {
     <section
       id="review"
       aria-labelledby="review-title"
-      className="bg-ink-950 relative isolate scroll-mt-16 overflow-hidden"
+      className="dark bg-ink-950 relative isolate scroll-mt-16 overflow-hidden"
     >
       <div aria-hidden="true" className="ambient-ink absolute inset-0 -z-10" />
       <div
@@ -679,7 +679,7 @@ function Transparency() {
     <section
       id="transparency"
       aria-labelledby="transparency-title"
-      className="text-ink-950 scroll-mt-16 bg-white"
+      className="light text-ink-950 scroll-mt-16 bg-white"
     >
       <div className={cn(CONTAINER, "py-24 sm:py-28 lg:py-36")}>
         <div className="grid gap-14 lg:grid-cols-12 lg:gap-8">
@@ -731,7 +731,10 @@ function Transparency() {
 
 function FinalCta() {
   return (
-    <section aria-labelledby="cta-title" className="bg-ink-950 relative isolate overflow-hidden">
+    <section
+      aria-labelledby="cta-title"
+      className="dark bg-ink-950 relative isolate overflow-hidden"
+    >
       <div aria-hidden="true" className="ambient-ink absolute inset-0 -z-10" />
       <div aria-hidden="true" className="bg-blueprint mask-fade-y absolute inset-0 -z-10" />
       <div className={cn(CONTAINER, "py-28 sm:py-32 lg:py-40")}>

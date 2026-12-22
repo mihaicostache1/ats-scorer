@@ -202,7 +202,9 @@ describe("RejectionDialog (F-16)", () => {
     expect(updateApplicationStage).not.toHaveBeenCalled();
     expect(select).toHaveValue("s-applied");
     expect(await within(dialog).findAllByRole("radio")).toHaveLength(REASONS.length);
-    expect(within(dialog).getByRole("group", { name: /Reason \(required\)/ })).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("radiogroup", { name: /Reason \(required\)/ })
+    ).toBeInTheDocument();
   });
 
   it("requires a reason: submitting without one shows an error and sends nothing", async () => {
@@ -213,7 +215,7 @@ describe("RejectionDialog (F-16)", () => {
     expect(within(dialog).getByRole("alert")).toHaveTextContent(
       "Choose a reason to reject this candidate."
     );
-    const group = within(dialog).getByRole("group", { name: /Reason/ });
+    const group = within(dialog).getByRole("radiogroup", { name: /Reason/ });
     expect(group).toHaveAttribute("aria-invalid", "true");
     expect(group).toHaveAccessibleDescription("Choose a reason to reject this candidate.");
     expect(within(dialog).getAllByRole("radio")[0]).toHaveFocus();

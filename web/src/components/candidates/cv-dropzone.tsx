@@ -68,7 +68,7 @@ export function CvDropzone({
         />
         <p className="text-foreground text-[13.5px]">
           Drag and drop a PDF here, or
-          <label className="control text-foreground hover:bg-secondary focus-within:ring-ring ml-2 inline-flex h-8 cursor-pointer items-center rounded-md px-3 text-[13px] font-medium focus-within:ring-2">
+          <label className="control text-foreground hover:bg-secondary focus-within:ring-ring ml-2 inline-flex h-8 cursor-pointer items-center rounded-md px-3 text-[13px] font-medium focus-within:ring-2 forced-colors:focus-within:outline-2 forced-colors:focus-within:outline-offset-2">
             Choose PDF
             <input
               type="file"

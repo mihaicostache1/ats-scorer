@@ -21,6 +21,7 @@ export function UserAccess({ children }: { children: React.ReactNode }) {
     <EmptyState
       icon={Lock}
       title="You don't have access to user management"
+      headingLevel={1}
       description="Inviting people, changing roles and deactivating accounts is limited to admins."
       action={
         <Link href="/jobs" className={buttonVariants({ variant: "outline" })}>

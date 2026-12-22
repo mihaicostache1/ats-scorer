@@ -347,7 +347,7 @@ describe("RankedCandidates (F-14)", () => {
     render(<RankedCandidates jobId="job-1" />);
 
     const review = await screen.findByRole("region", { name: /Needs manual review/ });
-    expect(within(review).getByLabelText("2 candidates")).toBeInTheDocument();
+    expect(within(review).getByText("2 candidates")).toBeInTheDocument();
     expect(within(review).getByText("Riley Fox")).toBeInTheDocument();
     expect(within(review).getByText("Failed")).toBeInTheDocument();
     expect(within(review).getByText("Needs review")).toBeInTheDocument();

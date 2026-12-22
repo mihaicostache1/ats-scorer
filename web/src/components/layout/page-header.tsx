@@ -3,6 +3,14 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+/**
+ * The accessible name of a back link. It starts from `label` ("Back to job") but must contain the
+ * visible `text` (WCAG 2.5.3), so a link that shows the job's title is named "Back to job: <title>".
+ */
+export function backLinkName(label: string, text: string): string {
+  return label.toLowerCase().includes(text.trim().toLowerCase()) ? label : `${label}: ${text}`;
+}
+
 /** A small link to the parent page. Its visible text is short; its accessible name says "Back to…". */
 export function BackLink({
   href,
@@ -18,7 +26,7 @@ export function BackLink({
   return (
     <Link
       href={href}
-      aria-label={label}
+      aria-label={backLinkName(label, text)}
       className={cn(
         "text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex max-w-full items-center gap-1.5 rounded-sm text-[13px] transition-colors focus-visible:ring-2 focus-visible:outline-none",
         className

@@ -19,6 +19,14 @@ export interface ToastItem {
 /** How long a toast takes to leave. Matches `--motion-base` (220ms), a little under it. */
 const TOAST_EXIT_MS = 200;
 
+/**
+ * How long a toast stays when the caller doesn't say (0 means until dismissed). Errors and
+ * warnings stay longer: they are the ones a person most needs time to read (WCAG 2.2.1).
+ */
+function defaultDuration(variant: ToastVariant | undefined): number {
+  return variant === "error" || variant === "warning" ? 10_000 : 5_000;
+}
+
 type ToastContextType = {
   toasts: ToastItem[];
   addToast: (toast: Omit<ToastItem, "id">) => string;
@@ -56,22 +64,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     }, TOAST_EXIT_MS);
   }, []);
 
-  const addToast = React.useCallback(
-    (item: Omit<ToastItem, "id">) => {
-      const id = Math.random().toString(36).substring(2, 9);
-      const newToast: ToastItem = { ...item, id };
-      setToasts((prev) => [...prev, newToast]);
-
-      const duration = item.duration ?? 4500;
-      if (duration > 0) {
-        setTimeout(() => {
-          removeToast(id);
-        }, duration);
-      }
-      return id;
-    },
-    [removeToast]
-  );
+  const addToast = React.useCallback((item: Omit<ToastItem, "id">) => {
+    const id = Math.random().toString(36).substring(2, 9);
+    const newToast: ToastItem = { ...item, id };
+    setToasts((prev) => [...prev, newToast]);
+    return id;
+  }, []);
 
   React.useEffect(() => {
     const handleAdd: ToastListener = (item) => {
@@ -127,6 +125,43 @@ function ToastViewport({
   );
 }
 
+/**
+ * Dismisses a toast after `duration` ms, and holds the clock while the pointer is over it or focus
+ * is inside it, so there is time to read it and to reach its button. Time already spent counts:
+ * leaving and coming back doesn't start over.
+ */
+function useAutoDismiss(duration: number, onDismiss: () => void, leaving: boolean) {
+  const remaining = React.useRef(duration);
+  const startedAt = React.useRef<number | null>(null);
+  const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dismiss = React.useRef(onDismiss);
+  React.useEffect(() => {
+    dismiss.current = onDismiss;
+  });
+
+  const stop = React.useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    if (startedAt.current !== null) {
+      remaining.current = Math.max(0, remaining.current - (Date.now() - startedAt.current));
+      startedAt.current = null;
+    }
+  }, []);
+
+  const start = React.useCallback(() => {
+    if (duration <= 0 || timer.current) return;
+    startedAt.current = Date.now();
+    timer.current = setTimeout(() => dismiss.current(), remaining.current);
+  }, [duration]);
+
+  React.useEffect(() => {
+    if (!leaving) start();
+    return stop;
+  }, [leaving, start, stop]);
+
+  return { pause: stop, resume: () => !leaving && start() };
+}
+
 function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: () => void }) {
   const icons: Record<ToastVariant, React.ReactNode> = {
     default: <Info className="text-foreground size-5" />,
@@ -145,10 +180,19 @@ function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: () => void
   };
 
   const variant = item.variant || "default";
+  const duration = item.duration ?? defaultDuration(item.variant);
+  const { pause, resume } = useAutoDismiss(duration, onDismiss, Boolean(item.leaving));
 
   return (
     <div
-      role="alert"
+      // Errors and warnings interrupt; everything else waits its turn (the viewport is a polite
+      // live region). A success toast should never talk over what a screen reader is saying.
+      role={variant === "error" || variant === "warning" ? "alert" : undefined}
+      data-slot="toast"
+      onMouseEnter={pause}
+      onMouseLeave={resume}
+      onFocus={pause}
+      onBlur={resume}
       data-leaving={item.leaving ? "" : undefined}
       className={cn(
         "surface-overlay relative flex w-full items-start gap-3 overflow-hidden rounded-lg py-3 pr-3 pl-4 before:absolute before:inset-y-0 before:left-0 before:w-[3px]",

@@ -40,7 +40,7 @@ export function formatListScore(value: number): string {
  * Always paired with the text label, so colour is never the only cue.
  */
 export const BAND_STYLE = {
-  strong: "border-transparent bg-electric text-white dark:text-[#0a1022]",
+  strong: "border-transparent bg-electric text-primary-foreground",
   moderate: "border-electric/30 bg-electric-soft text-foreground",
   weak: "border-border-strong bg-transparent text-muted-foreground",
 } as const satisfies Record<Band, string>;

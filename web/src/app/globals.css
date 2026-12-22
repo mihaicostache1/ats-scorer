@@ -43,6 +43,7 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
+  --color-control: var(--control-border);
   --color-destructive: var(--destructive);
   --color-destructive-soft: var(--destructive-soft);
   --color-success: var(--success);
@@ -161,6 +162,12 @@
 
   --border: #dfe3eb;
   --border-strong: #c5cbd8;
+  /*
+   * The edge of a form field, checkbox or switch track. Unlike the hairlines above (decoration),
+   * this is what tells a person where a control is, so WCAG 1.4.11 asks for 3:1 against what is
+   * behind it: 3.8:1 on white, 3.5:1 on the Canvas, 3.2:1 on secondary fills.
+   */
+  --control-border: #78849c;
   --input: #ffffff;
   --ring: #2f55e4;
   --chart-1: #2f55e4;
@@ -258,6 +265,8 @@
 
   --border: #283452;
   --border-strong: #36446a;
+  /* 3.5:1 on cards, 3.8:1 on the input fill, 3.2:1 on popovers and secondary fills. */
+  --control-border: #5f70a0;
   --input: #0d1429;
   --ring: #7c96ff;
   --chart-1: #7c96ff;
@@ -619,6 +628,18 @@
   }
 }
 
+/*
+ * Forced colours (Windows High Contrast). Our focus ring is a box-shadow and most controls use
+ * `outline-none`, and this mode drops shadows, so a focused control would show nothing at all.
+ * Draw a real outline in the system highlight colour (WCAG 2.4.7).
+ */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px !important;
+  }
+}
+
 /* ─── Type scale ────────────────────────────────────────────────────────────── */
 
 /* Marketing display sizes, fluid between mobile and large desktop. */
@@ -748,6 +769,13 @@
   }
   :focus-visible {
     outline-color: var(--ring);
+  }
+  /*
+   * Keep a focused element out from under the sticky header (WCAG 2.4.11 Focus Not Obscured):
+   * the browser scrolls it to just below the bar instead of behind it.
+   */
+  html {
+    scroll-padding-top: 4.5rem;
   }
   h1,
   h2,
